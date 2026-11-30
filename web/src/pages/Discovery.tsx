@@ -10,7 +10,7 @@ import { MapMeta, MapView } from '@/components/discovery/MapView'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { parseTableMap } from '@/discovery'
+import { parseTableMap, splitSummary } from '@/discovery'
 import { cn } from '@/utils'
 
 type View = 'map' | 'profile' | 'sample' | 'propose'
@@ -127,14 +127,21 @@ function ToolText({ text }: { text: string }) {
   }
   return (
     <>
-      {blocks.map((b, i) => b.pipe && b.lines.length >= 3 ? (
-        <div key={i} className="mt-1.5 mb-3.5 overflow-hidden rounded-lg border">
-          <Table>
-            <TableHeader><TableRow>{b.lines[0].split('|').map((c, k) => <TableHead key={k}>{c}</TableHead>)}</TableRow></TableHeader>
-            <TableBody>{b.lines.slice(1).map((r, k) => <TableRow key={k}>{r.split('|').map((c, m) => <TableCell key={m} className={cn('font-mono text-xs', /^-?[\d.,]+$/.test(c) && 'text-right tabular-nums')}>{c}</TableCell>)}</TableRow>)}</TableBody>
-          </Table>
-        </div>
-      ) : <pre key={i} className={cn(PRE, 'my-1.5')}>{b.lines.join('\n')}</pre>)}
+      {blocks.map((b, i) => {
+        if (!(b.pipe && b.lines.length >= 3)) return <pre key={i} className={cn(PRE, 'my-1.5')}>{b.lines.join('\n')}</pre>
+        const { summary, header } = splitSummary(b.lines[0])
+        return (
+          <div key={i} className="mt-1.5 mb-3.5">
+            {summary && <pre className={cn(PRE, 'mb-1.5')}>{summary}</pre>}
+            <div className="overflow-hidden rounded-lg border">
+              <Table>
+                <TableHeader><TableRow>{header.split('|').map((c, k) => <TableHead key={k}>{c}</TableHead>)}</TableRow></TableHeader>
+                <TableBody>{b.lines.slice(1).map((r, k) => <TableRow key={k}>{r.split('|').map((c, m) => <TableCell key={m} className={cn('font-mono text-xs', /^-?[\d.,]+$/.test(c) && 'text-right tabular-nums')}>{c}</TableCell>)}</TableRow>)}</TableBody>
+              </Table>
+            </div>
+          </div>
+        )
+      })}
     </>
   )
 }

@@ -127,3 +127,9 @@ export function fileStats(sha: string, load: () => Promise<string>) {
 }
 
 export const TABULAR_KINDS = new Set(['csv', 'tsv', 'parquet', 'json', 'jsonl'])
+
+/** moyung glues a summary sentence to the header ("F1 72 sheets. id|name|used"); split it off. */
+export function splitSummary(first: string): { summary: string; header: string } {
+  const cut = first.slice(0, first.indexOf('|')).lastIndexOf('. ')
+  return cut < 0 ? { summary: '', header: first } : { summary: first.slice(0, cut + 1), header: first.slice(cut + 2) }
+}

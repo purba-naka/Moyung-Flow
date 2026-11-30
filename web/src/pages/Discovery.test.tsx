@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { FileRef, Job, Profile } from '../api'
 import { TooltipProvider } from '../components/ui/tooltip'
 import { mockFetch, type Route } from '../test/fetchMock'
+import { splitSummary } from '../discovery'
 import { DiscoveryPage } from './Discovery'
 
 let seq = 0
@@ -119,5 +120,22 @@ describe('DiscoveryPage', () => {
     await user.upload(document.querySelector('input[type=file]') as HTMLInputElement, new File(['a'], 'b.csv'))
     await waitFor(() => expect(reload).toHaveBeenCalled())
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+})
+
+describe('workbook map table', () => {
+  it('splitSummary separates the summary sentence from the header', () => {
+    expect(splitSummary('F1 72 sheets. id|name|used')).toEqual({ summary: 'F1 72 sheets.', header: 'id|name|used' })
+    expect(splitSummary('F1.S39 Daftar Kapal: 11 tables, 0 headerless blocks. id|range|hdr rows')).toEqual({
+      summary: 'F1.S39 Daftar Kapal: 11 tables, 0 headerless blocks.', header: 'id|range|hdr rows',
+    })
+    expect(splitSummary('id|name|used')).toEqual({ summary: '', header: 'id|name|used' })
+  })
+
+  it('the first column header is "id", not the summary sentence', async () => {
+    setup(job(), [{ method: 'POST', path: '/api/jobs/rkap/tools/workbook_map', body: { text: 'F1 2 sheets. id|name|used\nF1.S1|Dashboard|B2:AF43\nF1.S2|RKAP 2026|B1:AH429' } }])
+    expect(await screen.findByRole('columnheader', { name: 'id' })).toBeInTheDocument()
+    expect(screen.getByText('F1 2 sheets.')).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: /sheets/i })).toBeNull()
   })
 })
