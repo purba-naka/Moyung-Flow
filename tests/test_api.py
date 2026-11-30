@@ -157,6 +157,7 @@ def test_the_agent_never_gets_run_pipeline_and_a_run_request_waits_for_a_person(
     assert [t["tool"] for t in r["trace"]] == ["list_files", "request_run"]
     j = c.get("/api/jobs/j1").json()
     assert len(j["run_requests"]) == 1 and j["runs"] == []
+    assert j["spec_version"] == 1
     assert len(c.get("/api/jobs/j1/chat").json()) == 2
 
 

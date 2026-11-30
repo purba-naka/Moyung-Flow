@@ -157,7 +157,7 @@ def create_app(
             "title": meta.get("title", job_id),
             "files": st["files"],
             "connections": st.get("connections", []),
-            "spec_version": (st.get("history") or {}).get("current", {}).get("number"),
+            "spec_version": ((st.get("history") or {}).get("versions") or [{}])[-1].get("number"),
             "pending": st["hitl"]["pending"],
             "approvals": st["hitl"]["approvals"],
             "policy": st["hitl"]["policy"],
