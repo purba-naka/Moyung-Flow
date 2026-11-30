@@ -1,0 +1,108 @@
+"""Where jobs live on disk, and how a request gets a `JobTools` for one job.
+
+root/state/job-<id>.json      moyung FileStore (spec, history, runs, approvals)
+root/jobs/<id>/files/<fid>    uploaded files, opened by the provider
+root/jobs/<id>/out/           pipeline outputs
+root/jobs/<id>/flow.json      app data moyung does not keep (chat, run requests, layout)
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+import uuid
+from pathlib import Path
+from typing import Any
+
+from moyung.state import FileStore, Job, StateError
+from moyung.tools import JobTools
+
+JOB_ID = re.compile(r"[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?")
+SAFE_NAME = re.compile(r"[^A-Za-z0-9._ ()-]")
+
+
+class WorkspaceError(Exception):
+    pass
+
+
+class DirProvider:
+    """moyung FileProvider: a file id is the name of a file in one directory."""
+
+    def __init__(self, directory: Path) -> None:
+        self.dir = directory
+
+    def open(self, file_id: str) -> Path:
+        path = (self.dir / file_id).resolve()
+        if path.parent != self.dir.resolve() or not path.is_file():
+            raise StateError(f"no uploaded file {file_id!r}")
+        return path
+
+
+class Workspace:
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root)
+        self.store = FileStore(self.root / "state")
+        (self.root / "state").mkdir(parents=True, exist_ok=True)
+        (self.root / "jobs").mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+
+    def job_dir(self, job_id: str) -> Path:
+        if not JOB_ID.fullmatch(job_id):
+            raise WorkspaceError(
+                f"bad job id {job_id!r}: use 1-64 lowercase letters, digits, '-' or '_'"
+            )
+        return self.root / "jobs" / job_id
+
+    def create(self, job_id: str, title: str = "") -> dict:
+        d = self.job_dir(job_id)
+        if d.exists():
+            raise WorkspaceError(f"job {job_id!r} already exists")
+        (d / "files").mkdir(parents=True)
+        (d / "out").mkdir()
+        self.write_meta(job_id, {"title": title or job_id, "chat": [], "run_requests": []})
+        Job.open(job_id, self.store).update(lambda s: s)
+        return {"id": job_id, "title": title or job_id}
+
+    def list(self) -> list[dict]:
+        jobs = []
+        for d in sorted((self.root / "jobs").iterdir()):
+            if d.is_dir() and JOB_ID.fullmatch(d.name):
+                meta = self.read_meta(d.name)
+                jobs.append({"id": d.name, "title": meta.get("title", d.name)})
+        return jobs
+
+    def exists(self, job_id: str) -> bool:
+        return self.job_dir(job_id).is_dir()
+
+    def tools(self, job_id: str) -> JobTools:
+        if not self.exists(job_id):
+            raise WorkspaceError(f"no job {job_id!r}")
+        d = self.job_dir(job_id)
+        return JobTools(Job.open(job_id, self.store), DirProvider(d / "files"), d / "out")
+
+    def save_upload(self, job_id: str, filename: str, data: bytes) -> str:
+        """Store the bytes under a fresh id and return it; the name keeps the extension,
+        because moyung picks the reader by it."""
+        name = SAFE_NAME.sub("_", Path(filename).name).strip() or "file"
+        file_id = f"{uuid.uuid4().hex[:8]}-{name}"
+        (self.job_dir(job_id) / "files" / file_id).write_bytes(data)
+        return file_id
+
+    def read_meta(self, job_id: str) -> dict[str, Any]:
+        path = self.job_dir(job_id) / "flow.json"
+        if not path.exists():
+            return {"chat": [], "run_requests": []}
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def write_meta(self, job_id: str, meta: dict[str, Any]) -> None:
+        path = self.job_dir(job_id) / "flow.json"
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(path)
+
+    def update_meta(self, job_id: str, fn: Any) -> dict[str, Any]:
+        with self._lock:
+            meta = fn(self.read_meta(job_id))
+            self.write_meta(job_id, meta)
+            return meta

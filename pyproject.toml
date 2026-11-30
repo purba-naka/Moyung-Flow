@@ -1,0 +1,38 @@
+[project]
+name = "moyung-flow"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "purba-naka", email = "purbag392@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.165.0",
+    "litellm>=1.111.1",
+    "moyung",
+    "python-multipart>=0.0.34",
+    "sse-starlette>=3.7.1",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.9,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+moyung = { git = "https://github.com/purba-naka/Moyung-ETL.git" }
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "openpyxl>=3.1.5",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[project.scripts]
+moyung-flow = "moyung_flow.api:main"
+
+[tool.ruff]
+line-length = 100

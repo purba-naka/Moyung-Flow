@@ -1,0 +1,269 @@
+"""The co-pilot: one orchestrator agent over moyung's tools, which may hand a focused task to a
+sub-agent. Rules the code enforces, not the prompt:
+
+- `run_pipeline` is never given to a model. The orchestrator gets `request_run`, which only
+  records a request; a person confirms it through the API.
+- A sub-agent gets a fixed subset of tools, cannot spawn, cannot ask the person, cannot run.
+- Every turn stops at `ask_human`, at `request_run`, or after `max_steps` tool calls.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from moyung.tools import JobTools
+
+from moyung_flow.schema import tool_schema
+
+Completion = Callable[..., Any]
+
+SUBAGENT_TOOLS: dict[str, tuple[str, ...]] = {
+    "explorer": (
+        "list_files",
+        "workbook_map",
+        "sheet_regions",
+        "render_range",
+        "profile_region",
+        "find_text",
+        "compare_sheets",
+        "formula_lineage",
+        "propose_datasets",
+    ),
+    "builder": (
+        "node_catalog",
+        "get_spec",
+        "edit_spec",
+        "validate_spec",
+        "sample_data",
+        "profile_region",
+        "source_for_region",
+        "lookup_knowledge",
+    ),
+    "quality": (
+        "get_spec",
+        "profile_region",
+        "sample_data",
+        "edit_spec",
+        "validate_spec",
+        "last_run",
+        "verify_run",
+    ),
+    "ml_prep": (
+        "get_spec",
+        "ml_candidates",
+        "edit_spec",
+        "validate_spec",
+        "apply_ml_preprocessing",
+    ),
+    "loader": ("get_spec", "last_run", "verify_run", "plan_load", "lookup_knowledge"),
+}
+NEVER_FOR_MODELS = frozenset({"run_pipeline"})
+STOP_TOOLS = frozenset({"ask_human", "request_run"})
+
+ORCHESTRATOR_PROMPT = """You are the Moyung Flow co-pilot. You help one person build, check and
+recycle ETL pipelines with the moyung tools. The saved spec is the pipeline; the person sees it
+as a flow canvas. Work in small verified steps: look at the data, change the spec, validate it.
+You never run the pipeline yourself: call request_run with a short reason, then stop; the
+person confirms. When you need a decision you cannot make (meaning of a column, which tables,
+a join), call ask_human and stop. For a broad or parallel task (map every sheet of a large
+workbook, draft checks for many tables) call spawn_subagent with one role and a precise task.
+Answer in the person's language. Report numbers from tools, never guesses."""
+
+SUB_PROMPT = """You are a {role} sub-agent of Moyung Flow. Do only this task, with only your
+tools, then reply with a short structured summary (findings, ids, what you changed, open
+questions). You cannot ask the person or run the pipeline: list open questions instead.
+Task: {task}"""
+
+
+@dataclass
+class Turn:
+    """What one agent turn produced, for the API and the trace."""
+
+    reply: str = ""
+    stopped: Literal["answer", "ask_human", "request_run", "max_steps", "error"] = "answer"
+    trace: list[dict] = field(default_factory=list)
+    run_request: dict | None = None
+    tokens: int = 0
+
+
+class Agent:
+    def __init__(
+        self,
+        tools: JobTools,
+        model: str,
+        completion: Completion | None = None,
+        max_steps: int = 24,
+        max_parallel: int = 4,
+        token_budget: int = 400_000,
+    ) -> None:
+        self.tools = tools
+        self.model = model
+        self._completion = completion
+        self.max_steps = max_steps
+        self.max_parallel = max_parallel
+        self.token_budget = token_budget
+        self._spawned = 0
+
+    def completion(self, **kwargs: Any) -> Any:
+        if self._completion is None:
+            import litellm
+
+            self._completion = litellm.completion
+        return self._completion(**kwargs)
+
+    def _moyung_tools(self, names: tuple[str, ...] | None = None) -> dict[str, Callable]:
+        found = {f.__name__: f for f in self.tools.agent_tools()}
+        picked = names if names is not None else tuple(found)
+        return {n: found[n] for n in picked if n in found and n not in NEVER_FOR_MODELS}
+
+    def _orchestrator_tools(self, run_requests: list[dict]) -> dict[str, Callable]:
+        tools = self._moyung_tools()
+
+        def request_run(reason: str) -> dict:
+            """Ask the person to run the saved spec. Give a one-line reason (what changed,
+            what the run should show). Then stop: the person confirms or declines."""
+            version = self.tools.get_spec().get("version")
+            req = {"reason": reason, "at": _now(), "spec_version": version}
+            run_requests.append(req)
+            return {"text": "run requested; waiting for the person to confirm"}
+
+        def spawn_subagent(
+            role: Literal["explorer", "builder", "quality", "ml_prep", "loader"], task: str
+        ) -> dict:
+            """Hand one focused task to a sub-agent with a smaller tool set and its own context.
+            explorer = map files and sheets; builder = write steps for one dataset;
+            quality = draft checks; ml_prep = ML roles and split; loader = load plan.
+            Returns its summary. Use for broad or parallel work, not for one tool call."""
+            if self._spawned >= self.max_parallel:
+                return {"error": f"at most {self.max_parallel} sub-agents per turn"}
+            self._spawned += 1
+            sub = self._loop(
+                SUB_PROMPT.format(role=role, task=task),
+                [{"role": "user", "content": task}],
+                self._moyung_tools(SUBAGENT_TOOLS[role]),
+                tag=f"sub:{role}",
+            )
+            self._sub_traces.append(sub)
+            return {"text": sub.reply or "(no summary)", "stopped": sub.stopped}
+
+        tools["request_run"] = request_run
+        tools["spawn_subagent"] = spawn_subagent
+        return tools
+
+    def turn(self, history: list[dict], user_message: str) -> Turn:
+        """One reply to the person. `history` holds earlier user/assistant messages only."""
+        self._spawned = 0
+        self._sub_traces: list[Turn] = []
+        run_requests: list[dict] = []
+        messages = [*history, {"role": "user", "content": user_message}]
+        result = self._loop(
+            ORCHESTRATOR_PROMPT,
+            messages,
+            self._orchestrator_tools(run_requests),
+            tag="orchestrator",
+        )
+        for sub in self._sub_traces:
+            result.trace.extend(sub.trace)
+            result.tokens += sub.tokens
+        if run_requests:
+            result.run_request = run_requests[-1]
+        return result
+
+    def _loop(
+        self, system: str, messages: list[dict], tools: dict[str, Callable], tag: str
+    ) -> Turn:
+        out = Turn()
+        convo = [{"role": "system", "content": system}, *messages]
+        schemas = [tool_schema(fn, name) for name, fn in tools.items()]
+        for _ in range(self.max_steps):
+            if out.tokens > self.token_budget:
+                out.stopped, out.reply = "max_steps", "token budget for this turn is used up"
+                return out
+            try:
+                resp = self.completion(model=self.model, messages=convo, tools=schemas)
+            except Exception as e:  # noqa: BLE001
+                out.stopped, out.reply = "error", f"LLM call failed: {type(e).__name__}: {e}"
+                return out
+            out.tokens += _tokens(resp)
+            msg = resp.choices[0].message
+            calls = getattr(msg, "tool_calls", None) or []
+            if not calls:
+                out.reply = msg.content or ""
+                return out
+            convo.append(
+                {
+                    "role": "assistant",
+                    "content": msg.content or "",
+                    "tool_calls": [_call_dict(c) for c in calls],
+                }
+            )
+            stop = None
+            for call in calls:
+                name = call.function.name
+                result = _invoke(tools, name, call.function.arguments)
+                out.trace.append(
+                    {
+                        "agent": tag,
+                        "tool": name,
+                        "args": call.function.arguments[:2000],
+                        "result": _short(result),
+                        "at": _now(),
+                    }
+                )
+                convo.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "content": json.dumps(result, ensure_ascii=False)[:24_000],
+                    }
+                )
+                if name in STOP_TOOLS and "error" not in result:
+                    stop = name
+            if stop:
+                out.stopped = stop  # type: ignore[assignment]
+                out.reply = msg.content or ""
+                return out
+        out.stopped = "max_steps"
+        return out
+
+
+def _invoke(tools: dict[str, Callable], name: str, arguments: str) -> dict:
+    fn = tools.get(name)
+    if fn is None:
+        return {"error": f"unknown tool {name!r}"}
+    try:
+        args = json.loads(arguments or "{}")
+    except json.JSONDecodeError as e:
+        return {"error": f"arguments are not JSON: {e}"}
+    if not isinstance(args, dict):
+        return {"error": "arguments must be a JSON object"}
+    try:
+        return fn(**args)
+    except TypeError as e:
+        return {"error": f"{name}: {e}"}
+
+
+def _call_dict(c: Any) -> dict:
+    return {
+        "id": c.id,
+        "type": "function",
+        "function": {"name": c.function.name, "arguments": c.function.arguments},
+    }
+
+
+def _tokens(resp: Any) -> int:
+    usage = getattr(resp, "usage", None)
+    return int(getattr(usage, "total_tokens", 0) or 0)
+
+
+def _short(result: dict) -> str:
+    text = result.get("error") or result.get("text") or json.dumps(result)[:400]
+    return str(text)[:400]
+
+
+def _now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
