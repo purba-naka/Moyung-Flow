@@ -1,0 +1,58 @@
+# Moyung Flow
+
+Aplikasi web lokal (satu pengguna) untuk mengerjakan ETL Excel/CSV lewat alur kerja ala Dataiku:
+kanvas flow, co-pilot dengan sub-agent, dan persetujuan manusia. Semua keputusan data ada di
+library [moyung](https://github.com/purba-naka/Moyung-ETL); Moyung Flow hanya lapisan UI dan agen di atasnya.
+
+Aturan keras: agen tidak pernah memegang `run_pipeline`. Run hanya mulai dari klik orang; agen
+hanya bisa `request_run`.
+
+## Menjalankan
+
+Butuh Python 3.12+, [uv](https://docs.astral.sh/uv/), dan Node 20+.
+
+```
+uv sync
+cd web && npm ci && npm run build && cd ..
+cp .env.example .env        # isi model dan API key
+uv run moyung-flow
+```
+
+Buka http://127.0.0.1:8000. Satu proses menyajikan UI dan API.
+
+Tanpa API key, semuanya jalan kecuali co-pilot.
+
+## Konfigurasi
+
+Dibaca dari environment, atau dari `.env` di folder tempat perintah dijalankan
+(atau path di `MOYUNG_FLOW_ENV`). Environment yang sudah ada tidak ditimpa. `.env` masuk `.gitignore`;
+jangan pernah commit key.
+
+| Variabel | Fungsi | Bawaan |
+|---|---|---|
+| `MOYUNG_FLOW_MODEL` | model LiteLLM, mis. `anthropic/claude-sonnet-4-5` atau `openai/<model>` | `anthropic/claude-sonnet-4-5` |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | key sesuai penyedia | - |
+| `OPENAI_API_BASE` | gateway yang kompatibel dengan OpenAI | - |
+| `MOYUNG_FLOW_HOME` | folder data (job, state, upload, watch) | `~/.moyung-flow` |
+| `MOYUNG_FLOW_USER` | nama approver di jejak audit | `local` |
+| `MOYUNG_FLOW_WEB` | folder build UI | `web/dist` |
+| `PORT` | port server | `8000` |
+
+Data tersimpan permanen di `MOYUNG_FLOW_HOME`, jadi restart tidak menghapus apa pun.
+
+## Pengembangan
+
+```
+uv run moyung-flow          # API di :8000
+cd web && npm run dev       # UI di :5173, proxy /api ke :8000
+```
+
+## Tes
+
+```
+uv run pytest                              # backend
+cd web && npm test                         # Vitest
+cd web && npx playwright test              # E2E (LLM palsu berskrip)
+```
+
+Detail ada di `tests/TESTING.md`; bug yang pernah ditemukan di `tests/BUG_LOG.md`.

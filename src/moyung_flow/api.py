@@ -17,6 +17,7 @@ from typing import Annotated, Any
 from fastapi import Body, Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from moyung.engine import PipelineError
 from moyung.pipeline import SpecError, dump_spec, parse_spec
 from moyung.state import Job
@@ -27,6 +28,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from moyung_flow import host
 from moyung_flow.agent import NEVER_FOR_MODELS, SUBAGENT_TOOLS, Agent
+from moyung_flow.config import load_env, web_dist
 from moyung_flow.graph import flow_graph
 from moyung_flow.runner import Runner
 from moyung_flow.watch import Watcher, scan_once
@@ -157,7 +159,10 @@ def _user() -> str:
 
 
 def create_app(
-    root: str | Path | None = None, completion: Any = None, watch_interval: float | None = None
+    root: str | Path | None = None,
+    completion: Any = None,
+    watch_interval: float | None = None,
+    web_dir: str | Path | None = None,
 ) -> FastAPI:
     ws = Workspace(root or os.environ.get("MOYUNG_FLOW_HOME", Path.home() / ".moyung-flow"))
     runner = Runner(ws)
@@ -521,12 +526,20 @@ def create_app(
 
         return EventSourceResponse(stream())
 
+    dist = web_dir if web_dir is not None else web_dist()
+    if dist:
+        app.mount("/", StaticFiles(directory=dist, html=True), name="web")
+
     return app
 
 
 def main() -> None:
     import uvicorn
 
-    uvicorn.run(
-        create_app(watch_interval=60.0), host="127.0.0.1", port=int(os.environ.get("PORT", "8000"))
-    )
+    load_env()
+    port = int(os.environ.get("PORT", "8000"))
+    app = create_app(watch_interval=60.0)
+    print(f"Moyung Flow: http://127.0.0.1:{port}  (data: {app.state.ws.root})")
+    if not web_dist():
+        print("web/dist not found: build it with `cd web && npm ci && npm run build`")
+    uvicorn.run(app, host="127.0.0.1", port=port)
