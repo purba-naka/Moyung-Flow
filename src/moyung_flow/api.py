@@ -348,7 +348,9 @@ def create_app(
         t = tools(job_id)
         before = t.get_spec().get("text", "") if t.job.state.history else ""
         result = ok(t.save_spec(body.spec_json, body.note or "edited in the editor"))
-        if body.note == EDITOR_NOTE and result.get("saved", True) is not False:
+        if result.get("saved") is False:
+            raise HTTPException(422, result.get("text", "not saved"))
+        if body.note == EDITOR_NOTE:
             parts = _sections_changed(before, body.spec_json)
 
             def count(m: dict) -> dict:

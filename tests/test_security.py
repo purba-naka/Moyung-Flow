@@ -96,7 +96,7 @@ def test_profile_file_param_cannot_traverse(c):
 def test_editor_spec_with_an_unknown_file_role_is_refused_and_not_saved(c):
     bad = {**SPEC, "sources": {"sales": {"kind": "csv", "file_role": "ghost"}}}
     r = c.put("/api/jobs/j1/spec", json={"spec_json": json.dumps(bad), "note": EDITOR_NOTE})
-    assert r.json()["saved"] is False and "ghost" in r.json()["text"]
+    assert r.status_code == 422 and "ghost" in r.json()["detail"]
     assert c.get("/api/jobs/j1/spec").json() == {"version": 0, "text": ""}
     assert c.get("/api/jobs/j1/flow").json() == {"nodes": [], "edges": []}
     assert c.get("/api/jobs/j1").json()["editor_usage"] == {}

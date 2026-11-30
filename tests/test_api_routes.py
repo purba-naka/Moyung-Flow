@@ -288,7 +288,7 @@ def test_editor_usage_ignores_unchanged_and_refused_saves(c):
     assert same.status_code == 422
     bad = {**SPEC, "sources": {"sales": {"kind": "csv", "file_role": "ghost"}}}
     r = c.put("/api/jobs/j1/spec", json={"spec_json": json.dumps(bad), "note": EDITOR_NOTE})
-    assert r.json()["saved"] is False
+    assert r.status_code == 422
     assert c.get("/api/jobs/j1").json()["editor_usage"]["saves"] == 1
 
 
