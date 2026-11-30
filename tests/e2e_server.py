@@ -1,0 +1,77 @@
+"""Backend for the Playwright suite: the real app on a fresh temp data dir, with a scripted
+LLM so agent tests are deterministic and need no key. Not collected by pytest.
+
+The fake model reads the last user message:
+- contains "minta run": calls list_files, then request_run, then stops.
+- contains "tanya": calls ask_human (clarify) and stops.
+- contains "sub-agent": spawns an explorer sub-agent that calls list_files.
+- otherwise: calls job_summary, then answers with markdown that quotes the result.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+from types import SimpleNamespace as NS
+
+import uvicorn
+
+from moyung_flow.api import create_app
+
+
+def _call(name: str, args: dict, cid: str) -> NS:
+    return NS(id=cid, function=NS(name=name, arguments=json.dumps(args)))
+
+
+def _reply(text: str = "", calls: list | None = None) -> NS:
+    return NS(
+        choices=[NS(message=NS(content=text, tool_calls=calls or []))], usage=NS(total_tokens=42)
+    )
+
+
+def fake_completion(**kw) -> NS:
+    msgs = kw["messages"]
+    users = [m for m in msgs if m["role"] == "user"]
+    last_user = users[-1]["content"].lower() if users else ""
+    tool_msgs = [m for m in msgs if m["role"] == "tool"]
+    after_user = msgs[max(i for i, m in enumerate(msgs) if m["role"] == "user") :]
+    done = [m for m in after_user if m["role"] == "tool"]
+    system = msgs[0]["content"]
+    if "sub-agent of Moyung Flow" in system:
+        if not done:
+            return _reply(calls=[_call("list_files", {}, "s1")])
+        return _reply("**explorer**: file terdaftar sudah dipetakan")
+    if "sub-agent" in last_user:
+        if not done:
+            return _reply(
+                calls=[_call("spawn_subagent", {"role": "explorer", "task": "petakan file"}, "c1")]
+            )
+        return _reply("Sub-agent selesai memetakan file.")
+    if "minta run" in last_user:
+        if not done:
+            return _reply(calls=[_call("list_files", {}, "c1")])
+        return _reply(
+            "Saya minta run.", [_call("request_run", {"reason": "cek hasil filter"}, "c2")]
+        )
+    if "tanya" in last_user:
+        return _reply(
+            calls=[
+                _call(
+                    "ask_human",
+                    {"kind": "choose", "question": "Satuan qty?", "options": ["ton", "kg"]},
+                    "c1",
+                )
+            ]
+        )
+    if not done:
+        return _reply(calls=[_call("job_summary", {}, "c1")])
+    first = json.loads(tool_msgs[-1]["content"]).get("text", "").splitlines()[0]
+    return _reply(f"Ringkasan:\n- **job**: `{first[:60]}`\n- selesai")
+
+
+if __name__ == "__main__":
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    home = tempfile.mkdtemp(prefix="mf-e2e-")
+    app = create_app(home, completion=fake_completion)
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

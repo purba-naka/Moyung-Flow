@@ -70,8 +70,8 @@ export function typeTone(type: string): TypeTone {
   const t = type.toUpperCase()
   if (/CHAR|STRING|TEXT|UTF8|VARCHAR/.test(t)) return 'info'
   if (/DOUBLE|FLOAT|REAL|DECIMAL|NUMERIC/.test(t)) return 'agent'
-  if (/INT|BIGINT|SMALLINT|TINYINT|HUGEINT/.test(t)) return 'teal'
-  if (/DATE|TIME|TIMESTAMP|INTERVAL/.test(t)) return 'success'
+  if (/DATE|TIME|INTERVAL/.test(t)) return 'success'
+  if (/\bU?(TINY|SMALL|BIG|HUGE)?INT(EGER)?\d*\b/.test(t)) return 'teal'
   return 'neutral'
 }
 

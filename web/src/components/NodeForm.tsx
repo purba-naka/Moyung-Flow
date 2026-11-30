@@ -70,8 +70,8 @@ export function NodeForm({ step, info, onSave }: { step: Step; info: NodeInfo; o
   return (
     <div className="flex flex-col gap-3.5">
       <div className="text-xs whitespace-pre-wrap text-t3">{info.doc.split('\n')[0]}</div>
-      <Field label="inputs" hint={`Tabel yang dibaca step ini (${info.min_inputs}${info.max_inputs === info.min_inputs ? '' : info.max_inputs == null ? '+' : `-${info.max_inputs}`}).`}>
-        <ListInput value={inputs} onChange={setInputs} />
+      <Field label="inputs" htmlFor={fid('_inputs')} hint={`Tabel yang dibaca step ini (${info.min_inputs}${info.max_inputs === info.min_inputs ? '' : info.max_inputs == null ? '+' : `-${info.max_inputs}`}).`}>
+        <ListInput id={fid('_inputs')} value={inputs} onChange={setInputs} />
       </Field>
       {props.map(([name, s0]) => {
         const s = resolve(s0, info.schema)
@@ -92,7 +92,7 @@ export function NodeForm({ step, info, onSave }: { step: Step; info: NodeInfo; o
         return (
           <Field key={name} label={label} hint={hint} htmlFor={id}>
             {kind === 'enum' ? (
-              <NativeSelect id={id} className="font-mono" value={v == null ? '' : String(v)} onChange={(e) => set(name, e.target.value || undefined)}>
+              <NativeSelect id={id} className="font-mono" value={v == null ? '' : String(v)} onChange={(e) => set(name, (s.enum ?? []).find((o) => String(o) === e.target.value))}>
                 <option value="">{s.default != null ? `(default ${String(s.default)})` : '(kosong)'}</option>
                 {(s.enum ?? []).map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}
               </NativeSelect>

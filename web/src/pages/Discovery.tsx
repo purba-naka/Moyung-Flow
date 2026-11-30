@@ -16,7 +16,8 @@ import { cn } from '@/utils'
 type View = 'map' | 'profile' | 'sample' | 'propose'
 
 export function DiscoveryPage({ job, reload }: JobCtx) {
-  const [file, setFile] = useState(job.files.length ? 'F1' : '')
+  const [chosen, setFile] = useState<string | null>(null)
+  const file = chosen ?? (job.files.length ? 'F1' : '')
   const [ref, setRef] = useState('')
   const [view, setView] = useState<View>('map')
   const [uploading, setUploading] = useState(false)

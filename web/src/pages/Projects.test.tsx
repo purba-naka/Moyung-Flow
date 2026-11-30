@@ -1,0 +1,140 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import type { Job } from '../api'
+import { mockFetch, type Route } from '../test/fetchMock'
+import { ProjectsPage } from './Projects'
+import { SettingsPage } from './Settings'
+
+const job = (over: Partial<Job> = {}): Job => ({
+  id: 'rkap', title: 'RKAP 2026', files: [{ id: 'f1', filename: 'rkap.csv', sha256: 'a', kind: 'csv' }], spec_version: 3, pending: [], approvals: {},
+  policy: { checkpoints: {} }, runs: [], run_requests: [], running: false, watch: null, loads: [], planned: null, has_ml: false, editor_usage: {},
+  last_run_error: null, ...over,
+})
+
+const RUN = { at: '2026-11-30T10:00:00Z', ref: 'v3', status: 'partial' as const, seconds: 1.25, rows: { hasil: 12, extra: 3 }, checks_failed: [], blocked: ['ditahan'], drift: '' }
+
+describe('ProjectsPage', () => {
+  it('shows a skeleton, then a row per project with its details', async () => {
+    mockFetch([
+      { path: '/api/jobs', body: [{ id: 'rkap', title: 'RKAP 2026' }, { id: 'kosong', title: 'Tanpa run' }] },
+      { path: '/api/jobs/rkap', body: job({ runs: [RUN], run_requests: [{ reason: 'x' }] }) },
+      { path: '/api/jobs/rkap/gates', body: { gates: [{ checkpoint: 'after_spec', mode: 'required', blocking: true, reason: '', ref: 'v3', blocks: 'run', approval: null }], errors: [] } },
+      { path: '/api/jobs/kosong', body: job({ id: 'kosong', files: [], spec_version: null }) },
+      { path: '/api/jobs/kosong/gates', body: { gates: [], errors: [] } },
+    ])
+    render(<ProjectsPage />)
+    expect(screen.getByRole('heading', { name: 'Proyek' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Memuat')).toBeInTheDocument()
+    expect(await screen.findByText('2 proyek di workspace')).toBeInTheDocument()
+    const row = (await screen.findByText('F1 rkap.csv')).closest('tr')!
+    const r = within(row)
+    expect(r.getByRole('link', { name: 'rkap' })).toHaveAttribute('href', '#/rkap/flow')
+    expect(r.getByText('partial')).toBeInTheDocument()
+    expect(r.getByText(/1\.3 s/)).toBeInTheDocument()
+    expect(r.getByText('v3')).toBeInTheDocument()
+    expect(r.getByText('2 ditulis, 1 ditahan')).toBeInTheDocument()
+    expect(r.getByText('2 menunggu')).toBeInTheDocument()
+    const other = (await screen.findByText('belum ada file')).closest('tr')!
+    expect(within(other).getByText('belum pernah')).toBeInTheDocument()
+    expect(within(other).getByText('belum run')).toBeInTheDocument()
+  })
+
+  it('a row that fails to load says so, and clicking a row opens the project', async () => {
+    mockFetch([{ path: '/api/jobs', body: [{ id: 'rusak', title: 'R' }] }, { path: '/api/jobs/rusak', status: 500, body: { detail: 'state corrupt' } }])
+    render(<ProjectsPage />)
+    const msg = await screen.findByText('gagal memuat: state corrupt')
+    await userEvent.click(msg)
+    expect(location.hash).toBe('#/rusak/flow')
+  })
+
+  it('empty workspace shows an empty state with a create action', async () => {
+    mockFetch([{ path: '/api/jobs', body: [] }])
+    render(<ProjectsPage />)
+    expect(await screen.findByText('Belum ada proyek')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Proyek baru' })).toHaveLength(2)
+  })
+
+  it('a failed list shows an alert and retry reloads', async () => {
+    const routes: Route[] = [{ path: '/api/jobs', status: 500, body: { detail: 'disk penuh' } }]
+    const { calls } = mockFetch(routes)
+    render(<ProjectsPage />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('disk penuh')
+    routes[0] = { path: '/api/jobs', body: [] }
+    await userEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+    expect(await screen.findByText('Belum ada proyek')).toBeInTheDocument()
+    expect(calls.filter((c) => c.url === '/api/jobs')).toHaveLength(2)
+  })
+
+  it('creating a project posts lowercased id and title and navigates', async () => {
+    const user = userEvent.setup()
+    const { calls } = mockFetch([{ path: '/api/jobs', body: [] }, { method: 'POST', path: '/api/jobs', body: { id: 'rkap-2026' } }])
+    render(<ProjectsPage />)
+    await screen.findByText('Belum ada proyek')
+    await user.click(screen.getAllByRole('button', { name: 'Proyek baru' })[0])
+    await user.type(screen.getByLabelText('ID'), 'RKAP-2026')
+    await user.type(screen.getByLabelText('Judul'), 'Balansitas')
+    await user.click(screen.getByRole('button', { name: 'Buat' }))
+    await waitFor(() => expect(location.hash).toBe('#/rkap-2026/flow'))
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ id: 'rkap-2026', title: 'Balansitas' })
+  })
+
+  it('a create error is shown as an alert and Batal closes the form', async () => {
+    const user = userEvent.setup()
+    mockFetch([{ path: '/api/jobs', body: [] }, { method: 'POST', path: '/api/jobs', status: 409, body: { detail: 'job rkap already exists' } }])
+    render(<ProjectsPage />)
+    await screen.findByText('Belum ada proyek')
+    await user.click(screen.getAllByRole('button', { name: 'Proyek baru' })[0])
+    await user.type(screen.getByLabelText('ID'), 'rkap')
+    await user.click(screen.getByRole('button', { name: 'Buat' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('job rkap already exists')
+    await user.click(screen.getByRole('button', { name: 'Batal' }))
+    expect(screen.queryByLabelText('ID')).toBeNull()
+  })
+})
+
+const SETTINGS = {
+  model: { MOYUNG_FLOW_MODEL: 'openai/gpt-4.1', OPENAI_API_BASE: '', api_key_set: true, OPENAI_API_KEY: 'sk-live-SECRET123' },
+  agent: { max_steps: 30, max_parallel: 4, token_budget: 200000 },
+  workspace: { root: 'D:\\moyung', watch_interval_s: 60, retention: null },
+  never_for_models: ['run', 'approve'],
+  subagents: { explorer: ['workbook_map', 'sample_data'], builder: ['edit_spec'] },
+  watch_extensions: ['.csv', '.xlsx'],
+}
+
+describe('SettingsPage', () => {
+  it('shows model, limits, workspace and guarded tools', async () => {
+    mockFetch([{ path: '/api/settings', body: SETTINGS }])
+    render(<SettingsPage />)
+    expect(screen.getByLabelText('Memuat')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Pengaturan' })).toBeInTheDocument()
+    expect(screen.getByText('openai/gpt-4.1')).toBeInTheDocument()
+    expect(screen.getByText('(tidak di-set)')).toBeInTheDocument()
+    expect(screen.getByText('terisi (nilainya tidak pernah dikirim ke UI)')).toBeInTheDocument()
+    expect(screen.getByText('200.000')).toBeInTheDocument()
+    expect(screen.getByText('mati')).toBeInTheDocument()
+    expect(screen.getByText('run')).toBeInTheDocument()
+    expect(screen.getByText('2 tool')).toBeInTheDocument()
+    expect(screen.getByText('workbook_map, sample_data')).toBeInTheDocument()
+  })
+
+  it('never renders an API key value even if the server sends one', async () => {
+    mockFetch([{ path: '/api/settings', body: SETTINGS }])
+    const { container } = render(<SettingsPage />)
+    await screen.findByRole('heading', { name: 'Pengaturan' })
+    expect(container.textContent).not.toContain('sk-live')
+  })
+
+  it('says when the key is missing', async () => {
+    mockFetch([{ path: '/api/settings', body: { ...SETTINGS, model: { ...SETTINGS.model, api_key_set: false } } }])
+    render(<SettingsPage />)
+    expect(await screen.findByText(/belum di-set: co-pilot tidak bisa/)).toBeInTheDocument()
+  })
+
+  it('shows an error with retry', async () => {
+    mockFetch([{ path: '/api/settings', status: 500, body: { detail: 'env rusak' } }])
+    render(<SettingsPage />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('env rusak')
+    expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeInTheDocument()
+  })
+})

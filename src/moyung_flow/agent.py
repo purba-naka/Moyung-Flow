@@ -138,6 +138,8 @@ class Agent:
             explorer = map files and sheets; builder = write steps for one dataset;
             quality = draft checks; ml_prep = ML roles and split; loader = load plan.
             Returns its summary. Use for broad or parallel work, not for one tool call."""
+            if role not in SUBAGENT_TOOLS:
+                return {"error": f"unknown role {role!r}; use one of {', '.join(SUBAGENT_TOOLS)}"}
             if self._spawned >= self.max_parallel:
                 return {"error": f"at most {self.max_parallel} sub-agents per turn"}
             self._spawned += 1
@@ -190,7 +192,7 @@ class Agent:
                 return out
             out.tokens += _tokens(resp)
             msg = resp.choices[0].message
-            calls = getattr(msg, "tool_calls", None) or []
+            calls = [_normal_call(c) for c in getattr(msg, "tool_calls", None) or []]
             if not calls:
                 out.reply = msg.content or ""
                 return out
@@ -203,13 +205,12 @@ class Agent:
             )
             stop = None
             for call in calls:
-                name = call.function.name
-                result = _invoke(tools, name, call.function.arguments)
+                result = _invoke(tools, call.name, call.arguments)
                 out.trace.append(
                     {
                         "agent": tag,
-                        "tool": name,
-                        "args": call.function.arguments[:2000],
+                        "tool": call.name,
+                        "args": call.arguments[:2000],
                         "result": _short(result),
                         "at": _now(),
                     }
@@ -221,8 +222,8 @@ class Agent:
                         "content": json.dumps(result, ensure_ascii=False)[:24_000],
                     }
                 )
-                if name in STOP_TOOLS and "error" not in result:
-                    stop = name
+                if call.name in STOP_TOOLS and "error" not in result:
+                    stop = call.name
             if stop:
                 out.stopped = stop  # type: ignore[assignment]
                 out.reply = msg.content or ""
@@ -231,12 +232,40 @@ class Agent:
         return out
 
 
+@dataclass(frozen=True)
+class ToolCall:
+    """A tool call as the rest of the loop sees it: always a string id, name and JSON text."""
+
+    id: str
+    name: str
+    arguments: str
+
+
+def _normal_call(c: Any) -> ToolCall:
+    """The one place model output is trusted to have a shape. Providers differ: arguments may
+    be None (a tool without parameters), a dict instead of JSON text, or missing."""
+    fn = getattr(c, "function", None)
+    raw = getattr(fn, "arguments", None)
+    if raw is None or raw == "":
+        args = "{}"
+    elif isinstance(raw, str):
+        args = raw
+    else:
+        try:
+            args = json.dumps(raw, ensure_ascii=False)
+        except (TypeError, ValueError):
+            args = str(raw)
+    return ToolCall(
+        id=str(getattr(c, "id", "") or ""), name=str(getattr(fn, "name", "") or ""), arguments=args
+    )
+
+
 def _invoke(tools: dict[str, Callable], name: str, arguments: str) -> dict:
     fn = tools.get(name)
     if fn is None:
         return {"error": f"unknown tool {name!r}"}
     try:
-        args = json.loads(arguments or "{}")
+        args = json.loads(arguments)
     except json.JSONDecodeError as e:
         return {"error": f"arguments are not JSON: {e}"}
     if not isinstance(args, dict):
@@ -247,12 +276,8 @@ def _invoke(tools: dict[str, Callable], name: str, arguments: str) -> dict:
         return {"error": f"{name}: {e}"}
 
 
-def _call_dict(c: Any) -> dict:
-    return {
-        "id": c.id,
-        "type": "function",
-        "function": {"name": c.function.name, "arguments": c.function.arguments},
-    }
+def _call_dict(c: ToolCall) -> dict:
+    return {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}}
 
 
 def _tokens(resp: Any) -> int:

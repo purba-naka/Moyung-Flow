@@ -1,0 +1,77 @@
+import { expect, test } from '@playwright/test'
+import { API, createJob, goJob, jobId } from './helpers'
+
+test('glossary, rules and brief edits persist after reload', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await createJob(request, id)
+  await goJob(page, id, 'knowledge')
+  await expect(page.getByRole('heading', { name: 'Istilah bisnis', level: 1 })).toBeVisible()
+  await page.getByRole('button', { name: 'Tambah istilah pertama' }).click()
+  await page.getByPlaceholder('istilah', { exact: true }).fill('Tonase')
+  await page.getByPlaceholder('arti', { exact: true }).fill('berat muatan dalam ton')
+  await expect(page.getByRole('status').filter({ hasText: 'Belum disimpan' })).toBeVisible()
+  await page.getByRole('button', { name: 'Simpan', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'knowledge tersimpan' })).toBeVisible()
+
+  await page.getByRole('button', { name: /^Aturan rules/ }).click()
+  await page.getByRole('button', { name: 'Tambah aturan pertama' }).click()
+  await page.getByLabel('aturan 1', { exact: true }).fill('baris berlabel Total selalu subtotal')
+  await page.getByRole('button', { name: 'Simpan', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'knowledge tersimpan' })).toBeVisible()
+
+  await page.getByRole('button', { name: /^Ringkasan job brief/ }).click()
+  await page.getByRole('textbox', { name: 'Ringkasan job' }).fill('Laporan produksi bulanan.')
+  await page.getByRole('button', { name: 'Simpan', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'knowledge tersimpan' })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: /^Istilah bisnis glossary 1/ })).toBeVisible()
+  await expect(page.getByLabel('arti Tonase')).toHaveValue('berat muatan dalam ton')
+  await page.getByRole('button', { name: /^Aturan rules 1/ }).click()
+  await expect(page.getByLabel('aturan 1', { exact: true })).toHaveValue('baris berlabel Total selalu subtotal')
+  await page.getByRole('button', { name: /^Ringkasan job brief 1/ }).click()
+  await expect(page.getByRole('textbox', { name: 'Ringkasan job' })).toHaveValue('Laporan produksi bulanan.')
+
+  const k = await (await request.get(`${API}/jobs/${id}/knowledge`)).json()
+  expect(k.glossary).toEqual({ Tonase: 'berat muatan dalam ton' })
+  expect(k.rules).toEqual(['baris berlabel Total selalu subtotal'])
+  expect(k.brief).toBe('Laporan produksi bulanan.')
+})
+
+test('lookup test finds a newly added term', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await createJob(request, id)
+  await request.patch(`${API}/jobs/${id}/knowledge`, { data: { glossary: { Tonase: 'berat muatan' } } })
+  await goJob(page, id, 'knowledge')
+  await page.getByLabel('Kueri').fill('tonase')
+  await page.getByRole('button', { name: 'Cari', exact: true }).click()
+  await expect(page.getByText('1 hasil diterima agent')).toBeVisible()
+  await expect(page.getByText('berat muatan', { exact: true })).toBeVisible()
+})
+
+test('BUG-E004 lookup with no match is shown as one result instead of the no match state', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await createJob(request, id)
+  await request.patch(`${API}/jobs/${id}/knowledge`, { data: { glossary: { Tonase: 'berat muatan' } } })
+  await goJob(page, id, 'knowledge')
+  await page.getByLabel('Kueri').fill('zzzz')
+  await page.getByRole('button', { name: 'Cari', exact: true }).click()
+  await expect(page.getByText(/nothing about|hasil diterima agent|Tidak ada yang cocok/).first()).toBeVisible()
+  await expect(page.getByText('1 hasil diterima agent')).toHaveCount(0)
+  await expect(page.getByText('Tidak ada yang cocok.')).toBeVisible({ timeout: 2_000 })
+})
+
+test('qa_log is read only', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await createJob(request, id)
+  await goJob(page, id, 'knowledge')
+  await page.getByRole('button', { name: /^Jawaban Anda qa_log/ }).click()
+  await expect(page.getByRole('heading', { name: 'Jawaban Anda', level: 1 })).toBeVisible()
+  await expect(page.getByText('Hanya dibaca. Dicatat oleh library.')).toBeVisible()
+  const main = page.getByRole('heading', { name: 'Jawaban Anda', level: 1 }).locator('xpath=ancestor::section[1]')
+  await expect(main.getByRole('textbox')).toHaveCount(0)
+  await expect(main.getByRole('button', { name: 'Simpan', exact: true })).toHaveCount(0)
+  const res = await request.patch(`${API}/jobs/${id}/knowledge`, { data: { qa_log: [{ question: 'x', answer: 'y', ref: null }] } })
+  const k = await (await request.get(`${API}/jobs/${id}/knowledge`)).json()
+  expect(res.status() === 422 || k.qa_log.length === 0).toBe(true)
+})

@@ -202,3 +202,14 @@ def test_a_later_file_in_one_scan_drops_the_earlier_run_request(c, tmp_path):
     assert log["b.csv"]["run_requested"]
     reasons = [r["reason"] for r in c.get("/api/jobs/j1").json()["run_requests"]]
     assert reasons == ["new file b.csv in the watch folder"]
+
+
+def test_profile_of_a_non_utf8_csv_is_a_clean_422_not_a_500(c):
+    c.post(
+        "/api/jobs/j1/files",
+        params={"role": "latin"},
+        files={"file": ("latin.csv", b"a,b\n1,caf\xe9\n")},
+    )
+    r = c.get("/api/jobs/j1/profile", params={"file": "F2"})
+    assert r.status_code == 422
+    assert "UTF-8" in r.json()["detail"]

@@ -1,0 +1,68 @@
+import { expect, test } from '@playwright/test'
+import { PARTIAL_SPEC, approve, collectErrors, goJob, jobId, jobWithSpec, runAndWait } from './helpers'
+
+const TABS: [string, string][] = [
+  ['Alur', 'flow'], ['Eksplorasi', 'discovery'], ['Eksekusi', 'runs'], ['Persetujuan', 'approvals'],
+  ['Pengetahuan', 'knowledge'], ['Otomasi', 'automation'], ['Muat & ML', 'load'],
+]
+
+test('every project tab is reachable by keyboard', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id)
+  await goJob(page, id)
+  for (const [label, tab] of TABS) {
+    const link = page.getByRole('navigation', { name: 'Halaman proyek' }).getByRole('link', { name: new RegExp(`^${label}`) })
+    let reached = false
+    for (let i = 0; i < 40 && !reached; i++) {
+      await page.keyboard.press('Tab')
+      reached = await link.evaluate((el) => el === document.activeElement)
+    }
+    expect(reached, `${label} reachable by Tab`).toBe(true)
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(new RegExp(`#/${id}/${tab}$`))
+    await expect(link).toHaveAttribute('aria-current', 'page')
+    await page.locator('body').focus()
+  }
+})
+
+test('hash deep link survives reload', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id)
+  await page.goto(`/#/${id}/runs`)
+  await expect(page.getByRole('link', { name: 'Eksekusi' })).toHaveAttribute('aria-current', 'page')
+  await page.reload()
+  await expect(page).toHaveURL(new RegExp(`#/${id}/runs$`))
+  await expect(page.getByRole('link', { name: 'Eksekusi' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: 'Riwayat run' })).toBeVisible()
+  await page.goto('/#/settings')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()
+})
+
+test('unknown job shows an error, not a blank page', async ({ page }) => {
+  await page.goto('/#/tidak-ada-job-ini-xyz/flow')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText(/not found|tidak|unknown|no job/i)
+  await expect(page.getByRole('navigation', { name: 'Halaman proyek' })).toBeVisible()
+})
+
+test('no console errors or uncaught exceptions on any page', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id, PARTIAL_SPEC)
+  await approve(request, id, 'after_propose_datasets')
+  await runAndWait(request, id)
+  const errors = collectErrors(page)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Proyek', level: 1 })).toBeVisible()
+  await page.goto('/#/settings')
+  await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()
+  for (const [label, tab] of TABS) {
+    await goJob(page, id, tab)
+    await expect(page.getByRole('link', { name: new RegExp(`^${label}`) })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByLabel('Memuat')).toHaveCount(0, { timeout: 10_000 })
+  }
+  await page.getByRole('tab', { name: 'Persiapan ML' }).click()
+  await expect(page.getByText('Persiapan ML', { exact: true }).last()).toBeVisible()
+  await expect(page.getByLabel('Memuat')).toHaveCount(0, { timeout: 10_000 })
+  expect(errors).toEqual([])
+})

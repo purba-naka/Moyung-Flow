@@ -10,11 +10,16 @@ export type JobCtx = { job: Job; gates: Gate[]; reload: () => void }
 
 export type Route = { page: 'projects' } | { page: 'settings' } | { page: 'job'; job: string; tab: Tab }
 
+/** A hand-edited or truncated link can hold a broken %-escape; use the raw text then, not a crash. */
+function safeDecode(part: string): string {
+  try { return decodeURIComponent(part) } catch { return part }
+}
+
 export function parseHash(): Route {
   const [, a, b] = location.hash.replace(/^#/, '').split('/')
   if (!a) return { page: 'projects' }
   if (a === 'settings') return { page: 'settings' }
-  return { page: 'job', job: decodeURIComponent(a), tab: (TABS.some(([t]) => t === b) ? b : 'flow') as Tab }
+  return { page: 'job', job: safeDecode(a), tab: (TABS.some(([t]) => t === b) ? b : 'flow') as Tab }
 }
 
 export function go(job?: string, tab: Tab = 'flow') {

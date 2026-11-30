@@ -1,13 +1,13 @@
-import { FileJson, FileSpreadsheet, FileText, Upload as UploadIcon, type LucideIcon } from 'lucide-react'
+import { CircleAlert, FileJson, FileSpreadsheet, FileText, Upload as UploadIcon, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, type FileRef } from '@/api'
 import { fileStats, TABULAR_KINDS } from '@/discovery'
-import { fmtNum, toast, toastError } from '@/lib'
+import { fmtNum, toast } from '@/lib'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Tip } from '@/components/tip'
-import { Field } from '@/ui'
+import { Callout, Field } from '@/ui'
 import { cn } from '@/utils'
 
 const KIND_ICON: Record<string, LucideIcon> = {
@@ -72,23 +72,25 @@ export function UploadDialog({ open, onOpenChange, jobId, onDone }: { open: bool
   const [role, setRole] = useState('')
   const [busy, setBusy] = useState(false)
   const [drag, setDrag] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const send = async (dropped?: File) => {
     if (busy) return
     const f = dropped ?? input.current?.files?.[0]
     if (!f) return
     setBusy(true)
+    setError(null)
     try {
       const r = await api.upload(jobId, f, role || f.name.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9_]+/g, '_'))
       toast(String(r.text ?? 'terunggah').split('\n')[0])
       setRole('')
       onDone()
-    } catch (e) { toastError(e) } finally {
+    } catch (e) { setError(String((e as Error)?.message ?? e)) } finally {
       setBusy(false)
       if (input.current) input.current.value = ''
     }
   }
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o) }}>
+    <Dialog open={open} onOpenChange={(o) => { if (!busy) { if (!o) setError(null); onOpenChange(o) } }}>
       <DialogContent className="border-input bg-surface sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-[15px]">Unggah file sumber</DialogTitle>
@@ -114,6 +116,11 @@ export function UploadDialog({ open, onOpenChange, jobId, onDone }: { open: bool
             {ACCEPT.split(',').map((x) => <Badge key={x} variant="neutral" className="font-mono text-[10.5px]">{x}</Badge>)}
           </span>
         </label>
+        {error && (
+          <Callout tone="error" icon={CircleAlert} role="alert">
+            <span className="text-[13px]">{error}</span>
+          </Callout>
+        )}
       </DialogContent>
     </Dialog>
   )

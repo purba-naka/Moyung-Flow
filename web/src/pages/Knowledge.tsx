@@ -145,7 +145,8 @@ function Highlight({ text, words }: { text: string; words: string[] }) {
 function LookupResult({ text, query }: { text: string; query: string }) {
   const words = [...new Set(query.toLowerCase().split(/\s+/).filter((w) => w.length >= 2))]
   const groups: { title: string; items: string[] }[] = []
-  for (const line of text.split('\n')) {
+  const nothingFound = /^nothing about /i.test(text.trim())
+  for (const line of nothingFound ? [] : text.split('\n')) {
     if (!line.trim()) continue
     const head = /^(\S[^:]*):\s*$/.exec(line)
     if (head) groups.push({ title: head[1], items: [] })

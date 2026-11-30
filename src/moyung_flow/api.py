@@ -12,12 +12,16 @@ import os
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import Body, FastAPI, File, HTTPException, UploadFile
+from fastapi import Body, Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from moyung.engine import PipelineError
 from moyung.pipeline import SpecError, dump_spec, parse_spec
-from moyung.state import Job, StateError
+from moyung.state import Job
+from moyung.tablefile import TableFileError
+from moyung.tools import _ERRORS as MOYUNG_TOOL_ERRORS
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
@@ -25,8 +29,8 @@ from moyung_flow import host
 from moyung_flow.agent import NEVER_FOR_MODELS, SUBAGENT_TOOLS, Agent
 from moyung_flow.graph import flow_graph
 from moyung_flow.runner import Runner
-from moyung_flow.watch import TABLE_EXTENSIONS, Watcher, scan_once
-from moyung_flow.workspace import Workspace, WorkspaceError
+from moyung_flow.watch import Watcher, scan_once
+from moyung_flow.workspace import TABLE_EXTENSIONS, UploadError, Workspace, WorkspaceError
 
 UI_TOOLS = (
     frozenset(
@@ -129,6 +133,25 @@ def _now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+USER_ERRORS = (*MOYUNG_TOOL_ERRORS, PipelineError, TableFileError)
+
+
+def _existing_job(request: Request, job_id: str) -> str:
+    """Every /api/jobs/{job_id} route takes `JobId`, so a bad or unknown id is a 404 before
+    the route body runs; a new route cannot forget the check."""
+    ws: Workspace = request.app.state.ws
+    try:
+        found = ws.exists(job_id)
+    except WorkspaceError as e:
+        raise HTTPException(404, str(e)) from None
+    if not found:
+        raise HTTPException(404, f"no job {job_id!r}")
+    return job_id
+
+
+JobId = Annotated[str, Depends(_existing_job)]
+
+
 def _user() -> str:
     return os.environ.get("MOYUNG_FLOW_USER", "local")
 
@@ -158,6 +181,10 @@ def create_app(
     )
     app.state.ws, app.state.runner = ws, runner
 
+    @app.exception_handler(WorkspaceError)
+    async def workspace_error(_: Request, e: WorkspaceError) -> JSONResponse:
+        return JSONResponse({"detail": str(e)}, status_code=404)
+
     def tools(job_id: str):
         try:
             return ws.tools(job_id)
@@ -174,9 +201,11 @@ def create_app(
         return Job.open(job_id, ws.store).state.model_dump(mode="json")
 
     def host_call(fn: Any, *args: Any) -> Any:
+        """Host reads raise what moyung raises. The errors moyung's own tools turn into a
+        message for the person are a 422 here too; anything else stays a 500 (a bug)."""
         try:
             return fn(*args)
-        except (StateError, ValueError) as e:
+        except USER_ERRORS as e:
             raise HTTPException(422, str(e).splitlines()[0]) from None
 
     @app.get("/api/health")
@@ -229,7 +258,7 @@ def create_app(
             raise HTTPException(422, str(e)) from None
 
     @app.get("/api/jobs/{job_id}")
-    def get_job(job_id: str) -> dict:
+    def get_job(job_id: JobId) -> dict:
         st = state(job_id)
         meta = ws.read_meta(job_id)
         return {
@@ -255,25 +284,25 @@ def create_app(
         }
 
     @app.get("/api/jobs/{job_id}/gates")
-    def gates(job_id: str) -> dict:
+    def gates(job_id: JobId) -> dict:
         return host_call(host.gates, tools(job_id))
 
     @app.get("/api/jobs/{job_id}/profile")
-    def profile(job_id: str, file: str, ref: str = "") -> dict:
+    def profile(job_id: JobId, file: str, ref: str = "") -> dict:
         return host_call(host.profile, tools(job_id), file, ref)
 
     @app.get("/api/jobs/{job_id}/knowledge")
-    def knowledge(job_id: str) -> dict:
+    def knowledge(job_id: JobId) -> dict:
         tools(job_id)
         return Job.open(job_id, ws.store).state.knowledge.model_dump(mode="json")
 
     @app.patch("/api/jobs/{job_id}/knowledge")
-    def patch_knowledge(job_id: str, body: KnowledgePatch) -> dict:
+    def patch_knowledge(job_id: JobId, body: KnowledgePatch) -> dict:
         patch = body.model_dump(exclude_unset=True)
         return host_call(host.update_knowledge, tools(job_id), patch)
 
     @app.post("/api/jobs/{job_id}/load/plan")
-    def load_plan(job_id: str, body: dict = Body(...)) -> dict:  # noqa: B008
+    def load_plan(job_id: JobId, body: dict = Body(...)) -> dict:  # noqa: B008
         args = {
             k: v
             for k, v in body.items()
@@ -282,31 +311,32 @@ def create_app(
         return ok(tools(job_id).plan_load(**args))
 
     @app.post("/api/jobs/{job_id}/load/record")
-    def load_record(job_id: str, body: LoadRecordBody) -> dict:
+    def load_record(job_id: JobId, body: LoadRecordBody) -> dict:
         return ok(tools(job_id).record_load(body.output, body.status, body.rows, body.note))
 
     @app.get("/api/jobs/{job_id}/scan-log")
-    def scan_log(job_id: str) -> list[dict]:
+    def scan_log(job_id: JobId) -> list[dict]:
         tools(job_id)
         return list(reversed(ws.read_meta(job_id).get("scan_log", [])))
 
     @app.post("/api/jobs/{job_id}/files", status_code=201)
-    async def upload(job_id: str, role: str = "", file: UploadFile = File(...)) -> dict:  # noqa: B008
+    async def upload(job_id: JobId, role: str = "", file: UploadFile = File(...)) -> dict:  # noqa: B008
         t = tools(job_id)
-        file_id = ws.save_upload(job_id, file.filename or "file", await file.read())
+        try:
+            file_id = ws.save_upload(job_id, file.filename or "file", await file.read())
+        except UploadError as e:
+            raise HTTPException(422, str(e)) from None
         return ok(t.add_file(file_id, file.filename or file_id, role))
 
     @app.get("/api/jobs/{job_id}/flow")
-    def flow(job_id: str) -> dict:
-        st = Job.open(job_id, ws.store).state if ws.exists(job_id) else None
-        if st is None:
-            raise HTTPException(404, f"no job {job_id!r}")
+    def flow(job_id: JobId) -> dict:
+        st = Job.open(job_id, ws.store).state
         spec = st.history.current.spec if st.history else None
         run = st.last_run.model_dump(mode="json") if st.last_run else None
         return flow_graph(spec, run)
 
     @app.get("/api/jobs/{job_id}/spec")
-    def get_spec(job_id: str, version: int = 0) -> dict:
+    def get_spec(job_id: JobId, version: int = 0) -> dict:
         t = tools(job_id)
         result = t.get_spec(version)
         if "error" in result and "no spec saved" in result["error"]:
@@ -314,7 +344,7 @@ def create_app(
         return ok(result)
 
     @app.put("/api/jobs/{job_id}/spec")
-    def put_spec(job_id: str, body: SpecBody) -> dict:
+    def put_spec(job_id: JobId, body: SpecBody) -> dict:
         t = tools(job_id)
         before = t.get_spec().get("text", "") if t.job.state.history else ""
         result = ok(t.save_spec(body.spec_json, body.note or "edited in the editor"))
@@ -332,7 +362,7 @@ def create_app(
         return result
 
     @app.patch("/api/jobs/{job_id}/spec")
-    def patch_spec(job_id: str, body: dict = Body(...)) -> dict:  # noqa: B008
+    def patch_spec(job_id: JobId, body: dict = Body(...)) -> dict:  # noqa: B008
         """moyung edit_spec: change one step or section; saved as the next version."""
         patch = body.get("patch")
         if not isinstance(patch, dict):
@@ -343,11 +373,11 @@ def create_app(
         return result
 
     @app.post("/api/jobs/{job_id}/spec/validate")
-    def validate(job_id: str, body: SpecBody | None = None) -> dict:
+    def validate(job_id: JobId, body: SpecBody | None = None) -> dict:
         return ok(tools(job_id).validate_spec(body.spec_json if body else ""))
 
     @app.post("/api/jobs/{job_id}/tools/{name}")
-    def call_tool(job_id: str, name: str, args: dict = Body(default={})) -> dict:  # noqa: B008
+    def call_tool(job_id: JobId, name: str, args: dict = Body(default={})) -> dict:  # noqa: B008
         if name not in UI_TOOLS:
             raise HTTPException(403, f"tool {name!r} is not open to the UI")
         fn = getattr(tools(job_id), name)
@@ -357,13 +387,13 @@ def create_app(
             raise HTTPException(422, str(e)) from None
 
     @app.get("/api/jobs/{job_id}/runs/last")
-    def last_run(job_id: str) -> dict:
+    def last_run(job_id: JobId) -> dict:
         st = Job.open(job_id, ws.store).state
         report = st.last_run.model_dump(mode="json") if st.last_run else None
         return {"report": report, "text": tools(job_id).last_run().get("text", "")}
 
     @app.post("/api/jobs/{job_id}/runs", status_code=202)
-    def confirm_run(job_id: str) -> dict:
+    def confirm_run(job_id: JobId) -> dict:
         """A person confirms a run. Pending run requests are closed by it."""
         tools(job_id)
 
@@ -383,27 +413,27 @@ def create_app(
         return {"started": True, "by": _user()}
 
     @app.delete("/api/jobs/{job_id}/run-requests")
-    def decline_runs(job_id: str) -> dict:
+    def decline_runs(job_id: JobId) -> dict:
         ws.update_meta(job_id, lambda m: {**m, "run_requests": []})
         return {"declined": True}
 
     @app.post("/api/jobs/{job_id}/approve")
-    def approve(job_id: str, body: Approve) -> dict:
+    def approve(job_id: JobId, body: Approve) -> dict:
         result = ok(tools(job_id).approve(body.checkpoint, _user(), body.ref))
         runner.emit(job_id, "approved", checkpoint=body.checkpoint, by=_user())
         return result
 
     @app.post("/api/jobs/{job_id}/answer")
-    def answer(job_id: str, body: Answer) -> dict:
+    def answer(job_id: JobId, body: Answer) -> dict:
         return ok(tools(job_id).answer(body.question_id, body.reply))
 
     @app.get("/api/jobs/{job_id}/chat")
-    def chat_log(job_id: str) -> list[dict]:
+    def chat_log(job_id: JobId) -> list[dict]:
         tools(job_id)
         return ws.read_meta(job_id).get("chat", [])
 
     @app.post("/api/jobs/{job_id}/chat")
-    def chat(job_id: str, body: Chat) -> dict:
+    def chat(job_id: JobId, body: Chat) -> dict:
         t = tools(job_id)
         meta = ws.read_meta(job_id)
         history = [{"role": m["role"], "content": m["content"]} for m in meta.get("chat", [])]
@@ -437,7 +467,7 @@ def create_app(
         }
 
     @app.put("/api/jobs/{job_id}/watch")
-    def set_watch(job_id: str, body: WatchCfg) -> dict:
+    def set_watch(job_id: JobId, body: WatchCfg) -> dict:
         tools(job_id)
         if not Path(body.folder).is_dir():
             raise HTTPException(422, f"{body.folder!r} is not a folder")
@@ -465,18 +495,18 @@ def create_app(
         return {"watching": body.folder}
 
     @app.delete("/api/jobs/{job_id}/watch")
-    def stop_watch(job_id: str) -> dict:
+    def stop_watch(job_id: JobId) -> dict:
         tools(job_id)
         ws.update_meta(job_id, lambda m: {**m, "watch": None})
         return {"watching": None}
 
     @app.post("/api/jobs/{job_id}/watch/scan")
-    def scan(job_id: str) -> dict:
+    def scan(job_id: JobId) -> dict:
         tools(job_id)
         return {"picked": scan_once(ws, job_id)}
 
     @app.get("/api/jobs/{job_id}/events")
-    async def events(job_id: str, after: int = -1):
+    async def events(job_id: JobId, after: int = -1):
         tools(job_id)
 
         async def stream():

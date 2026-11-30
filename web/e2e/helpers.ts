@@ -1,0 +1,120 @@
+import { expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
+
+export const API = 'http://127.0.0.1:8765/api'
+
+export const SALES_CSV = 'Item,Qty\npen,2\nink,1\npad,3\n'
+export const SALES_EXTRA_CSV = 'Item,Qty,Extra\npen,2,x\nink,4,y\n'
+
+export type Spec = Record<string, unknown>
+
+export const SIMPLE_SPEC: Spec = {
+  sources: { sales: { kind: 'csv', file_role: 'sales' } },
+  steps: [{ id: 'big', node: 'filter', inputs: ['sales'], config: { where: '"Qty" > 1' } }],
+  checks: { qty_ok: { kind: 'not_null', table: 'big', columns: ['Qty'] } },
+  outputs: { big_out: { input: 'big' } },
+}
+
+export const PARTIAL_SPEC: Spec = {
+  sources: { sales: { kind: 'csv', file_role: 'sales' } },
+  steps: [
+    { id: 'big', node: 'filter', inputs: ['sales'], config: { where: '"Qty" > 1' } },
+    { id: 'all', node: 'filter', inputs: ['sales'], config: { where: '"Qty" > 0' } },
+  ],
+  checks: { few: { kind: 'row_count', table: 'big', min: 10 } },
+  outputs: { big_out: { input: 'big' }, all_out: { input: 'all' } },
+}
+
+export const LOAD_SPEC: Spec = {
+  sources: { sales: { kind: 'csv', file_role: 'sales' } },
+  steps: [{ id: 'all', node: 'filter', inputs: ['sales'], config: { where: '"Qty" > 0' } }],
+  outputs: { all_out: { input: 'all', load: { table: 'T_ALL', mode: 'merge', keys: ['Item'] } } },
+}
+
+export function jobId(info: TestInfo): string {
+  const slug = info.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36)
+  return `e2e-${slug}-${Date.now().toString(36)}`.slice(0, 64)
+}
+
+async function ok(res: Awaited<ReturnType<APIRequestContext['get']>>, what: string) {
+  if (!res.ok()) throw new Error(`${what}: ${res.status()} ${await res.text()}`)
+  const text = await res.text()
+  return text ? JSON.parse(text) : null
+}
+
+export async function createJob(request: APIRequestContext, id: string, title = 'E2E') {
+  return ok(await request.post(`${API}/jobs`, { data: { id, title } }), 'createJob')
+}
+
+export async function upload(request: APIRequestContext, job: string, name: string, content: string | Buffer, role: string) {
+  const buffer = typeof content === 'string' ? Buffer.from(content, 'utf-8') : content
+  return ok(await request.post(`${API}/jobs/${job}/files?role=${encodeURIComponent(role)}`, {
+    multipart: { file: { name, mimeType: 'application/octet-stream', buffer } },
+  }), 'upload')
+}
+
+export async function saveSpec(request: APIRequestContext, job: string, spec: Spec, note = 'e2e') {
+  return ok(await request.put(`${API}/jobs/${job}/spec`, { data: { spec_json: JSON.stringify(spec), note } }), 'saveSpec')
+}
+
+export async function approve(request: APIRequestContext, job: string, checkpoint: string, ref = '') {
+  return ok(await request.post(`${API}/jobs/${job}/approve`, { data: { checkpoint, ref } }), 'approve')
+}
+
+export type Gate = { checkpoint: string; blocking: boolean; ref: string | null; blocks: 'run' | 'load'; reason: string }
+
+export async function gates(request: APIRequestContext, job: string): Promise<Gate[]> {
+  return (await ok(await request.get(`${API}/jobs/${job}/gates`), 'gates')).gates
+}
+
+export async function getJob(request: APIRequestContext, job: string) {
+  return ok(await request.get(`${API}/jobs/${job}`), 'getJob')
+}
+
+export async function approveBlocking(request: APIRequestContext, job: string, blocks: 'run' | 'load' | 'any' = 'run') {
+  for (const g of await gates(request, job)) {
+    if (g.blocking && (blocks === 'any' || g.blocks === blocks)) await approve(request, job, g.checkpoint, g.ref ?? '')
+  }
+}
+
+export async function waitIdle(request: APIRequestContext, job: string, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (!(await getJob(request, job)).running) return
+    await pollPause()
+  }
+  throw new Error(`run of ${job} did not finish in ${timeoutMs} ms`)
+}
+
+export async function runAndWait(request: APIRequestContext, job: string, timeoutMs = 20_000) {
+  const before = (await getJob(request, job)).runs.length
+  const started = await ok(await request.post(`${API}/jobs/${job}/runs`), 'run')
+  await waitIdle(request, job, timeoutMs)
+  const after = await getJob(request, job)
+  return { started, job: after, ran: after.runs.length > before }
+}
+
+export function pollPause() {
+  return new Promise((r) => setTimeout(r, 100))
+}
+
+export async function jobWithSpec(request: APIRequestContext, id: string, spec: Spec = SIMPLE_SPEC) {
+  await createJob(request, id)
+  await upload(request, id, 'sales.csv', SALES_CSV, 'sales')
+  await saveSpec(request, id, spec)
+}
+
+export async function goJob(page: Page, id: string, tab = 'flow') {
+  await page.goto(`/#/${id}/${tab}`)
+  await expect(page.getByRole('navigation', { name: 'Halaman proyek' })).toBeVisible()
+}
+
+export function node(page: Page, id: string) {
+  return page.locator(`.react-flow__node[data-id="${id}"]`)
+}
+
+export function collectErrors(page: Page): string[] {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
+  return errors
+}

@@ -91,8 +91,14 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
   })
   const text = await res.text()
-  const data = text ? JSON.parse(text) : null
-  if (!res.ok) throw new ApiError(res.status, typeof data?.detail === 'string' ? data.detail : res.statusText)
+  let data: unknown = null
+  if (text) {
+    try { data = JSON.parse(text) } catch { /* not JSON: a proxy page or plain text */ }
+  }
+  if (!res.ok) {
+    const detail = (data as { detail?: unknown } | null)?.detail
+    throw new ApiError(res.status, typeof detail === 'string' ? detail : res.statusText)
+  }
   return data as T
 }
 

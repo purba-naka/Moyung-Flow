@@ -67,12 +67,13 @@ export function useKey(key: string, fn: () => void, enabled = true) {
 export function fmtTime(iso?: string) {
   if (!iso) return ''
   const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
   return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 /** "baru saja", "3 mnt lalu", "2 jam lalu", "kemarin", else the absolute time. */
 export function fmtRel(iso: string | undefined, now: number) {
-  if (!iso) return ''
+  if (!iso || Number.isNaN(new Date(iso).getTime())) return ''
   const s = Math.round((now - new Date(iso).getTime()) / 1000)
   if (s < 45) return 'baru saja'
   if (s < 3600) return `${Math.round(s / 60)} mnt lalu`

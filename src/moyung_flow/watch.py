@@ -10,9 +10,8 @@ import threading
 import time
 from pathlib import Path
 
-from moyung_flow.workspace import Workspace
+from moyung_flow.workspace import TABLE_EXTENSIONS, Workspace
 
-TABLE_EXTENSIONS = (".xlsx", ".xlsm", ".csv", ".tsv", ".parquet", ".json", ".jsonl")
 LOG_KEEP = 200
 
 

@@ -1,0 +1,69 @@
+import { expect, test, type Page } from '@playwright/test'
+import { PARTIAL_SPEC, approve, goJob, jobId, jobWithSpec, pollPause, runAndWait } from './helpers'
+
+const kpi = (page: Page, label: string) => page.getByText(label, { exact: true }).locator('..')
+
+test('runs page shows metrics, timeline, checks and history', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id, PARTIAL_SPEC)
+  await approve(request, id, 'after_propose_datasets')
+  const first = (await runAndWait(request, id)).job.runs[0].at as string
+  while (new Date().toISOString().slice(0, 19) <= first.slice(0, 19)) await pollPause()
+  const { job } = await runAndWait(request, id)
+  expect(job.runs).toHaveLength(2)
+  expect(job.runs[1].at).not.toBe(job.runs[0].at)
+  await goJob(page, id, 'runs')
+
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Run terakhir')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('partial')
+  await expect(kpi(page, 'baris dibaca')).toContainText('3')
+  await expect(kpi(page, 'baris ditulis')).toContainText('3')
+  await expect(kpi(page, 'output ditulis')).toContainText('1 / 2')
+  await expect(kpi(page, 'check lolos')).toContainText('0 / 1')
+
+  const timeline = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'rows in' }) })
+  for (const n of ['sales', 'big', 'all']) {
+    await expect(timeline.getByRole('row').filter({ has: page.getByRole('cell', { name: n, exact: true }) })).toHaveCount(1)
+  }
+  await expect(timeline.getByRole('row').filter({ hasText: 'read_csv' })).toContainText('3')
+
+  const checks = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'pesan' }) })
+  const few = checks.getByRole('row').filter({ hasText: 'few' })
+  await expect(few).toContainText('gagal')
+  await expect(few).toContainText('row_count')
+  await expect(few).toContainText('expected at least 10')
+
+  const history = page.getByRole('listbox', { name: 'Riwayat run' })
+  await expect(history.getByRole('option')).toHaveCount(2)
+  await expect(history.getByRole('option').first()).toContainText('terakhir')
+  await expect(history.getByRole('option').nth(1)).toContainText('1 check gagal')
+  await history.getByRole('option').nth(1).click()
+  await expect(page.getByText('ringkasan run lama')).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'big_out' })).toContainText('ditahan')
+  await page.getByRole('button', { name: 'Ke run terakhir' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Run terakhir')
+})
+
+test('BUG-E005 an older run started in the same second as the latest cannot be opened', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id, PARTIAL_SPEC)
+  await approve(request, id, 'after_propose_datasets')
+  let runs: { at: string }[] = []
+  for (let i = 0; i < 6; i++) {
+    runs = (await runAndWait(request, id)).job.runs
+    if (runs.length >= 2 && runs.at(-1)!.at === runs.at(-2)!.at) break
+  }
+  expect(runs.at(-1)!.at).toBe(runs.at(-2)!.at)
+  await goJob(page, id, 'runs')
+  const history = page.getByRole('listbox', { name: 'Riwayat run' })
+  await expect(history.getByRole('option')).toHaveCount(runs.length)
+  await history.getByRole('option').nth(1).click()
+  await expect(page.getByText('ringkasan run lama')).toBeVisible({ timeout: 3_000 })
+})
+
+test('runs page empty state before any run', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id)
+  await goJob(page, id, 'runs')
+  await expect(page.getByText('Belum ada run', { exact: true }).first()).toBeVisible()
+})

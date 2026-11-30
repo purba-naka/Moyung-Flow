@@ -10,6 +10,8 @@ from typing import Any
 
 from moyung_flow.workspace import Workspace
 
+LOG_KEEP = 500
+
 
 class Runner:
     def __init__(self, ws: Workspace) -> None:
@@ -17,13 +19,18 @@ class Runner:
         self._busy: set[str] = set()
         self._lock = threading.Lock()
         self._events: dict[str, list[dict]] = {}
+        self._next_seq: dict[str, int] = {}
         self._cond = threading.Condition()
 
     def emit(self, job_id: str, kind: str, **data: Any) -> None:
+        """Append an event. `seq` comes from a per-job counter that only grows, so it stays
+        unique after the log is trimmed to its last `LOG_KEEP` events."""
         with self._cond:
+            seq = self._next_seq.get(job_id, 0)
+            self._next_seq[job_id] = seq + 1
             log = self._events.setdefault(job_id, [])
-            log.append({"seq": len(log), "kind": kind, "at": time.time(), **data})
-            del log[:-500]
+            log.append({"seq": seq, "kind": kind, "at": time.time(), **data})
+            del log[:-LOG_KEEP]
             self._cond.notify_all()
 
     def events_after(self, job_id: str, seq: int, timeout: float = 15.0) -> list[dict]:

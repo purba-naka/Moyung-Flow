@@ -20,8 +20,9 @@ const OVER = 'm-0 text-[11px] font-semibold tracking-wider text-t3 uppercase'
 export function RunsPage({ job, gates, reload }: JobCtx) {
   const last = useAsync(() => api.lastRun(job.id), [job.id, job.runs.length])
   const runs = [...job.runs].reverse()
-  const [selAt, setSelAt] = useState<string | null>(null)
-  const sel = runs.findIndex((s) => s.at === selAt)
+  const runIds = runs.map((s, i) => `${s.at}#${runs.slice(0, i).filter((x) => x.at === s.at).length}`)
+  const [selId, setSelId] = useState<string | null>(null)
+  const sel = runIds.indexOf(selId ?? '')
   const selected = sel > 0 ? runs[sel] : null // index 0 = latest = full report
   const r = last.data?.report
 
@@ -38,11 +39,11 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
             const on = i === 0 ? sel <= 0 : sel === i
             return (
               <button
-                key={s.at}
+                key={runIds[i]}
                 role="option"
                 aria-selected={on}
                 aria-current={i === 0 ? 'true' : undefined}
-                onClick={() => setSelAt(i === 0 ? null : s.at)}
+                onClick={() => setSelId(i === 0 ? null : runIds[i])}
                 className={cn(
                   'relative w-full cursor-pointer rounded-md border border-transparent py-2 pr-2.5 pl-3 text-left transition-colors',
                   on ? 'border-border bg-raised before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-link' : 'hover:bg-raised/60',
@@ -74,7 +75,7 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
 
       <section className="min-w-0 flex-1 overflow-auto">
         {/* Block flow (not flex) so overflow-hidden children never shrink below their content. */}
-        {selected ? <SummaryView s={selected} job={job} onBack={() => setSelAt(null)} />
+        {selected ? <SummaryView s={selected} job={job} onBack={() => setSelId(null)} />
           : last.loading && !last.data ? <Loading />
           : last.error ? <ErrorBox error={last.error} onRetry={last.reload} />
           : !r ? <Empty center icon={History} title="Belum ada run">Simpan spec lalu tekan Jalankan di Alur. Run selalu menunggu konfirmasi Anda.</Empty>

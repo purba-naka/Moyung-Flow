@@ -20,10 +20,30 @@ from moyung.tools import JobTools
 
 JOB_ID = re.compile(r"[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?")
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._ ()-]")
+TABLE_EXTENSIONS = (".xlsx", ".xlsm", ".csv", ".tsv", ".parquet", ".json", ".jsonl")
+MAX_STEM = 100
 
 
 class WorkspaceError(Exception):
     pass
+
+
+class UploadError(ValueError):
+    """A file the workspace will not store: the person can fix it (rename, convert)."""
+
+
+def upload_name(filename: str) -> str:
+    """The one rule for an uploaded file's stored name, used by the upload API and the watch
+    folder alike: a table format moyung reads, path parts and odd characters dropped, the stem
+    cut to `MAX_STEM` so the name fits every filesystem. The extension is kept: moyung picks
+    the reader by it."""
+    name = SAFE_NAME.sub("_", Path(filename.replace("\\", "/")).name).strip()
+    stem, dot, ext = name.rpartition(".")
+    if not dot or f".{ext.lower()}" not in TABLE_EXTENSIONS:
+        raise UploadError(
+            f"{filename!r} is not a table file; use one of {', '.join(TABLE_EXTENSIONS)}"
+        )
+    return f"{(stem.strip() or 'file')[:MAX_STEM]}.{ext.lower()}"
 
 
 class DirProvider:
@@ -82,10 +102,9 @@ class Workspace:
         return JobTools(Job.open(job_id, self.store), DirProvider(d / "files"), d / "out")
 
     def save_upload(self, job_id: str, filename: str, data: bytes) -> str:
-        """Store the bytes under a fresh id and return it; the name keeps the extension,
-        because moyung picks the reader by it."""
-        name = SAFE_NAME.sub("_", Path(filename).name).strip() or "file"
-        file_id = f"{uuid.uuid4().hex[:8]}-{name}"
+        """Store the bytes under a fresh id and return it. The name follows `upload_name`;
+        a file that is not a table raises UploadError and nothing is written."""
+        file_id = f"{uuid.uuid4().hex[:8]}-{upload_name(filename)}"
         (self.job_dir(job_id) / "files" / file_id).write_bytes(data)
         return file_id
 
