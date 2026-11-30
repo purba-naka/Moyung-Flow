@@ -1,0 +1,148 @@
+import { useMemo, useState, type KeyboardEvent } from 'react'
+import { CircleAlert, X } from 'lucide-react'
+import type { JsonSchema, NodeInfo } from '../api'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Callout, Field, NativeSelect } from '@/ui'
+
+export interface Step { id: string; node: string; inputs: string[]; config: Record<string, unknown> }
+
+type Kind = 'string' | 'number' | 'integer' | 'boolean' | 'enum' | 'list' | 'json'
+
+function resolve(s: JsonSchema, root: JsonSchema): JsonSchema {
+  if (s.$ref) {
+    const name = s.$ref.split('/').pop() ?? ''
+    return root.$defs?.[name] ?? s
+  }
+  if (s.anyOf) {
+    const real = s.anyOf.filter((x) => x.type !== 'null')
+    if (real.length === 1) return { ...resolve(real[0], root), default: s.default, description: s.description }
+  }
+  return s
+}
+
+function kindOf(s: JsonSchema): Kind {
+  if (s.enum) return 'enum'
+  if (s.type === 'boolean') return 'boolean'
+  if (s.type === 'integer') return 'integer'
+  if (s.type === 'number') return 'number'
+  if (s.type === 'string') return 'string'
+  if (s.type === 'array' && s.items && ['string', 'number', 'integer'].includes(s.items.type ?? '')) return 'list'
+  return 'json'
+}
+
+/** A form for one step's config, built from the node's pydantic JSON schema. Fields it cannot
+ * draw as a control (objects, lists of objects) are edited as JSON. Saving goes through moyung's
+ * edit_spec, so every rule moyung checks still applies. */
+export function NodeForm({ step, info, onSave }: { step: Step; info: NodeInfo; onSave: (s: Step, note: string) => Promise<string | null> }) {
+  const props = useMemo(() => Object.entries(info.schema.properties ?? {}), [info])
+  const required = new Set(info.schema.required ?? [])
+  const [config, setConfig] = useState<Record<string, unknown>>(step.config)
+  const [inputs, setInputs] = useState<string[]>(step.inputs)
+  const [raw, setRaw] = useState<Record<string, string>>({})
+  const [note, setNote] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const dirty = JSON.stringify(config) !== JSON.stringify(step.config) || JSON.stringify(inputs) !== JSON.stringify(step.inputs) || Object.keys(raw).length > 0
+
+  const set = (k: string, v: unknown) => setConfig((c) => {
+    const next = { ...c }
+    if (v === undefined || v === '' || (Array.isArray(v) && v.length === 0 && !required.has(k))) delete next[k]
+    else next[k] = v
+    return next
+  })
+
+  const save = async () => {
+    const merged = { ...config }
+    for (const [k, text] of Object.entries(raw)) {
+      if (!text.trim()) { delete merged[k]; continue }
+      try { merged[k] = JSON.parse(text) } catch { setErr(`${k}: JSON tidak valid`); return }
+    }
+    setBusy(true)
+    setErr(await onSave({ ...step, inputs, config: merged }, note.trim() || `ubah ${step.node} ${step.id} dari inspector`))
+    setBusy(false)
+  }
+
+  const fid = (k: string) => `nf-${step.id}-${k}`
+  return (
+    <div className="flex flex-col gap-3.5">
+      <div className="text-xs whitespace-pre-wrap text-t3">{info.doc.split('\n')[0]}</div>
+      <Field label="inputs" hint={`Tabel yang dibaca step ini (${info.min_inputs}${info.max_inputs === info.min_inputs ? '' : info.max_inputs == null ? '+' : `-${info.max_inputs}`}).`}>
+        <ListInput value={inputs} onChange={setInputs} />
+      </Field>
+      {props.map(([name, s0]) => {
+        const s = resolve(s0, info.schema)
+        const kind = kindOf(s)
+        const v = config[name]
+        const label = <span className="font-mono">{name}{required.has(name) ? ' *' : ''}</span>
+        const hint = s0.description ?? s.description
+        const id = fid(name)
+        if (kind === 'boolean') {
+          return (
+            <div key={name} className="flex items-center gap-2">
+              <Checkbox id={id} checked={v === undefined ? Boolean(s.default) : Boolean(v)} onCheckedChange={(c) => set(name, c === true)} />
+              <Label htmlFor={id} className="font-mono text-[13px]">{name}</Label>
+              {s.default !== undefined && <span className="font-mono text-[11px] text-t3">default {String(s.default)}</span>}
+            </div>
+          )
+        }
+        return (
+          <Field key={name} label={label} hint={hint} htmlFor={id}>
+            {kind === 'enum' ? (
+              <NativeSelect id={id} className="font-mono" value={v == null ? '' : String(v)} onChange={(e) => set(name, e.target.value || undefined)}>
+                <option value="">{s.default != null ? `(default ${String(s.default)})` : '(kosong)'}</option>
+                {(s.enum ?? []).map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}
+              </NativeSelect>
+            ) : kind === 'list' ? (
+              <ListInput id={id} value={Array.isArray(v) ? v.map(String) : []} onChange={(xs) => set(name, s.items?.type === 'string' ? xs : xs.map(Number))} />
+            ) : kind === 'json' ? (
+              <Textarea id={id} className="font-mono text-xs" rows={3} spellCheck={false}
+                value={raw[name] ?? (v === undefined ? '' : JSON.stringify(v))}
+                onChange={(e) => setRaw((r) => ({ ...r, [name]: e.target.value }))}
+                placeholder={s.default !== undefined ? JSON.stringify(s.default) : 'JSON'} />
+            ) : (
+              <Input id={id} className="font-mono" type={kind === 'string' ? 'text' : 'number'} value={v == null ? '' : String(v)}
+                placeholder={s.default != null ? `default ${String(s.default)}` : ''}
+                onChange={(e) => set(name, kind === 'string' ? e.target.value : e.target.value === '' ? undefined : Number(e.target.value))} />
+            )}
+          </Field>
+        )
+      })}
+      <Field label="Catatan versi" hint="moyung menyimpan setiap perubahan sebagai versi baru dengan catatan." htmlFor={fid('_note')}>
+        <Input id={fid('_note')} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Apa yang diubah dan kenapa" />
+      </Field>
+      {err && (
+        <Callout tone="error" icon={CircleAlert} role="alert">
+          <pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{err}</pre>
+        </Callout>
+      )}
+      <div className="flex items-center gap-2">
+        <Button size="md" onClick={save} disabled={!dirty || busy}>{busy ? 'Menyimpan...' : 'Simpan versi baru'}</Button>
+        <Button variant="ghost" size="md" className="text-t2" onClick={() => { setConfig(step.config); setInputs(step.inputs); setRaw({}); setErr(null) }} disabled={!dirty}>Batal</Button>
+      </div>
+    </div>
+  )
+}
+
+export function ListInput({ value, onChange, placeholder = 'ketik lalu Enter', id }: { value: string[]; onChange: (v: string[]) => void; placeholder?: string; id?: string }) {
+  const [draft, setDraft] = useState('')
+  const add = () => { const t = draft.trim(); if (t && !value.includes(t)) onChange([...value, t]); setDraft('') }
+  const key = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add() }
+    if (e.key === 'Backspace' && !draft && value.length) onChange(value.slice(0, -1))
+  }
+  return (
+    <div className="flex min-h-8 flex-wrap items-center gap-1 rounded-[4px] border border-input bg-canvas px-1.5 py-1 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/40">
+      {value.map((x) => (
+        <span key={x} className="inline-flex items-center gap-1 rounded bg-raised py-0.5 pr-0.5 pl-1.5 font-mono text-xs text-t1">
+          {x}
+          <button type="button" className="inline-flex size-4 items-center justify-center rounded-sm text-t3 hover:bg-canvas hover:text-t1" aria-label={`hapus ${x}`} onClick={() => onChange(value.filter((y) => y !== x))}><X className="size-3" /></button>
+        </span>
+      ))}
+      <input id={id} className="min-w-20 flex-1 border-0 bg-transparent px-1 font-mono text-[13px] text-t1 outline-none placeholder:text-t3" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={key} onBlur={add} placeholder={value.length ? '' : placeholder} />
+    </div>
+  )
+}

@@ -4,3 +4,14 @@ __pycache__/
 dist/
 .pytest_cache/
 .ruff_cache/
+.gstack/
+
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+web/node_modules/
+web/dist/
+.ui-design/*.log
+.ui-design/shots/

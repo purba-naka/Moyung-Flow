@@ -1,0 +1,139 @@
+import { useState } from 'react'
+import { api } from '../api'
+import { ProfileTable } from '../components/ProfileTable'
+import { useAsync } from '../lib'
+import type { JobCtx } from '../route'
+import { Callout, Empty, ErrorBox, Field, Loading, PageHeader, Section, SidePanel, Tabs } from '../ui'
+import { FileUp, Plus, TriangleAlert } from 'lucide-react'
+import { FileItem, UploadDialog } from '@/components/discovery/Files'
+import { MapMeta, MapView } from '@/components/discovery/MapView'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { parseTableMap } from '@/discovery'
+import { cn } from '@/utils'
+
+type View = 'map' | 'profile' | 'sample' | 'propose'
+
+export function DiscoveryPage({ job, reload }: JobCtx) {
+  const [file, setFile] = useState(job.files.length ? 'F1' : '')
+  const [ref, setRef] = useState('')
+  const [view, setView] = useState<View>('map')
+  const [uploading, setUploading] = useState(false)
+  const picked = job.files[Number(file.slice(1)) - 1]
+  const isTable = !!picked && picked.kind != null && !['xlsx', 'xlsm', 'excel'].includes(picked.kind)
+  const target = ref || (isTable ? file : '')
+  const needsRef = (view === 'profile' || view === 'sample') && !target
+  const nameCount = new Map<string, number>()
+  for (const f of job.files) nameCount.set(f.filename, (nameCount.get(f.filename) ?? 0) + 1)
+
+  // The map is loaded for every tab: its summary feeds the header pills.
+  const mapRes = useAsync(async () => (file ? api.tool(job.id, 'workbook_map', { file }) : null), [job.id, file])
+  const mapText = String(mapRes.data?.text ?? '')
+  const map = mapRes.data && !mapRes.data.error ? parseTableMap(mapText) : null
+
+  const result = useAsync(async () => {
+    if (!file || needsRef || view === 'map') return null
+    if (view === 'profile') return { profile: await api.profile(job.id, file, target) }
+    if (view === 'propose') return { tool: await api.tool(job.id, 'propose_datasets', { file }) }
+    return { tool: await api.tool(job.id, 'sample_data', { file, ref: target, strategy: 'head_tail', n: 20 }) }
+  }, [job.id, file, view, target])
+
+  const body = view === 'map'
+    ? (mapRes.loading && !mapRes.data ? <Loading />
+      : mapRes.error ? <ErrorBox error={mapRes.error} onRetry={mapRes.reload} />
+      : mapRes.data?.error ? <Callout tone="warning" icon={TriangleAlert} role="alert"><pre className={PRE}>{mapRes.data.error}</pre></Callout>
+      : map ? <MapView map={map} />
+      : <ToolText text={mapText} />)
+    : needsRef ? <Empty title="Pilih region">Workbook punya banyak tabel. Lihat id region di tab Peta (mis. {file}.S1.R1), lalu isi kolom Region di atas.</Empty>
+    : result.loading ? <Loading />
+    : result.error ? <ErrorBox error={result.error} onRetry={result.reload} />
+    : result.data?.profile ? <ProfileTable p={result.data.profile} />
+    : result.data?.tool?.error ? <Callout tone="warning" icon={TriangleAlert} role="alert"><pre className={PRE}>{result.data.tool.error}</pre></Callout>
+    : <ToolText text={String(result.data?.tool?.text ?? '')} />
+
+  return (
+    <>
+      <SidePanel width="sm">
+        <Section
+          title={<>File <span className="ml-1 font-mono font-normal tracking-normal text-t3">{job.files.length}</span></>}
+          actions={<Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-xs text-t2" onClick={() => setUploading(true)}><Plus className="size-3.5" />Unggah</Button>}
+          bordered={false}
+        >
+          {job.files.length === 0 && (
+            <button
+              type="button"
+              onClick={() => setUploading(true)}
+              className="flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-lg border border-dashed border-input px-3 py-6 text-center text-xs text-t3 hover:border-link/60 hover:text-t2"
+            >
+              <FileUp className="size-5" />Belum ada file. Klik untuk mengunggah.
+            </button>
+          )}
+          <div className="flex flex-col gap-1">
+            {job.files.map((f, i) => (
+              <FileItem
+                key={f.id}
+                jobId={job.id}
+                f={f}
+                index={i}
+                on={file === `F${i + 1}`}
+                duplicate={(nameCount.get(f.filename) ?? 0) > 1}
+                onSelect={() => { setFile(`F${i + 1}`); setRef('') }}
+              />
+            ))}
+          </div>
+        </Section>
+      </SidePanel>
+      <UploadDialog open={uploading} onOpenChange={setUploading} jobId={job.id} onDone={() => { setUploading(false); reload() }} />
+      <section className="flex min-w-0 flex-1 flex-col">
+        {!file ? (
+          <Empty center icon={FileUp} title="Unggah file dulu" action={<Button size="md" onClick={() => setUploading(true)}><Plus />Unggah file</Button>}>
+            Excel, CSV, Parquet, atau JSON. State job menyimpan hash file, bukan isinya.
+          </Empty>
+        ) : (
+          <>
+            <PageHeader
+              kicker={target || file}
+              title={picked?.filename}
+              actions={!isTable && (
+                <Field label="Region untuk Profil dan Contoh data" htmlFor="discovery-ref" className="w-[220px]">
+                  <Input id="discovery-ref" className="font-mono" value={ref} onChange={(e) => setRef(e.target.value.trim())} placeholder={`${file}.S1.R1`} />
+                </Field>
+              )}
+            >
+              {map && <MapMeta map={map} />}
+            </PageHeader>
+            <Tabs value={view} onChange={setView} tabs={[['map', 'Peta'], ['profile', 'Profil'], ['sample', 'Contoh data'], ['propose', 'Usulan dataset']]} />
+            <div className="min-h-0 flex-1 overflow-auto px-6 py-5">{body}</div>
+          </>
+        )}
+      </section>
+    </>
+  )
+}
+
+const PRE = 'm-0 font-mono text-xs leading-relaxed whitespace-pre-wrap text-t1'
+
+/** Tool text as moyung returns it. A block of `a|b|c` lines becomes a table. */
+function ToolText({ text }: { text: string }) {
+  const lines = text.split('\n')
+  const blocks: { pipe: boolean; lines: string[] }[] = []
+  for (const l of lines) {
+    const pipe = l.includes('|') && !l.startsWith(' ')
+    const last = blocks.at(-1)
+    if (last && last.pipe === pipe) last.lines.push(l)
+    else blocks.push({ pipe, lines: [l] })
+  }
+  return (
+    <>
+      {blocks.map((b, i) => b.pipe && b.lines.length >= 3 ? (
+        <div key={i} className="mt-1.5 mb-3.5 overflow-hidden rounded-lg border">
+          <Table>
+            <TableHeader><TableRow>{b.lines[0].split('|').map((c, k) => <TableHead key={k}>{c}</TableHead>)}</TableRow></TableHeader>
+            <TableBody>{b.lines.slice(1).map((r, k) => <TableRow key={k}>{r.split('|').map((c, m) => <TableCell key={m} className={cn('font-mono text-xs', /^-?[\d.,]+$/.test(c) && 'text-right tabular-nums')}>{c}</TableCell>)}</TableRow>)}</TableBody>
+          </Table>
+        </div>
+      ) : <pre key={i} className={cn(PRE, 'my-1.5')}>{b.lines.join('\n')}</pre>)}
+    </>
+  )
+}

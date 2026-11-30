@@ -1,0 +1,236 @@
+import { CircleAlert, RotateCw, X, type LucideIcon } from 'lucide-react'
+import { Tip } from '@/components/tip'
+import { Component, useEffect, useState, type ReactNode } from 'react'
+import { setToastSink, type ToastMsg } from './lib'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs as TabsRoot, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { cn } from '@/utils'
+
+/* Shared app building blocks (Tailwind + shadcn). Pages should compose these instead of legacy CSS classes. */
+
+export class ErrorBoundary extends Component<{ children: ReactNode }, { error: unknown }> {
+  state = { error: null as unknown }
+  static getDerivedStateFromError(error: unknown) { return { error } }
+  render() {
+    return this.state.error
+      ? <ErrorBox error={this.state.error} onRetry={() => this.setState({ error: null })} />
+      : this.props.children
+  }
+}
+
+const STATUS_TONE: Record<string, string> = {
+  ok: 'text-success', partial: 'text-warning', waiting: 'text-warning', failed: 'text-error', blocked: 'text-error',
+  running: 'text-link', idle: 'text-t3', agent: 'text-agent',
+}
+const STATUS_LABEL: Record<string, string> = { idle: 'belum run', blocked: 'ditahan', waiting: 'menunggu' }
+
+/** Coloured dot + label. Colour is never the only signal: the label always says the state. */
+export function Status({ s, children, className }: { s: string; children?: ReactNode; className?: string }) {
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap', STATUS_TONE[s] ?? 'text-t2', className)}>
+      <span className="size-2 flex-none rounded-full bg-current" aria-hidden />
+      {children ?? STATUS_LABEL[s] ?? s}
+    </span>
+  )
+}
+
+export function Meta({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-xs text-t3">{k}</dt>
+          <dd className="m-0 font-mono text-xs break-words text-t1">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export function Empty({ title, children, action, icon: Icon, center }: { title: string; children?: ReactNode; action?: ReactNode; icon?: LucideIcon; center?: boolean }) {
+  return (
+    <div className={cn('flex max-w-md flex-col gap-1.5 px-6 py-8', center && 'mx-auto items-center text-center')}>
+      {Icon && <span className="mb-2 grid size-10 place-items-center rounded-xl border bg-raised text-t3"><Icon className="size-5" /></span>}
+      <div className="text-[15px] font-semibold text-t1">{title}</div>
+      {children && <p className="m-0 mb-2 text-[13px] text-t2">{children}</p>}
+      {action}
+    </div>
+  )
+}
+
+export function Loading({ lines = 3 }: { lines?: number }) {
+  return (
+    <div className="min-w-0 flex-1 px-6 py-4" aria-busy="true" aria-label="Memuat">
+      {Array.from({ length: lines }, (_, i) => <Skeleton key={i} className="my-2.5 h-2.5 bg-raised" style={{ width: `${70 - i * 12}%` }} />)}
+    </div>
+  )
+}
+
+export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  return (
+    <div className="px-6 py-4">
+      <Callout tone="error" icon={CircleAlert} role="alert">
+        <div className="font-semibold text-error">Gagal memuat</div>
+        <pre className="m-0 mt-1.5 font-mono text-xs whitespace-pre-wrap text-t1">{String((error as Error)?.message ?? error)}</pre>
+        {onRetry && <Button variant="outline" size="md" className="mt-3" onClick={onRetry}><RotateCw />Coba lagi</Button>}
+      </Callout>
+    </div>
+  )
+}
+
+/** Underline tabs (Radix: arrow keys, Home/End, roving focus). Content is rendered by the caller. */
+export function Tabs<T extends string>({ tabs, value, onChange, className }: { tabs: [T, ReactNode][]; value: T; onChange: (t: T) => void; className?: string }) {
+  return (
+    <TabsRoot value={value} onValueChange={(v) => onChange(v as T)} className={cn('flex-none gap-0', className)}>
+      <TabsList variant="line" className="h-10 w-full justify-start gap-4 rounded-none border-b px-4 py-0">
+        {tabs.map(([k, label]) => (
+          <TabsTrigger key={k} value={k} className="h-full flex-none px-0.5 after:!bottom-0">{label}</TabsTrigger>
+        ))}
+      </TabsList>
+    </TabsRoot>
+  )
+}
+
+export function Toaster() {
+  const [msg, setMsg] = useState<ToastMsg | null>(null)
+  useEffect(() => { setToastSink(setMsg); return () => setToastSink(null) }, [])
+  if (!msg) return null
+  return msg.error ? (
+    <div role="alert" className="fixed bottom-4 left-1/2 z-50 flex max-h-[40vh] w-max max-w-[min(720px,90vw)] -translate-x-1/2 items-start gap-3 overflow-auto rounded-lg border border-error/60 bg-raised p-3 shadow-xl shadow-black/40">
+      <CircleAlert className="mt-0.5 size-4 text-error" />
+      <pre className="m-0 flex-1 font-mono text-xs whitespace-pre-wrap text-error">{msg.text}</pre>
+      <Button variant="ghost" size="icon-sm" className="size-6 text-t2" onClick={() => setMsg(null)} aria-label="Tutup pesan"><X /></Button>
+    </div>
+  ) : (
+    <div role="status" className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-md bg-t1 px-3.5 py-2 text-xs font-medium text-canvas shadow-lg shadow-black/40">{msg.text}</div>
+  )
+}
+
+export function Metric({ v, l, warn, err, mono }: { v: string; l: string; warn?: boolean; err?: boolean; mono?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <div className={cn('text-lg leading-tight font-semibold text-t1', warn && 'text-warning', err && 'text-error', mono && 'font-mono text-sm')}>{v}</div>
+      <div className="mt-0.5 text-xs text-t3">{l}</div>
+    </div>
+  )
+}
+
+/** Horizontal row of Metric tiles under a page header. */
+export function Metrics({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('flex flex-wrap gap-x-10 gap-y-3 border-b px-6 py-4', className)}>{children}</div>
+}
+
+export function PageHeader({ title, kicker, description, actions, children, className }: {
+  title: ReactNode; kicker?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string
+}) {
+  return (
+    <header className={cn('flex items-start gap-4 border-b px-6 pt-5 pb-4', className)}>
+      <div className="min-w-0 flex-1">
+        {kicker && <div className="mb-1 font-mono text-xs text-t3">{kicker}</div>}
+        <h1 className="m-0 text-xl leading-tight font-semibold text-t1">{title}</h1>
+        {description && <p className="m-0 mt-1 text-[13px] text-t3">{description}</p>}
+        {children}
+      </div>
+      {actions && <div className="flex flex-none items-center gap-2">{actions}</div>}
+    </header>
+  )
+}
+
+/** Titled block inside a page or side panel. */
+export function Section({ title, actions, children, className, bordered = true }: {
+  title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bordered?: boolean
+}) {
+  return (
+    <section className={cn('px-4 py-4', bordered && 'border-b', className)}>
+      {(title || actions) && (
+        <div className="mb-2.5 flex items-center gap-2">
+          {title && <h2 className="m-0 text-[11px] font-semibold tracking-wider text-t3 uppercase">{title}</h2>}
+          {actions && <div className="ml-auto flex items-center gap-1.5">{actions}</div>}
+        </div>
+      )}
+      {children}
+    </section>
+  )
+}
+
+/** Fixed-width side column. `side="right"` puts the border on the left. */
+export function SidePanel({ width = 'md', side = 'left', className, children, ...rest }: {
+  width?: 'sm' | 'md' | 'lg'; side?: 'left' | 'right'; className?: string; children: ReactNode
+} & React.HTMLAttributes<HTMLElement>) {
+  const w = { sm: 'w-[280px]', md: 'w-[360px]', lg: 'w-[440px]' }[width]
+  return (
+    <aside className={cn('flex flex-none flex-col overflow-auto bg-surface', w, side === 'left' ? 'border-r' : 'border-l', className)} {...rest}>
+      {children}
+    </aside>
+  )
+}
+
+export function Field({ label, hint, error, children, className, htmlFor }: {
+  label: ReactNode; hint?: ReactNode; error?: ReactNode; children: ReactNode; className?: string; htmlFor?: string
+}) {
+  return (
+    <div className={cn('flex flex-col gap-1.5', className)}>
+      <label htmlFor={htmlFor} className="text-xs font-medium text-t2">{label}</label>
+      {children}
+      {error ? <span className="text-xs text-error" role="alert">{error}</span> : hint ? <span className="text-xs text-t3">{hint}</span> : null}
+    </div>
+  )
+}
+
+export function Callout({ tone = 'neutral', icon: Icon, children, className, ...rest }: {
+  tone?: 'neutral' | 'info' | 'success' | 'warning' | 'error' | 'agent'; icon?: LucideIcon; children: ReactNode; className?: string
+} & React.HTMLAttributes<HTMLDivElement>) {
+  const cls = {
+    neutral: 'border-border bg-raised/50 [&>svg]:text-t3',
+    info: 'border-link/30 bg-link/[0.06] [&>svg]:text-link',
+    success: 'border-success/35 bg-success/[0.06] [&>svg]:text-success',
+    warning: 'border-warning/35 bg-warning/[0.06] [&>svg]:text-warning',
+    error: 'border-error/35 bg-error/[0.06] [&>svg]:text-error',
+    agent: 'border-agent/35 bg-agent/[0.07] [&>svg]:text-agent',
+  }[tone]
+  return (
+    <div className={cn('flex gap-3 rounded-lg border p-3 text-[13px]', cls, className)} {...rest}>
+      {Icon && <Icon className="mt-0.5 size-4 flex-none" />}
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  )
+}
+
+/** Native select styled like shadcn Input (native keeps keyboard/a11y and works in dense forms). */
+export function NativeSelect({ className, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <select
+      className={cn(
+        'h-8 w-full rounded-[4px] border border-input bg-canvas px-2 text-[13px] text-t1 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+/* ---------- KPI strip (Eksekusi, Otomasi) ---------- */
+
+type Tone = 'neutral' | 'success' | 'warning' | 'error'
+const TONE_TEXT: Record<Tone, string> = { neutral: 'text-t1', success: 'text-success', warning: 'text-warning', error: 'text-error' }
+const TONE_ICON: Record<Tone, string> = { neutral: 'text-t3', success: 'text-success/80', warning: 'text-warning', error: 'text-error' }
+
+export function Kpi({ icon: Icon, value, label, tone = 'neutral', hint, mono = true }: { icon: LucideIcon; value: string; label: string; tone?: Tone; hint?: string; mono?: boolean }) {
+  const body = (
+    <div className="flex min-w-0 items-start gap-3 px-5 py-3.5" tabIndex={hint ? 0 : undefined}>
+      <Icon className={cn('mt-1 size-4 flex-none', TONE_ICON[tone])} />
+      <div className="min-w-0">
+        <div className={cn('text-xl leading-tight font-semibold tabular-nums', mono && 'font-mono', TONE_TEXT[tone])}>{value}</div>
+        <div className="mt-0.5 truncate text-xs text-t3">{label}</div>
+      </div>
+    </div>
+  )
+  return hint ? <Tip content={hint}>{body}</Tip> : body
+}
+
+/** One bordered strip of KPI cells split by thin dividers. `cols` = number of Kpi children. */
+export function KpiStrip({ children, cols = 5, className }: { children: ReactNode; cols?: 3 | 4 | 5; className?: string }) {
+  const grid = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5' }[cols]
+  return <div className={cn('mx-6 mt-5 grid divide-x overflow-hidden rounded-lg border bg-surface', grid, className)}>{children}</div>
+}

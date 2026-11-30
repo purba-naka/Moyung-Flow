@@ -1,0 +1,188 @@
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { api } from './api'
+import { useAsync } from './lib'
+import { ProjectsPage } from './pages/Projects'
+
+// Job tabs load on demand: Flow pulls in React Flow + dagre, the others are small.
+const ApprovalsPage = lazy(() => import('./pages/Approvals').then((m) => ({ default: m.ApprovalsPage })))
+const AutomationPage = lazy(() => import('./pages/Automation').then((m) => ({ default: m.AutomationPage })))
+const DiscoveryPage = lazy(() => import('./pages/Discovery').then((m) => ({ default: m.DiscoveryPage })))
+const FlowPage = lazy(() => import('./pages/Flow').then((m) => ({ default: m.FlowPage })))
+const KnowledgePage = lazy(() => import('./pages/Knowledge').then((m) => ({ default: m.KnowledgePage })))
+const LoadPage = lazy(() => import('./pages/Load').then((m) => ({ default: m.LoadPage })))
+const RunsPage = lazy(() => import('./pages/Runs').then((m) => ({ default: m.RunsPage })))
+const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })))
+import { TABS, countDecisions, go, parseHash, type Tab } from './route'
+import { ErrorBoundary, ErrorBox, Loading, Toaster } from './ui'
+import { Badge } from '@/components/ui/badge'
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command'
+import { Kbd, KbdGroup } from '@/components/ui/kbd'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { ConfirmHost } from '@/components/confirm'
+import {
+  BookOpen, Boxes, Check, ChevronsUpDown, DatabaseZap, FileSearch, FolderSync, History, Search, Settings, ShieldCheck, Workflow,
+  type LucideIcon,
+} from 'lucide-react'
+
+export default function App() {
+  const [route, setRoute] = useState(parseHash)
+  useEffect(() => {
+    const h = () => setRoute(parseHash())
+    window.addEventListener('hashchange', h)
+    return () => window.removeEventListener('hashchange', h)
+  }, [])
+  const health = useAsync(() => api.health(), [])
+  const user = health.data?.user
+  return (
+    <TooltipProvider delayDuration={300}>
+    <div className="flex h-full flex-col">
+      {route.page === 'job' ? <JobShell id={route.job} tab={route.tab} user={user} /> : (
+        <>
+          <Nav user={user} settings={route.page === 'settings'} />
+          <ErrorBoundary key={route.page}><Suspense fallback={<Loading />}>{route.page === 'settings' ? <SettingsPage /> : <ProjectsPage />}</Suspense></ErrorBoundary>
+        </>
+      )}
+      <Toaster />
+      <ConfirmHost />
+    </div>
+    </TooltipProvider>
+  )
+}
+
+function Nav({ user, job, tab, pending = 0, settings }: { user?: string; job?: string; tab?: Tab; pending?: number; settings?: boolean }) {
+  return (
+    <>
+      <header className="flex h-12 flex-none items-center gap-3 bg-canvas px-4">
+        <a className="flex items-center gap-2 font-semibold text-t1 no-underline hover:no-underline" href="#" aria-label="Moyung Flow, ke daftar proyek">
+          <span className="grid size-[22px] place-items-center rounded-[5px] bg-primary text-xs text-primary-foreground">M</span>Moyung Flow
+        </a>
+        <span className="h-5 w-px rotate-[15deg] bg-border" aria-hidden />
+        {job ? <ProjectSwitcher current={job} /> : (
+          <a href="#" className="inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2 text-xs font-medium text-t2 no-underline hover:bg-surface hover:text-t1 hover:no-underline aria-[current=page]:text-t1" aria-current={settings ? undefined : 'page'}><Boxes />Proyek</a>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          {job && (
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event('open-switcher'))}
+              aria-label="Cari proyek"
+              aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
+              className="mr-1 inline-flex h-[30px] w-56 cursor-pointer items-center gap-2 rounded-md border bg-surface pr-1.5 pl-2.5 text-xs text-t3 transition-colors hover:border-input hover:bg-raised hover:text-t2 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+            >
+              <Search className="size-3.5" />
+              <span className="flex-1 text-left">Cari proyek...</span>
+              <KbdGroup>{IS_MAC ? <Kbd>⌘K</Kbd> : <><Kbd>Ctrl</Kbd><Kbd>K</Kbd></>}</KbdGroup>
+            </button>
+          )}
+          <a href="#/settings" className="inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2 text-xs font-medium text-t2 no-underline hover:bg-surface hover:text-t1 hover:no-underline aria-[current=page]:text-t1" aria-current={settings ? 'page' : undefined}><Settings />Pengaturan</a>
+          {user && <span className="ml-1 grid size-6 place-items-center rounded-full bg-agent/25 text-[11px] font-semibold text-t1" title={`Masuk sebagai ${user}`}>{user.slice(0, 1).toUpperCase()}</span>}
+        </div>
+      </header>
+      {job && (
+        <nav className="flex h-10 flex-none gap-1 border-b bg-canvas px-3" aria-label="Halaman proyek">
+          {TABS.map(([t, label]) => {
+            const Icon = TAB_ICON[t]
+            return (
+              <a key={t} href={`#/${encodeURIComponent(job)}/${t}`} className="relative flex items-center gap-1.5 border-b-2 border-transparent px-2 text-xs font-medium text-t3 no-underline transition-colors hover:text-t1 hover:no-underline aria-[current=page]:border-link aria-[current=page]:text-t1 [&[aria-current=page]>svg]:text-link" aria-current={t === tab ? 'page' : undefined}>
+                <Icon />{label}
+                {t === 'approvals' && pending > 0 && <Badge variant="warning" className="h-[18px] px-1.5 font-mono text-[11px]" aria-label={`${pending} menunggu`}>{pending}</Badge>}
+              </a>
+            )
+          })}
+        </nav>
+      )}
+    </>
+  )
+}
+
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+
+const TAB_ICON: Record<Tab, LucideIcon> = {
+  flow: Workflow, discovery: FileSearch, runs: History, approvals: ShieldCheck,
+  knowledge: BookOpen, automation: FolderSync, load: DatabaseZap,
+}
+
+/** Linear/Vercel-style project switcher: pill trigger + Command palette (Ctrl/Cmd+K). */
+function ProjectSwitcher({ current }: { current: string }) {
+  const [open, setOpen] = useState(false)
+  const jobs = useAsync(() => (open ? api.jobs() : Promise.resolve(null)), [open])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen((o) => !o) } }
+    const onOpen = () => setOpen(true)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('open-switcher', onOpen)
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('open-switcher', onOpen) }
+  }, [])
+  const tab = parseHash()
+  const pick = (id: string) => { setOpen(false); go(id, tab.page === 'job' ? tab.tab : 'flow') }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button className="inline-flex h-[30px] cursor-pointer items-center gap-2 rounded-lg border bg-surface pr-2 pl-[5px] text-xs font-medium text-t1 transition-colors hover:border-input hover:bg-raised data-[state=open]:border-input data-[state=open]:bg-raised [&>svg]:text-t3" aria-label={`Proyek: ${current}. Ganti proyek`}>
+          <span className="grid size-5 flex-none place-items-center rounded-[5px] bg-success/20 text-[11px] font-semibold text-t1">{current.slice(0, 1).toUpperCase()}</span>
+          <span className="font-mono text-xs">{current}</span>
+          <ChevronsUpDown />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" sideOffset={6} className="w-80 overflow-hidden border-input p-0 shadow-xl shadow-black/40">
+        <Command label="Ganti proyek" className="bg-transparent">
+          <CommandInput placeholder="Cari proyek..." autoFocus />
+          <CommandList>
+            <CommandEmpty>{jobs.loading && !jobs.data ? 'Memuat...' : 'Tidak ada proyek yang cocok.'}</CommandEmpty>
+            <CommandGroup heading="Proyek">
+              {(jobs.data ?? []).map((j) => (
+                <CommandItem key={j.id} value={`${j.id} ${j.title}`} onSelect={() => pick(j.id)}>
+                  <span className="grid size-5 flex-none place-items-center rounded-[5px] bg-success/20 text-[11px] font-semibold text-t1">{j.id.slice(0, 1).toUpperCase()}</span>
+                  <span className="font-mono text-xs">{j.id}</span>
+                  <span className="flex-1 truncate text-xs text-muted-foreground">{j.title}</span>
+                  {j.id === current && <Check className="text-link" />}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+            <CommandSeparator />
+            <CommandGroup>
+              <CommandItem value="semua proyek daftar" onSelect={() => { setOpen(false); go() }}>
+                <Boxes /> Semua proyek
+              </CommandItem>
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function JobShell({ id, tab, user }: { id: string; tab: Tab; user?: string }) {
+  const data = useAsync(async () => {
+    const [job, g] = await Promise.all([api.job(id), api.gates(id)])
+    return { job, gates: g.gates }
+  }, [id])
+  const reload = data.reload
+  useEffect(() => {
+    const es = api.events(id)
+    let t: number | undefined
+    const onAny = () => { window.clearTimeout(t); t = window.setTimeout(reload, 250) }
+    for (const k of ['run_finished', 'approved', 'agent_turn']) es.addEventListener(k, onAny)
+    return () => { window.clearTimeout(t); es.close() }
+  }, [id, reload])
+  const refresh = useCallback(() => reload(), [reload])
+  const d = data.data
+  const ctx = d ? { job: d.job, gates: d.gates, reload: refresh } : null
+  return (
+    <>
+      <Nav user={user} job={id} tab={tab} pending={d ? countDecisions(d.job, d.gates) : 0} />
+      <div className="flex min-h-0 flex-1">
+        {data.error && !d ? <ErrorBox error={data.error} onRetry={data.reload} />
+          : !ctx ? <Loading />
+          : <ErrorBoundary key={tab}><Suspense fallback={<Loading />}>{tab === 'flow' ? <FlowPage {...ctx} />
+          : tab === 'runs' ? <RunsPage {...ctx} />
+          : tab === 'approvals' ? <ApprovalsPage {...ctx} />
+          : tab === 'knowledge' ? <KnowledgePage {...ctx} />
+          : tab === 'automation' ? <AutomationPage {...ctx} />
+          : tab === 'load' ? <LoadPage {...ctx} />
+          : <DiscoveryPage {...ctx} />}</Suspense></ErrorBoundary>}
+      </div>
+    </>
+  )
+}

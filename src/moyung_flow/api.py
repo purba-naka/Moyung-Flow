@@ -10,19 +10,22 @@ import asyncio
 import json
 import os
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from fastapi import Body, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from moyung.state import Job
+from moyung.pipeline import SpecError, dump_spec, parse_spec
+from moyung.state import Job, StateError
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
-from moyung_flow.agent import NEVER_FOR_MODELS, Agent
+from moyung_flow import host
+from moyung_flow.agent import NEVER_FOR_MODELS, SUBAGENT_TOOLS, Agent
 from moyung_flow.graph import flow_graph
 from moyung_flow.runner import Runner
-from moyung_flow.watch import Watcher, scan_once
+from moyung_flow.watch import TABLE_EXTENSIONS, Watcher, scan_once
 from moyung_flow.workspace import Workspace, WorkspaceError
 
 UI_TOOLS = (
@@ -87,6 +90,43 @@ class Chat(BaseModel):
 class WatchCfg(BaseModel):
     folder: str
     role: str
+    extensions: list[str] = []
+
+
+class KnowledgePatch(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    brief: str | None = None
+    glossary: dict[str, str] | None = None
+    rules: list[str] | None = None
+    target_schema: dict[str, str] | None = None
+
+
+class LoadRecordBody(BaseModel):
+    output: str
+    status: str
+    rows: int
+    note: str = ""
+
+
+EDITOR_NOTE = "edited in the JSON editor"
+
+
+def _normal(text: str) -> dict:
+    """A spec as moyung stores it (defaults filled in), so two forms of one spec compare equal."""
+    return json.loads(dump_spec(parse_spec(text))) if text.strip() else {}
+
+
+def _sections_changed(old: str, new: str) -> list[str]:
+    try:
+        a, b = _normal(old), _normal(new)
+    except (SpecError, ValueError):
+        return []
+    return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _user() -> str:
@@ -133,9 +173,49 @@ def create_app(
         tools(job_id)
         return Job.open(job_id, ws.store).state.model_dump(mode="json")
 
+    def host_call(fn: Any, *args: Any) -> Any:
+        try:
+            return fn(*args)
+        except (StateError, ValueError) as e:
+            raise HTTPException(422, str(e).splitlines()[0]) from None
+
     @app.get("/api/health")
     def health() -> dict:
         return {"ok": True, "user": _user(), "model": model}
+
+    @app.get("/api/settings")
+    def settings() -> dict:
+        """What the server runs with. Read from env at start; the UI shows it, never edits it.
+        The API key is reported as set or not, never its value."""
+        probe = Agent.__init__.__defaults__ or ()
+        defaults = dict(zip(("completion", "max_steps", "max_parallel", "token_budget"), probe))
+        return {
+            "model": {
+                "MOYUNG_FLOW_MODEL": model,
+                "OPENAI_API_BASE": os.environ.get("OPENAI_API_BASE", ""),
+                "api_key_set": bool(
+                    os.environ.get("OPENAI_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
+                ),
+            },
+            "agent": {k: defaults.get(k) for k in ("max_steps", "max_parallel", "token_budget")},
+            "workspace": {
+                "MOYUNG_FLOW_HOME": str(ws.root),
+                "MOYUNG_FLOW_USER": _user(),
+                "PORT": os.environ.get("PORT", "8000"),
+                "CORS": "http://localhost:5173",
+                "watch_interval_s": watch_interval,
+            },
+            "never_for_models": sorted(
+                NEVER_FOR_MODELS
+                | {"approve", "answer", "add_file", "add_connection", "record_load"}
+            ),
+            "subagents": {k: list(v) for k, v in SUBAGENT_TOOLS.items()},
+            "watch_extensions": list(TABLE_EXTENSIONS),
+        }
+
+    @app.get("/api/nodes")
+    def nodes() -> list[dict]:
+        return host.node_catalog()
 
     @app.get("/api/jobs")
     def list_jobs() -> list[dict]:
@@ -165,7 +245,50 @@ def create_app(
             "run_requests": meta.get("run_requests", []),
             "running": runner.busy(job_id),
             "watch": meta.get("watch"),
+            "loads": st.get("loads", []),
+            "planned": st.get("planned"),
+            "has_ml": bool(
+                ((st.get("history") or {}).get("versions") or [{}])[-1].get("spec", {}).get("ml")
+            ),
+            "editor_usage": meta.get("editor_usage", {}),
+            "last_run_error": meta.get("last_run_error"),
         }
+
+    @app.get("/api/jobs/{job_id}/gates")
+    def gates(job_id: str) -> dict:
+        return host_call(host.gates, tools(job_id))
+
+    @app.get("/api/jobs/{job_id}/profile")
+    def profile(job_id: str, file: str, ref: str = "") -> dict:
+        return host_call(host.profile, tools(job_id), file, ref)
+
+    @app.get("/api/jobs/{job_id}/knowledge")
+    def knowledge(job_id: str) -> dict:
+        tools(job_id)
+        return Job.open(job_id, ws.store).state.knowledge.model_dump(mode="json")
+
+    @app.patch("/api/jobs/{job_id}/knowledge")
+    def patch_knowledge(job_id: str, body: KnowledgePatch) -> dict:
+        patch = body.model_dump(exclude_unset=True)
+        return host_call(host.update_knowledge, tools(job_id), patch)
+
+    @app.post("/api/jobs/{job_id}/load/plan")
+    def load_plan(job_id: str, body: dict = Body(...)) -> dict:  # noqa: B008
+        args = {
+            k: v
+            for k, v in body.items()
+            if k in ("platform", "output", "database", "schema", "stage", "existing_columns")
+        }
+        return ok(tools(job_id).plan_load(**args))
+
+    @app.post("/api/jobs/{job_id}/load/record")
+    def load_record(job_id: str, body: LoadRecordBody) -> dict:
+        return ok(tools(job_id).record_load(body.output, body.status, body.rows, body.note))
+
+    @app.get("/api/jobs/{job_id}/scan-log")
+    def scan_log(job_id: str) -> list[dict]:
+        tools(job_id)
+        return list(reversed(ws.read_meta(job_id).get("scan_log", [])))
 
     @app.post("/api/jobs/{job_id}/files", status_code=201)
     async def upload(job_id: str, role: str = "", file: UploadFile = File(...)) -> dict:  # noqa: B008
@@ -192,7 +315,32 @@ def create_app(
 
     @app.put("/api/jobs/{job_id}/spec")
     def put_spec(job_id: str, body: SpecBody) -> dict:
-        return ok(tools(job_id).save_spec(body.spec_json, body.note or "edited in the editor"))
+        t = tools(job_id)
+        before = t.get_spec().get("text", "") if t.job.state.history else ""
+        result = ok(t.save_spec(body.spec_json, body.note or "edited in the editor"))
+        if body.note == EDITOR_NOTE and result.get("saved", True) is not False:
+            parts = _sections_changed(before, body.spec_json)
+
+            def count(m: dict) -> dict:
+                use = m.setdefault("editor_usage", {"saves": 0, "sections": {}})
+                use["saves"] += 1
+                for p in parts:
+                    use["sections"][p] = use["sections"].get(p, 0) + 1
+                return m
+
+            ws.update_meta(job_id, count)
+        return result
+
+    @app.patch("/api/jobs/{job_id}/spec")
+    def patch_spec(job_id: str, body: dict = Body(...)) -> dict:  # noqa: B008
+        """moyung edit_spec: change one step or section; saved as the next version."""
+        patch = body.get("patch")
+        if not isinstance(patch, dict):
+            raise HTTPException(422, 'body must be {"patch": {...}, "note": "..."}')
+        result = ok(tools(job_id).edit_spec(json.dumps(patch), str(body.get("note") or "")))
+        if result.get("saved") is False:
+            raise HTTPException(422, result.get("text", "not saved"))
+        return result
 
     @app.post("/api/jobs/{job_id}/spec/validate")
     def validate(job_id: str, body: SpecBody | None = None) -> dict:
@@ -219,8 +367,16 @@ def create_app(
         """A person confirms a run. Pending run requests are closed by it."""
         tools(job_id)
 
-        def close(_: dict) -> None:
-            ws.update_meta(job_id, lambda m: {**m, "run_requests": []})
+        def close(result: dict) -> None:
+            """A finished run closes the requests; a refused one keeps them and says why."""
+            err = result.get("error")
+
+            def apply(m: dict) -> dict:
+                if err:
+                    return {**m, "last_run_error": {"at": _now_iso(), "text": str(err)[:2000]}}
+                return {**m, "run_requests": [], "last_run_error": None}
+
+            ws.update_meta(job_id, apply)
 
         if not runner.start(job_id, _user(), on_done=close):
             raise HTTPException(409, "a run is already going for this job")
@@ -285,10 +441,34 @@ def create_app(
         tools(job_id)
         if not Path(body.folder).is_dir():
             raise HTTPException(422, f"{body.folder!r} is not a folder")
-        ws.update_meta(
-            job_id, lambda m: {**m, "watch": {"folder": body.folder, "role": body.role, "seen": []}}
-        )
+        bad = [
+            e for e in body.extensions if not e.startswith(".") or e.lower() not in TABLE_EXTENSIONS
+        ]
+        if bad:
+            raise HTTPException(
+                422, f"unknown extension(s) {', '.join(bad)}; use {', '.join(TABLE_EXTENSIONS)}"
+            )
+
+        def setw(m: dict) -> dict:
+            old = m.get("watch") or {}
+            same = old.get("folder") == body.folder and old.get("role") == body.role
+            m["watch"] = {
+                "folder": body.folder,
+                "role": body.role,
+                "extensions": [e.lower() for e in body.extensions],
+                "seen": old.get("seen", []) if same else [],
+                "last_scan": old.get("last_scan") if same else None,
+            }
+            return m
+
+        ws.update_meta(job_id, setw)
         return {"watching": body.folder}
+
+    @app.delete("/api/jobs/{job_id}/watch")
+    def stop_watch(job_id: str) -> dict:
+        tools(job_id)
+        ws.update_meta(job_id, lambda m: {**m, "watch": None})
+        return {"watching": None}
 
     @app.post("/api/jobs/{job_id}/watch/scan")
     def scan(job_id: str) -> dict:

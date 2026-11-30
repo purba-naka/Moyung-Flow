@@ -1,0 +1,86 @@
+/*
+ * Tailwind v4 + shadcn/ui theme.
+ * Colours come from tokens.css (single source of truth); shadcn variables are aliases of them,
+ * so `bg-primary`, `text-muted-foreground`, `border-border` etc. match the existing UI.
+ * tokens.css is imported after this file and is unlayered, so legacy classes still win over
+ * Tailwind layers while pages are migrated one at a time.
+ */
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: var(--canvas);
+  --foreground: var(--t1);
+  --card: var(--surface);
+  --card-foreground: var(--t1);
+  --popover: var(--surface);
+  --popover-foreground: var(--t1);
+  --primary-solid: var(--primary-fill);
+  --primary-foreground: var(--on-primary);
+  --secondary: var(--raised);
+  --secondary-foreground: var(--t1);
+  --muted: var(--raised);
+  --muted-foreground: var(--t3);
+  --accent: var(--raised);
+  --accent-foreground: var(--t1);
+  --destructive: var(--error);
+  --input: var(--control-border);
+  --ring: var(--primary);
+  --radius: 6px;
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  /* `--primary` in tokens.css is the accent blue for text/links; solid fills use primary-fill. */
+  --color-primary: var(--primary-solid);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Product semantics, usable as bg-success/10, text-warning, border-agent/30 ... */
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-canvas: var(--canvas);
+  --color-link: var(--primary);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-agent: var(--agent);
+  --color-teal: var(--teal);
+  --color-t1: var(--t1);
+  --color-t2: var(--t2);
+  --color-t3: var(--t3);
+
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 6px);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  /* Lucide icons: 1.5px stroke everywhere; default size can be overridden by size-* utilities. */
+  .lucide { stroke-width: 1.5; width: 15px; height: 15px; flex: none; }
+  .btn .lucide { width: 14px; height: 14px; }
+  /* Preflight strips list markers; the app relies on them in Markdown and approval effects. */
+  ol { list-style: decimal; }
+  ul { list-style: disc; }
+}
