@@ -1,4 +1,4 @@
-import { Info, ShieldOff } from 'lucide-react'
+import { Info, ShieldOff, TriangleAlert } from 'lucide-react'
 import { api } from '../api'
 import { useAsync } from '../lib'
 import { Callout, ErrorBox, Loading, Meta, PageHeader, Section, SidePanel, Status } from '../ui'
@@ -23,6 +23,14 @@ export function SettingsPage() {
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         <PageHeader title="Pengaturan" description="Dibaca dari env saat server mulai. Ubah env lalu restart server; halaman ini hanya menampilkan." />
         <div className="max-w-[720px] px-6 py-5">
+          {(d.problems ?? []).length > 0 && (
+            <Callout tone="warning" icon={TriangleAlert} role="alert" aria-label="Masalah konfigurasi" className="mb-5">
+              <div className="mb-1 font-semibold">Co-pilot mungkin tidak berjalan</div>
+              <ul className="m-0 flex list-disc flex-col gap-1 pl-4">
+                {d.problems.map((p) => <li key={p}>{p}</li>)}
+              </ul>
+            </Callout>
+          )}
           <h2 className="m-0 mb-1 text-sm font-semibold text-t1">Model</h2>
           <Row k="MOYUNG_FLOW_MODEL" v={d.model.MOYUNG_FLOW_MODEL} />
           <Row k="OPENAI_API_BASE" v={d.model.OPENAI_API_BASE} />

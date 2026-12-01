@@ -300,3 +300,19 @@ def test_a_host_tool_called_with_wrong_args_is_a_tool_error(tools):
     turn = Agent(tools, "m", script).turn([], "x")
     assert turn.trace[0]["result"].startswith("request_run: ")
     assert turn.stopped == "answer" and turn.run_request is None
+
+
+def test_llm_failure_hints_at_config_and_never_echoes_the_key(tools, monkeypatch):
+    """BUG-CFG-3: a rejected model or key said only 'NotFoundError'; and an error body can echo the key."""
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-0123456789")
+
+    class NotFoundError(Exception):
+        pass
+
+    def boom(**kw):
+        raise NotFoundError("model 'x' not found; key sk-test-0123456789 rejected")
+
+    turn = Agent(tools, "openai/x", completion=boom).turn([], "hai")
+    assert turn.stopped == "error"
+    assert "sk-test-0123456789" not in turn.reply and "<key>" in turn.reply
+    assert "MOYUNG_FLOW_MODEL" in turn.reply and "Pengaturan" in turn.reply

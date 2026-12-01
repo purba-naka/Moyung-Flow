@@ -131,6 +131,22 @@ describe('SettingsPage', () => {
     expect(await screen.findByText(/belum di-set: co-pilot tidak bisa/)).toBeInTheDocument()
   })
 
+  it('lists configuration problems so a silently ignored setting is visible', async () => {
+    const problems = ['LLM_MODEL diabaikan: aplikasi hanya membaca MOYUNG_FLOW_MODEL', 'Kunci ANTHROPIC_API_KEY belum di-set']
+    mockFetch([{ path: '/api/settings', body: { ...SETTINGS, problems } }])
+    render(<SettingsPage />)
+    const box = await screen.findByRole('alert', { name: 'Masalah konfigurasi' })
+    expect(box).toHaveTextContent('Co-pilot mungkin tidak berjalan')
+    for (const p of problems) expect(box).toHaveTextContent(p)
+  })
+
+  it('shows no warning box when the configuration is sound', async () => {
+    mockFetch([{ path: '/api/settings', body: { ...SETTINGS, problems: [] } }])
+    render(<SettingsPage />)
+    await screen.findByRole('heading', { name: 'Pengaturan' })
+    expect(screen.queryByRole('alert', { name: 'Masalah konfigurasi' })).toBeNull()
+  })
+
   it('shows an error with retry', async () => {
     mockFetch([{ path: '/api/settings', status: 500, body: { detail: 'env rusak' } }])
     render(<SettingsPage />)

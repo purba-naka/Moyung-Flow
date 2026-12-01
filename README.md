@@ -24,9 +24,14 @@ Tanpa API key, semuanya jalan kecuali co-pilot.
 
 ## Konfigurasi
 
-Dibaca dari environment, atau dari `.env` di folder tempat perintah dijalankan
-(atau path di `MOYUNG_FLOW_ENV`). Environment yang sudah ada tidak ditimpa. `.env` masuk `.gitignore`;
-jangan pernah commit key.
+Dibaca dari environment, atau dari `.env`. File `.env` dicari berurutan: path di `MOYUNG_FLOW_ENV`,
+folder tempat perintah dijalankan, root proyek, lalu `$MOYUNG_FLOW_HOME`. Environment yang sudah ada
+tidak ditimpa. `.env` masuk `.gitignore`; jangan pernah commit key.
+
+Nama variabel harus persis seperti tabel di bawah. Variabel lain (misalnya `LLM_MODEL`) diabaikan,
+dan nama model berbentuk `provider/model` tanpa spasi atau titik di akhir. Salah konfigurasi seperti
+itu, atau kunci yang tidak cocok dengan provider model, ditampilkan sebagai peringatan di halaman
+Pengaturan dan saat server mulai.
 
 | Variabel | Fungsi | Bawaan |
 |---|---|---|

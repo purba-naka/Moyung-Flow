@@ -24,5 +24,6 @@ dist-ssr
 *.sw?
 
 test-results/
+test-results-live/
 playwright-report/
 coverage/

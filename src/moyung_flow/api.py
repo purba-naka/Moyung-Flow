@@ -28,7 +28,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from moyung_flow import host
 from moyung_flow.agent import NEVER_FOR_MODELS, SUBAGENT_TOOLS, Agent
-from moyung_flow.config import load_env, web_dist
+from moyung_flow.config import config_problems, effective_model, key_is_set, load_env, web_dist
 from moyung_flow.graph import flow_graph
 from moyung_flow.runner import Runner
 from moyung_flow.watch import Watcher, scan_once
@@ -167,7 +167,7 @@ def create_app(
     ws = Workspace(root or os.environ.get("MOYUNG_FLOW_HOME", Path.home() / ".moyung-flow"))
     runner = Runner(ws)
     watcher = Watcher(ws, watch_interval) if watch_interval else None
-    model = os.environ.get("MOYUNG_FLOW_MODEL", "anthropic/claude-sonnet-4-5")
+    model = effective_model()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -227,10 +227,9 @@ def create_app(
             "model": {
                 "MOYUNG_FLOW_MODEL": model,
                 "OPENAI_API_BASE": os.environ.get("OPENAI_API_BASE", ""),
-                "api_key_set": bool(
-                    os.environ.get("OPENAI_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
-                ),
+                "api_key_set": key_is_set(model),
             },
+            "problems": config_problems(),
             "agent": {k: defaults.get(k) for k in ("max_steps", "max_parallel", "token_budget")},
             "workspace": {
                 "MOYUNG_FLOW_HOME": str(ws.root),
@@ -536,10 +535,13 @@ def create_app(
 def main() -> None:
     import uvicorn
 
-    load_env()
+    env_file = load_env()
     port = int(os.environ.get("PORT", "8000"))
     app = create_app(watch_interval=60.0)
     print(f"Moyung Flow: http://127.0.0.1:{port}  (data: {app.state.ws.root})")
+    print(f"Model: {effective_model()}  (.env: {env_file or 'tidak ditemukan'})")
+    for problem in config_problems():
+        print(f"PERINGATAN: {problem}")
     if not web_dist():
         print("web/dist not found: build it with `cd web && npm ci && npm run build`")
     uvicorn.run(app, host="127.0.0.1", port=port)

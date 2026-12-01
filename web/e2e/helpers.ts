@@ -1,6 +1,12 @@
 import { expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
-export const API = 'http://127.0.0.1:8765/api'
+const PYTHON = process.env.MOYUNG_FLOW_PYTHON
+  ?? (process.platform === 'win32' ? '..\\.venv\\Scripts\\python.exe' : '../.venv/bin/python')
+export const API = `http://127.0.0.1:${process.env.MF_E2E_API_PORT ?? 8765}/api`
 
 export const SALES_CSV = 'Item,Qty\npen,2\nink,1\npad,3\n'
 export const SALES_EXTRA_CSV = 'Item,Qty,Extra\npen,2,x\nink,4,y\n'
@@ -118,3 +124,26 @@ export function collectErrors(page: Page): string[] {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
   return errors
 }
+
+/** Builds a real .xlsx with openpyxl (already a dependency of the backend) so Excel journeys use a genuine workbook. */
+export function makeXlsx(pythonBody: string): Buffer {
+  const dir = mkdtempSync(join(tmpdir(), 'mf-e2e-xlsx-'))
+  const out = join(dir, 'book.xlsx')
+  const code = `import sys\nfrom openpyxl import Workbook\nwb = Workbook()\nws = wb.active\n${pythonBody}\nwb.save(sys.argv[1])\n`
+  try {
+    execFileSync(PYTHON, ['-c', code, out], { stdio: 'pipe' })
+    return readFileSync(out)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+export const MESSY_XLSX = `
+ws.title = 'Produksi'
+ws['A1'] = 'LAPORAN PRODUKSI 2026'
+ws.append([])
+ws.append(['Pabrik', 'Produk', 'Jan', 'Feb'])
+for r in [['PKG', 'Urea', 100, 120], ['PKG', 'NPK', 80, 90], ['PIM', 'Urea', 70, 60]]:
+    ws.append(r)
+ws.append(['Total', None, 250, 270])
+`

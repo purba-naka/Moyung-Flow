@@ -54,6 +54,7 @@ export interface Knowledge {
 export interface Settings {
   model: { MOYUNG_FLOW_MODEL: string; OPENAI_API_BASE: string; api_key_set: boolean }
   agent: { max_steps: number; max_parallel: number; token_budget: number }
+  problems: string[]
   workspace: Record<string, string | number | null>
   never_for_models: string[]; subagents: Record<string, string[]>; watch_extensions: string[]
 }

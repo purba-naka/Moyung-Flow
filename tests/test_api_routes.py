@@ -197,7 +197,7 @@ def test_home_defaults_to_env(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     ("openai", "anthropic", "is_set"),
     [
-        ("sk-openai-123", None, True),
+        ("sk-openai-123", None, False),  # default model is anthropic: an OpenAI key cannot serve it
         (None, "sk-ant-456", True),
         ("sk-o-1", "sk-a-2", True),
         (None, None, False),

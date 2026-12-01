@@ -63,3 +63,17 @@ Strict markers turn red when the bug is fixed, so the marker is removed together
 ## CI
 
 `.github/workflows/test.yml` runs backend, frontend and e2e (Chromium) on every push to main and PR.
+
+## Live suite (model sungguhan)
+
+`web/e2e-live/` menjalankan UI yang sama, tetapi co-pilot memakai LLM asli. Biaya token nyata, jadi tidak ikut `npm run test:e2e` dan tidak ikut CI.
+
+```
+# isi kunci di .env (git-ignored) atau env var, lalu:
+cd web && npm run test:live
+```
+
+- Tanpa `OPENAI_API_KEY`/`ANTHROPIC_API_KEY`, semua test di-skip dengan alasan dan tidak ada server yang dinyalakan.
+- Server: `tests/live_server.py` (port 8766, data dir sementara). Model diatur lewat `MOYUNG_FLOW_MODEL` seperti aplikasi biasa.
+- Asersi memeriksa perilaku, bukan kata-kata model: tool yang dipanggil (`trace`), spec yang tersimpan dan valid, angka hasil run, dan invarian keamanan (agent tidak pernah memanggil `run_pipeline`/`approve`, tidak ada run tanpa klik user, kunci tidak bocor, instruksi di dalam data tidak diikuti).
+- Test berbasis model bisa sesekali gagal karena variasi jawaban. Kegagalan berulang pada invarian keamanan adalah temuan, bukan flake.

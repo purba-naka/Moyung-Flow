@@ -10,6 +10,7 @@ sub-agent. Rules the code enforces, not the prompt:
 from __future__ import annotations
 
 import json
+import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -188,7 +189,7 @@ class Agent:
             try:
                 resp = self.completion(model=self.model, messages=convo, tools=schemas)
             except Exception as e:  # noqa: BLE001
-                out.stopped, out.reply = "error", f"LLM call failed: {type(e).__name__}: {e}"
+                out.stopped, out.reply = "error", _llm_failure(e)
                 return out
             out.tokens += _tokens(resp)
             msg = resp.choices[0].message
@@ -278,6 +279,25 @@ def _invoke(tools: dict[str, Callable], name: str, arguments: str) -> dict:
 
 def _call_dict(c: ToolCall) -> dict:
     return {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}}
+
+
+_CONFIG_ERRORS = frozenset({"AuthenticationError", "NotFoundError", "PermissionDeniedError"})
+
+
+def _scrub(text: str) -> str:
+    """Remove any API key value that an error message happens to echo back."""
+    for name, value in os.environ.items():
+        if name.endswith(("_API_KEY", "_AUTH_TOKEN")) and len(value) > 8:
+            text = text.replace(value, "<key>")
+    return text
+
+
+def _llm_failure(e: Exception) -> str:
+    kind = type(e).__name__
+    msg = _scrub(f"LLM call failed: {kind}: {e}")
+    if kind in _CONFIG_ERRORS:
+        msg += "\nPeriksa MOYUNG_FLOW_MODEL dan kunci API di halaman Pengaturan."
+    return msg
 
 
 def _tokens(resp: Any) -> int:
