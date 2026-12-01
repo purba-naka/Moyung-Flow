@@ -159,8 +159,10 @@ def test_watch_filters_extensions_logs_every_file_and_holds_drift(c, tmp_path):
     assert c.delete("/api/jobs/j1/watch").json() == {"watching": None}
 
 
-def test_settings_never_show_the_key_and_nodes_list_the_registry(c, monkeypatch):
+def test_settings_never_show_the_key_and_nodes_list_the_registry(tmp_path, monkeypatch):
+    monkeypatch.setenv("MOYUNG_FLOW_MODEL", "openai/some-model")
     monkeypatch.setenv("OPENAI_API_KEY", "sk-secret-value")
+    c = TestClient(create_app(tmp_path / "home"))
     s = c.get("/api/settings").json()
     assert s["model"]["api_key_set"] is True and "sk-secret" not in json.dumps(s)
     assert s["agent"] == {"max_steps": 24, "max_parallel": 4, "token_budget": 400000}
