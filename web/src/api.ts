@@ -65,10 +65,10 @@ export interface FlowNode {
 }
 export interface FlowGraph { nodes: FlowNode[]; edges: { id: string; source: string; target: string; table: string }[] }
 export interface NodeStat { id: string; kind: string; node: string; rows_in: number; rows_out: number; columns: number; seconds: number; note: string; schema_out: string[] }
-export interface CheckResult { name: string; kind: string; severity: 'error' | 'warn'; passed: boolean; bad_rows: number; message: string }
+export interface CheckResult { name: string; kind: string; severity: 'error' | 'warn'; passed: boolean; bad_rows: number; message: string; seconds?: number }
 export interface RunReport {
   status: RunStatus; issues: { where: string; message: string }[]; warnings: string[]
-  nodes: NodeStat[]; outputs: { name: string; path: string; format: string; rows: number; columns: number }[]
+  nodes: NodeStat[]; outputs: { name: string; path: string; format: string; rows: number; columns: number; seconds?: number }[]
   seconds: number; checks: CheckResult[]; ref: string | null; spec_sha256: string; engine_version: string
   blocked: Record<string, string[]>
   verify: { status: string; checked: number; lost: unknown[]; excluded: unknown[]; skipped: unknown[] } | null

@@ -48,11 +48,11 @@ function metricsOf(n: ApiNode, report: RunReport | null): FlowNodeMetrics | unde
   if (!report) return undefined
   if (n.zone === 'output') {
     const o = report.outputs.find((x) => x.name === n.label)
-    return o ? { rowsOut: o.rows, columns: o.columns } : undefined
+    return o ? { rowsOut: o.rows, columns: o.columns, ...(o.seconds != null && { seconds: o.seconds }) } : undefined
   }
   if (n.kind === 'check') {
     const c = report.checks.find((x) => x.name === n.label)
-    return c ? { badRows: c.bad_rows } : undefined
+    return c ? { badRows: c.bad_rows, ...(c.seconds != null && { seconds: c.seconds }) } : undefined
   }
   const st = report.nodes.find((x) => x.id === n.label)
   return st ? { rowsIn: st.rows_in, rowsOut: st.rows_out, columns: st.columns, seconds: st.seconds } : undefined
