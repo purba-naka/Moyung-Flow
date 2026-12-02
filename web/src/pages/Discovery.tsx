@@ -1,10 +1,11 @@
+import { SideBar } from '@/components/SideBar'
 import { useState } from 'react'
 import { api } from '../api'
 import { ProfileTable } from '../components/ProfileTable'
 import { useAsync } from '../lib'
 import type { JobCtx } from '../route'
-import { Callout, Empty, ErrorBox, Field, Loading, PageHeader, Section, SidePanel, Tabs } from '../ui'
-import { FileUp, Plus, TriangleAlert } from 'lucide-react'
+import { Callout, Empty, ErrorBox, Field, Loading, PageHeader, Section, Tabs } from '../ui'
+import { FileText, FileUp, Plus, TriangleAlert } from 'lucide-react'
 import { FileItem, UploadDialog } from '@/components/discovery/Files'
 import { MapMeta, MapView } from '@/components/discovery/MapView'
 import { Button } from '@/components/ui/button'
@@ -45,7 +46,7 @@ export function DiscoveryPage({ job, reload }: JobCtx) {
       : mapRes.error ? <ErrorBox error={mapRes.error} onRetry={mapRes.reload} />
       : mapRes.data?.error ? <Callout tone="warning" icon={TriangleAlert} role="alert"><pre className={PRE}>{mapRes.data.error}</pre></Callout>
       : map ? <MapView map={map} />
-      : <ToolText text={mapText} />)
+      : <ToolText text={mapText} labels={MAP_HEADERS} />)
     : needsRef ? <Empty title="Pilih region">Workbook punya banyak tabel. Lihat id region di tab Peta (mis. {file}.S1.R1), lalu isi kolom Region di atas.</Empty>
     : result.loading ? <Loading />
     : result.error ? <ErrorBox error={result.error} onRetry={result.reload} />
@@ -55,12 +56,11 @@ export function DiscoveryPage({ job, reload }: JobCtx) {
 
   return (
     <>
-      <SidePanel width="sm">
-        <Section
-          title={<>File <span className="ml-1 font-mono font-normal tracking-normal text-t3">{job.files.length}</span></>}
-          actions={<Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-xs text-t2" onClick={() => setUploading(true)}><Plus className="size-3.5" />Unggah</Button>}
-          bordered={false}
-        >
+      <SideBar
+        id="discovery" label="daftar file" title="File" count={job.files.length} railCount={job.files.length} icon={FileText} defaultWidth="sm"
+        actions={<Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-xs text-t2" onClick={() => setUploading(true)}><Plus className="size-3.5" />Unggah</Button>}
+      >
+        <Section bordered={false}>
           {job.files.length === 0 && (
             <button
               type="button"
@@ -84,7 +84,7 @@ export function DiscoveryPage({ job, reload }: JobCtx) {
             ))}
           </div>
         </Section>
-      </SidePanel>
+      </SideBar>
       <UploadDialog open={uploading} onOpenChange={setUploading} jobId={job.id} onDone={() => { setUploading(false); reload() }} />
       <section className="flex min-w-0 flex-1 flex-col">
         {!file ? (
@@ -115,8 +115,12 @@ export function DiscoveryPage({ job, reload }: JobCtx) {
 
 const PRE = 'm-0 font-mono text-xs leading-relaxed whitespace-pre-wrap text-t1'
 
+/** Column titles of workbook_map in Indonesian. Only for that tool: other tables show the user's own column names. */
+const MAP_HEADERS: Record<string, string> = { id: 'ID', name: 'Nama', used: 'Area terpakai', cells: 'Sel', regions: 'Region', 'formula%': 'Rumus %', role: 'Peran' }
+const NUMERIC = /^-?[\d.,]+[kKmM%]?$/
+
 /** Tool text as moyung returns it. A block of `a|b|c` lines becomes a table. */
-function ToolText({ text }: { text: string }) {
+function ToolText({ text, labels }: { text: string; labels?: Record<string, string> }) {
   const lines = text.split('\n')
   const blocks: { pipe: boolean; lines: string[] }[] = []
   for (const l of lines) {
@@ -130,13 +134,17 @@ function ToolText({ text }: { text: string }) {
       {blocks.map((b, i) => {
         if (!(b.pipe && b.lines.length >= 3)) return <pre key={i} className={cn(PRE, 'my-1.5')}>{b.lines.join('\n')}</pre>
         const { summary, header } = splitSummary(b.lines[0])
+        const heads = header.split('|')
+        const rows = b.lines.slice(1).map((r) => r.split('|'))
+        const numeric = heads.map((_, c) => rows.every((r) => !r[c] || NUMERIC.test(r[c])))
+        const shownSummary = labels ? summary.replace(/^(\S+) (\d+) sheets?\.?$/, '$1 · $2 lembar') : summary
         return (
           <div key={i} className="mt-1.5 mb-3.5">
-            {summary && <pre className={cn(PRE, 'mb-1.5')}>{summary}</pre>}
+            {shownSummary && <pre className={cn(PRE, 'mb-1.5')}>{shownSummary}</pre>}
             <div className="overflow-hidden rounded-lg border">
               <Table>
-                <TableHeader><TableRow>{header.split('|').map((c, k) => <TableHead key={k}>{c}</TableHead>)}</TableRow></TableHeader>
-                <TableBody>{b.lines.slice(1).map((r, k) => <TableRow key={k}>{r.split('|').map((c, m) => <TableCell key={m} className={cn('font-mono text-xs', /^-?[\d.,]+$/.test(c) && 'text-right tabular-nums')}>{c}</TableCell>)}</TableRow>)}</TableBody>
+                <TableHeader><TableRow>{heads.map((c, k) => <TableHead key={k} className={numeric[k] ? 'text-right' : undefined}>{labels?.[c] ?? c}</TableHead>)}</TableRow></TableHeader>
+                <TableBody>{rows.map((r, k) => <TableRow key={k}>{r.map((c, m) => <TableCell key={m} className={cn('font-mono text-xs', numeric[m] && 'text-right tabular-nums')}>{c}</TableCell>)}</TableRow>)}</TableBody>
               </Table>
             </div>
           </div>

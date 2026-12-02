@@ -30,10 +30,10 @@ describe('ProjectsPage', () => {
     const row = (await screen.findByText('F1 rkap.csv')).closest('tr')!
     const r = within(row)
     expect(r.getByRole('link', { name: 'rkap' })).toHaveAttribute('href', '#/rkap/flow')
-    expect(r.getByText('partial')).toBeInTheDocument()
-    expect(r.getByText(/1\.3 s/)).toBeInTheDocument()
+    expect(r.getByText('1 output dilewati')).toBeInTheDocument()
+    expect(r.getByText(/1,25 s/)).toBeInTheDocument()
     expect(r.getByText('v3')).toBeInTheDocument()
-    expect(r.getByText('2 ditulis, 1 ditahan')).toBeInTheDocument()
+    expect(r.getByText('2 ditulis, 1 dilewati')).toBeInTheDocument()
     expect(r.getByText('2 menunggu')).toBeInTheDocument()
     const other = (await screen.findByText('belum ada file')).closest('tr')!
     expect(within(other).getByText('belum pernah')).toBeInTheDocument()

@@ -1,11 +1,13 @@
 import {
   ArrowRight, Check, CircleAlert, Clock, FileCheck2, FolderSync, GitCompareArrows, Play, Power, RefreshCw, ShieldCheck,
+  Settings2,
 } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '../api'
 import { fmtRel, fmtTime, toast, useAction, useAsync, useNow } from '../lib'
 import type { JobCtx } from '../route'
-import { Callout, Empty, Field, Kpi, KpiStrip, Loading, PageHeader, Section, SidePanel } from '../ui'
+import { Callout, Empty, Field, Kpi, KpiStrip, Loading, PageHeader, Section } from '../ui'
+import { SideBar } from '@/components/SideBar'
 import { confirm } from '@/confirm'
 import { Tip } from '@/components/tip'
 import { Badge } from '@/components/ui/badge'
@@ -114,11 +116,8 @@ export function AutomationPage({ job, reload }: JobCtx) {
 
   return (
     <>
-      <SidePanel width="lg">
-        <div className="flex items-center gap-2 border-b px-4 py-3">
-          <h2 className="m-0 text-[15px] font-semibold">Konfigurasi</h2>
-          <Badge variant={w ? 'success' : 'neutral'} dot className="ml-auto">{w ? 'memantau' : 'tidak memantau'}</Badge>
-        </div>
+      <SideBar id="automation" label="panel konfigurasi" title="Konfigurasi" icon={Settings2} defaultWidth="lg"
+        actions={<Badge variant={w ? 'success' : 'neutral'} dot>{w ? 'memantau' : 'tidak memantau'}</Badge>}>
         <Section title="Trigger">
           <form className="flex flex-col gap-4" onSubmit={save}>
             <Field label="Folder dipantau" htmlFor="watch-folder" hint="Hanya dibaca. File di folder ini tidak pernah diubah atau dihapus.">
@@ -191,7 +190,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
             </div>
           </div>
         </Section>
-      </SidePanel>
+      </SideBar>
 
       <section className="min-w-0 flex-1 overflow-auto">
         <PageHeader

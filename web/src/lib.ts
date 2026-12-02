@@ -1,6 +1,28 @@
 import { useCallback, useEffect, useState } from 'react'
 
 /** Load data for `deps`; `reload()` fetches again. A late answer for old deps is dropped. */
+/** A true/false the user chose, remembered per browser. `undefined` until they choose, so a page can have its own default. */
+export function useStoredFlag(key: string): [boolean | undefined, (v: boolean) => void] {
+  const k = `mf-flag:${key}`
+  const [v, setV] = useState<boolean | undefined>(() => {
+    const raw = localStorage.getItem(k)
+    return raw == null ? undefined : raw === '1'
+  })
+  const set = useCallback((next: boolean) => { localStorage.setItem(k, next ? '1' : '0'); setV(next) }, [k])
+  return [v, set]
+}
+
+/** A number the user chose (a panel width), remembered per browser. */
+export function useStoredNumber(key: string, initial: number): [number, (v: number) => void] {
+  const k = `mf-num:${key}`
+  const [v, setV] = useState(() => {
+    const n = Number(localStorage.getItem(k))
+    return Number.isFinite(n) && n > 0 ? n : initial
+  })
+  const set = useCallback((next: number) => { localStorage.setItem(k, String(next)); setV(next) }, [k])
+  return [v, set]
+}
+
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [tick, setTick] = useState(0)
   const want = `${JSON.stringify(deps)}#${tick}`

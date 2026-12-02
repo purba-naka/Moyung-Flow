@@ -80,7 +80,7 @@ describe('FlowPage canvas', () => {
     expect(screen.getByLabelText('Keluaran, hasil, dilewati')).toBeInTheDocument()
     expect(screen.getByRole('toolbar', { name: 'Kontrol kanvas' })).toBeInTheDocument()
     expect(screen.getByText('spec v3')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Run terakhir v3: ok' })).toHaveAttribute('href', '#/rkap/runs')
+    expect(screen.getByRole('link', { name: 'Run terakhir v3: 1 output dilewati' })).toHaveAttribute('href', '#/rkap/runs')
   })
 
   it('canvas toolbar buttons all have accessible names', async () => {
@@ -192,7 +192,7 @@ describe('FlowPage inspector', () => {
     const stat = (l: string) => screen.getByText(l).previousElementSibling?.textContent
     expect(stat('node')).toBe('4')
     expect(stat('persetujuan tertunda')).toBe('1')
-    expect(stat('gagal / ditahan')).toBe('2')
+    expect(stat('gagal / dilewati')).toBe('2')
     expect(stat('run terakhir')).toBe('ok')
     expect(screen.getByText('1 sumber')).toBeInTheDocument()
   })
@@ -230,7 +230,7 @@ describe('FlowPage inspector', () => {
     expect(screen.getByText(/"kind": "range"/)).toBeInTheDocument()
     expect(await screen.findByText('gagal, 2 baris')).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText(/hasil/))
-    expect(await screen.findByText('ditahan oleh pos')).toBeInTheDocument()
+    expect(await screen.findByText('dilewati karena pos')).toBeInTheDocument()
   })
 })
 
@@ -339,14 +339,14 @@ describe('FlowPage JSON editor', () => {
     const { user } = setup()
     await user.click(screen.getByRole('button', { name: 'Edit JSON' }))
     let dlg = await screen.findByRole('dialog', { name: 'Editor JSON spec' })
-    await user.click(within(dlg).getByRole('button', { name: /Tutup/ }))
+    await user.click(within(dlg).getByRole('button', { name: /^Tutup\s*Esc/ }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await user.click(screen.getByRole('button', { name: 'Edit JSON' }))
     dlg = await screen.findByRole('dialog', { name: 'Editor JSON spec' })
     const area = within(dlg).getByRole('textbox', { name: 'Spec JSON' })
     await waitFor(() => expect(area).toHaveValue(SPEC.text))
     await user.type(area, ' ')
-    await user.click(within(dlg).getByRole('button', { name: /Tutup/ }))
+    await user.click(within(dlg).getByRole('button', { name: /^Tutup\s*Esc/ }))
     const ask = await screen.findByRole('alertdialog', { name: 'Buang perubahan yang belum disimpan?' })
     await user.click(within(ask).getByRole('button', { name: 'Buang' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Editor JSON spec' })).toBeNull())

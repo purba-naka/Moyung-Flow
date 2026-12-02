@@ -1,6 +1,7 @@
 import {
-  ArrowRight, Check, CheckCircle2, CircleHelp, Inbox, Info, Play, ShieldAlert, TriangleAlert, Workflow, type LucideIcon,
+  ArrowRight, Check, CheckCircle2, CircleHelp, Inbox, Info, Play, ShieldAlert, ShieldCheck, TriangleAlert, Workflow, type LucideIcon,
 } from 'lucide-react'
+import { SideBar } from '@/components/SideBar'
 import { useState, type ReactNode } from 'react'
 import { api, type Gate, type Pending } from '../api'
 import { fmtTime, riskOf, toast, useAction } from '../lib'
@@ -10,6 +11,7 @@ import { gateReason } from '@/gates'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils'
+import { } from '../ui'
 
 type Item =
   | { type: 'gate'; key: string; gate: Gate }
@@ -67,12 +69,8 @@ export function ApprovalsPage({ job, gates, reload }: JobCtx) {
 
   return (
     <>
-      <aside className="flex w-[360px] flex-none flex-col overflow-auto border-r bg-surface">
-        <div className="flex items-center gap-2 px-4 pt-4 pb-2">
-          <h2 className="text-[15px] font-semibold">Menunggu keputusan</h2>
-          <Badge variant={items.length ? 'warning' : 'neutral'} className="font-mono">{items.length}</Badge>
-        </div>
-        <div className="flex flex-col gap-1 px-2 pb-3" role="listbox" aria-label="Item yang menunggu">
+      <SideBar id="approvals" label="daftar persetujuan" title="Menunggu keputusan" count={<Badge variant={items.length ? 'warning' : 'neutral'} className="font-mono">{items.length}</Badge>} railCount={items.length} icon={ShieldCheck} defaultWidth="md">
+        <div className="flex flex-col gap-1 px-2 pt-2 pb-3" role="listbox" aria-label="Item yang menunggu">
           {items.length === 0 && <p className="px-2 py-3 text-xs text-t3">Tidak ada yang menunggu.</p>}
           {items.map((it) => {
             const meta = TYPE_META[it.type]
@@ -125,7 +123,7 @@ export function ApprovalsPage({ job, gates, reload }: JobCtx) {
             ))}
           </ul>
         </div>
-      </aside>
+      </SideBar>
 
       <section className="flex min-w-0 flex-1 flex-col">
         {!current ? (

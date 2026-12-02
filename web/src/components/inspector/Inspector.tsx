@@ -128,7 +128,7 @@ function NodeDetail(p: Props & { node: ApiNode }) {
       {p.suggestion && <SuggestionCard {...p.suggestion} />}
       {(blockedBy || check) && (
         <div className="col-span-full flex flex-wrap items-center gap-1.5">
-          {blockedBy && <Badge variant="warning"><Lock />ditahan oleh {blockedBy.join(', ')}</Badge>}
+          {blockedBy && <Badge variant="warning"><Lock />dilewati karena {blockedBy.join(', ')}</Badge>}
           {check && <Badge variant={check.passed ? 'success' : 'error'}>{check.passed ? <CheckCircle2 /> : <CircleAlert />}{check.passed ? 'lolos' : `gagal, ${check.bad_rows} baris`}</Badge>}
         </div>
       )}
@@ -197,7 +197,7 @@ function Overview({ summary, validation, children }: { summary: FlowSummary; val
           <div className="mt-4 grid w-full grid-cols-2 gap-2 text-left">
             <div className="rounded-md border bg-canvas px-3 py-2"><b className="block text-base font-semibold text-t1">{summary.nodes.length}</b><span className="text-[11px] text-t3">node</span></div>
             <div className="rounded-md border bg-canvas px-3 py-2"><b className={cn('block text-base font-semibold', summary.waiting ? 'text-warning' : 'text-t1')}>{summary.waiting}</b><span className="text-[11px] text-t3">persetujuan tertunda</span></div>
-            <div className="rounded-md border bg-canvas px-3 py-2"><b className={cn('block text-base font-semibold', failed ? 'text-error' : 'text-t1')}>{failed}</b><span className="text-[11px] text-t3">gagal / ditahan</span></div>
+            <div className="rounded-md border bg-canvas px-3 py-2"><b className={cn('block text-base font-semibold', failed ? 'text-error' : 'text-t1')}>{failed}</b><span className="text-[11px] text-t3">gagal / dilewati</span></div>
             <div className="rounded-md border bg-canvas px-3 py-2"><b className="block text-base font-semibold text-t1">{summary.lastStatus ?? '-'}</b><span className="text-[11px] text-t3">run terakhir</span></div>
           </div>
           <div className="mt-3 flex flex-wrap justify-center gap-1.5">

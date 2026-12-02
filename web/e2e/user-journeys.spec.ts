@@ -114,7 +114,7 @@ test('careful reviewer: failing check holds the output, user relaxes it, re-appr
 
   await test.step('runs and sees a partial result on the canvas', async () => {
     await page.getByRole('button', { name: /Jalankan v1/ }).click()
-    await expect(page.getByText('Run terakhir v1: partial')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('Run terakhir v1: 1 output dilewati')).toBeVisible({ timeout: 15_000 })
     await expect(node(page, 'out:big_out').getByRole('group')).toHaveAttribute('aria-label', /dilewati/)
     await expect(node(page, 'out:all_out').getByRole('group')).toHaveAttribute('aria-label', /ok/)
   })

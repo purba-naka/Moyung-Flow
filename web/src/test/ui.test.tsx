@@ -1,13 +1,14 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Boxes } from 'lucide-react'
+import { Boxes, History } from 'lucide-react'
 import { describe, expect, it, vi } from 'vitest'
 import { toast } from '../lib'
 import {
-  Callout, Empty, ErrorBoundary, ErrorBox, Field, Kpi, KpiStrip, Loading, Meta, Metric, Metrics, NativeSelect, PageHeader, Section,
+  Callout, Empty, ErrorBoundary, ErrorBox, Field, Kpi, KpiStrip, Loading, Meta, Metric, Metrics, NativeSelect, PageHeader, PanelHeader, Section,
   SidePanel, Status, Tabs, Toaster,
 } from '../ui'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { SideBar } from '../components/SideBar'
 
 function Boom(): never {
   throw new Error('meledak')
@@ -110,5 +111,70 @@ describe('ui building blocks', () => {
     expect(screen.getByText('5')).toHaveClass('text-warning')
     expect(screen.getByText('1')).toHaveClass('text-warning')
     expect(screen.getByText('2')).toHaveClass('text-error')
+  })
+})
+
+describe('side panels look and behave the same on every page', () => {
+  it('PanelHeader: title, optional subtitle, count and actions in one row', () => {
+    render(<PanelHeader title="File" subtitle="proyek-1" count={3} actions={<button>Unggah</button>} />)
+    expect(screen.getByRole('heading', { name: 'File' })).toBeInTheDocument()
+    expect(screen.getByText('proyek-1')).toBeInTheDocument()
+    expect(screen.getByText('3')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Unggah' })).toBeInTheDocument()
+  })
+
+  it('SideBar closes into a rail, remembers it, and starts as defaultOpen says', async () => {
+    const user = userEvent.setup()
+    const bar = (open = true) => (
+      <TooltipProvider><SideBar id="t" label="daftar tes" title="Tes" count={2} railCount={2} icon={History} defaultOpen={open}><p>isi panel</p></SideBar></TooltipProvider>
+    )
+    const { unmount } = render(bar())
+    expect(screen.getByText('isi panel')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Tutup daftar tes' }))
+    expect(screen.queryByText('isi panel')).toBeNull()
+    expect(screen.getByLabelText('daftar tes (tertutup)')).toBeInTheDocument()
+    unmount()
+    render(bar())
+    expect(screen.queryByText('isi panel')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Buka daftar tes' }))
+    expect(screen.getByText('isi panel')).toBeInTheDocument()
+  })
+
+  it('defaultOpen={false} starts as a rail until the user opens it', () => {
+    render(<TooltipProvider><SideBar id="u" label="riwayat" title="R" icon={History} defaultOpen={false}><p>isi</p></SideBar></TooltipProvider>)
+    expect(screen.queryByText('isi')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Buka riwayat' })).toBeInTheDocument()
+  })
+
+  it.each([['left', 1], ['right', -1]] as const)('a %s SideBar is resized by dragging its edge and by the arrow keys, within limits, and resets on double click', async (side, sign) => {
+    const user = userEvent.setup()
+    render(<TooltipProvider><SideBar id={`r-${side}`} label="panel uji" side={side} title="Uji" icon={History} defaultWidth="md"><p>x</p></SideBar></TooltipProvider>)
+    const bar = screen.getByRole('complementary')
+    const sep = screen.getByRole('separator', { name: 'Ubah lebar panel uji' })
+    expect(bar).toHaveStyle({ width: '340px' })
+    fireEvent.pointerDown(sep, { clientX: 500 })
+    fireEvent(window, new MouseEvent('pointermove', { clientX: 500 + sign * 60 }))
+    fireEvent(window, new MouseEvent('pointerup'))
+    expect(bar).toHaveStyle({ width: '400px' })
+    sep.focus()
+    await user.keyboard(side === 'left' ? '{ArrowRight}' : '{ArrowLeft}')
+    expect(bar).toHaveStyle({ width: '420px' })
+    await user.keyboard(side === 'left' ? '{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}' : '{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}')
+    expect(bar).toHaveStyle({ width: '240px' })
+    await user.dblClick(sep)
+    expect(bar).toHaveStyle({ width: '340px' })
+  })
+
+  it('the width survives a re-render of the page (remembered per panel)', () => {
+    localStorage.setItem('mf-num:side-w:keep', '512')
+    render(<TooltipProvider><SideBar id="keep" label="p" title="K" icon={History}><p>x</p></SideBar></TooltipProvider>)
+    expect(screen.getByRole('complementary')).toHaveStyle({ width: '512px' })
+  })
+
+  it('without a title the content gets a close control through the render prop', async () => {
+    const user = userEvent.setup()
+    render(<TooltipProvider><SideBar id="bare" label="panel bebas" icon={History}>{({ close }) => <button onClick={close}>tutup sendiri</button>}</SideBar></TooltipProvider>)
+    await user.click(screen.getByRole('button', { name: 'tutup sendiri' }))
+    expect(screen.getByRole('button', { name: 'Buka panel bebas' })).toBeInTheDocument()
   })
 })

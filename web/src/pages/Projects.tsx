@@ -8,7 +8,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { fmtTime, toast, useAction, useAsync } from '../lib'
+import { fmtDur, fmtTime, toast, useAction, useAsync } from '../lib'
+import { summaryLevel } from '../runModel'
+import { RunStatusBadge } from '@/components/runs/RunStatus'
 
 export function ProjectsPage() {
   const list = useAsync(() => api.jobs(), [])
@@ -73,8 +75,8 @@ function ProjectRow({ id, title }: { id: string; title: string }) {
     <TableRow className={rowCls} onClick={() => go(id)}>
       {head}
       <TableCell className="align-top">
-        {last ? <Status s={last.status} /> : <Status s="idle" />}
-        <div className="font-mono text-xs text-t3 tabular-nums">{last ? `${fmtTime(last.at)}  ${last.seconds.toFixed(1)} s` : 'belum pernah'}</div>
+        {last ? <RunStatusBadge view={summaryLevel(last)} /> : <Status s="idle" />}
+        <div className="font-mono text-xs text-t3 tabular-nums">{last ? `${fmtTime(last.at)}  ${fmtDur(last.seconds)}` : 'belum pernah'}</div>
       </TableCell>
       <TableCell className="text-right align-top">{j.spec_version ? <Badge variant="neutral" className="font-mono tabular-nums">v{j.spec_version}</Badge> : <span className="text-t3">-</span>}</TableCell>
       <TableCell className="align-top">
@@ -84,7 +86,7 @@ function ProjectRow({ id, title }: { id: string; title: string }) {
           </div>
         ) : <span className="text-t3">belum ada file</span>}
       </TableCell>
-      <TableCell className="align-top text-xs text-t2">{last ? `${Object.keys(last.rows).length} ditulis${last.blocked.length ? `, ${last.blocked.length} ditahan` : ''}` : '-'}</TableCell>
+      <TableCell className="align-top text-xs text-t2">{last ? `${Object.keys(last.rows).length} ditulis${last.blocked.length ? `, ${last.blocked.length} dilewati` : ''}` : '-'}</TableCell>
       <TableCell className="align-top">{n ? <Badge variant="warning" dot>{n} menunggu</Badge> : <span className="text-t3">-</span>}</TableCell>
     </TableRow>
   )

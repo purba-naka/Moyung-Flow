@@ -2,7 +2,7 @@ import {
   Background, BackgroundVariant, MiniMap, Panel, ReactFlow, useReactFlow, useViewport, type Edge, type NodeChangeset, type NodeMouseHandler,
 } from '@xyflow/react'
 import {
-  Braces, CheckCircle2, CircleAlert, Clock, LayoutGrid, Lock, Map as MapIcon, Maximize, Minus, PanelLeft, PanelRight, Play, Plus, Rows3, Workflow, Bot,
+  Braces, CheckCircle2, CircleAlert, Clock, LayoutGrid, Lock, Map as MapIcon, Maximize, Minus, PanelLeft, PanelLeftClose, PanelRight, PanelRightClose, Play, Plus, Rows3, Workflow, Bot,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -10,12 +10,13 @@ import { cn } from '@/utils'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Tip } from '@/components/tip'
-import { useCallback, useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { api, type Job } from '../api'
 import { go, runBlockers, type JobCtx } from '../route'
 import { FlowNode, NodeActions, type NodeAction } from '../components/FlowNode'
+import { SideBar } from '../components/SideBar'
 import { FlowEdge } from '../components/FlowEdge'
-import { buildSuggestionPatch, describeNotice, suggestionLabel } from '../runModel'
+import { buildSuggestionPatch, describeNotice, reportLevel, suggestionLabel, summaryLevel } from '../runModel'
 import { clearSuggestion, peekSuggestion } from '../suggest'
 import { Copilot } from '../components/inspector/Copilot'
 import { Inspector, type InspectorSection, type InspectorTab } from '../components/inspector/Inspector'
@@ -23,7 +24,7 @@ import type { Step } from '../components/NodeForm'
 import { layout } from '../flowLayout'
 import type { FlowNodeCategory, FlowNodeDensity, FlowNodeType } from '../components/FlowNode'
 import { Callout, Empty, ErrorBox, Loading } from '../ui'
-import { fmtTime, toast, toastError, useAction, useAsync, useKey } from '../lib'
+import { fmtDur, fmtTime, toast, toastError, useAction, useAsync, useKey } from '../lib'
 import { confirm } from '@/confirm'
 
 const nodeTypes = { flow: FlowNode }
@@ -59,24 +60,9 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
     try { return JSON.parse(localStorage.getItem(posKey) ?? '{}') } catch { return {} }
   })
   useEffect(() => { localStorage.setItem(posKey, JSON.stringify(moved)) }, [posKey, moved])
-  const [sideW, setSideW] = useState(() => Math.min(900, Math.max(280, Number(localStorage.getItem('flow-side-w')) || 400)))
   const [dock, setDock] = useState<'left' | 'right'>(() => (localStorage.getItem('flow-side-dock') === 'left' ? 'left' : 'right'))
-  useEffect(() => { localStorage.setItem('flow-side-w', String(sideW)) }, [sideW])
   useEffect(() => { localStorage.setItem('flow-side-dock', dock) }, [dock])
-  const clampW = (w: number) => Math.min(Math.max(280, Math.round(w)), Math.max(280, Math.min(900, window.innerWidth - 360)))
-  const startResize = (e: ReactPointerEvent) => {
-    e.preventDefault()
-    const x0 = e.clientX, w0 = sideW, sign = dock === 'left' ? 1 : -1
-    const move = (ev: PointerEvent) => setSideW(clampW(w0 + sign * (ev.clientX - x0)))
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-  }
-  const keyResize = (e: ReactKeyboardEvent) => {
-    const sign = dock === 'left' ? 1 : -1
-    if (e.key === 'ArrowLeft') setSideW((w) => clampW(w - sign * 20))
-    else if (e.key === 'ArrowRight') setSideW((w) => clampW(w + sign * 20))
-  }
+  const [layoutTick, setLayoutTick] = useState(0)
   const [minimap, setMinimap] = useState(false)
   const [lod, setLod] = useState(false)
   const [live, setLive] = useState<Record<string, { x: number; y: number }>>({})
@@ -188,6 +174,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
 
   const gates = runBlockers(allGates).map((g) => g.checkpoint)
   const last = job.runs.at(-1)
+  const lastLevel = last && data.data?.report ? reportLevel(data.data.report) : last ? summaryLevel(last) : { level: 'ok' as const, label: '' }
 
   return (
     <>
@@ -195,9 +182,9 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
         <div className="flex h-12 flex-none items-center gap-3 border-b px-6">
           <Badge variant="neutral" className="font-mono">{job.spec_version ? `spec v${job.spec_version}` : 'belum ada spec'}</Badge>
           {last && (
-            <Tip content={`Dijalankan ${fmtTime(last.at)}, ${last.seconds.toFixed(1)} detik`}>
-              <Badge asChild dot variant={last.status === 'ok' ? 'success' : last.status === 'failed' ? 'error' : 'warning'}>
-                <a href={`#/${encodeURIComponent(job.id)}/runs`}>Run terakhir {last.ref ?? ''}: {last.status}</a>
+            <Tip content={`Dijalankan ${fmtTime(last.at)}, ${fmtDur(last.seconds)}`}>
+              <Badge asChild dot variant={lastLevel.level === 'ok' ? 'success' : lastLevel.level === 'failed' ? 'error' : 'warning'}>
+                <a href={`#/${encodeURIComponent(job.id)}/runs`}>Run terakhir {last.ref ?? ''}: {lastLevel.label}</a>
               </Badge>
             </Tip>
           )}
@@ -251,7 +238,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                   fitViewOptions={{ padding: '3%', maxZoom: 1 }}
                   minZoom={0.3}
                 >
-                  <FitOnChange deps={[density, laid.nodes.length, sideW, Object.keys(dims).length]} />
+                  <FitOnChange deps={[density, laid.nodes.length, layoutTick, Object.keys(dims).length]} />
                   <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--grid-dot)" />
                   {minimap && (
                     <MiniMap position="bottom-left" className="!mb-[68px] !ml-4" pannable zoomable
@@ -267,17 +254,16 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
               )}
             {job.run_requests.length > 0 && <RunRequestBanner job={job} reload={reload} blockers={gates} />}
           </div>
-          <aside className={cn('relative flex flex-none flex-col bg-surface', dock === 'left' ? 'order-first border-r' : 'border-l')} style={{ width: sideW }} aria-label="Panel samping">
-            <div
-              role="separator" aria-orientation="vertical" aria-label="Ubah lebar panel samping" tabIndex={0}
-              onPointerDown={startResize} onKeyDown={keyResize}
-              className={cn('absolute inset-y-0 z-10 w-1.5 cursor-col-resize hover:bg-link/40 focus-visible:bg-link/60 focus-visible:outline-none', dock === 'left' ? '-right-[3px]' : '-left-[3px]')}
-            />
+          <SideBar
+            id="flow-inspector" label="panel samping" ariaLabel="Panel samping" side={dock} icon={PanelRight} defaultWidth="lg"
+            className={dock === 'left' ? 'order-first' : undefined} onLayout={() => setLayoutTick((n) => n + 1)}
+          >
+            {({ close }) => (
             <Inspector
               key={`${selected}:${job.spec_version}`}
               tab={tab}
               onTab={setTab}
-              extra={<Tip content={dock === 'left' ? 'Pindahkan panel ke kanan' : 'Pindahkan panel ke kiri'}><Button variant="ghost" size="sm" className="ml-auto" aria-label="Pindahkan panel samping" onClick={() => setDock((d) => (d === 'left' ? 'right' : 'left'))}>{dock === 'left' ? <PanelRight /> : <PanelLeft />}</Button></Tip>}
+              extra={<><Tip content={dock === 'left' ? 'Pindahkan panel ke kanan' : 'Pindahkan panel ke kiri'}><Button variant="ghost" size="sm" className="ml-auto" aria-label="Pindahkan panel samping" onClick={() => setDock((d) => (d === 'left' ? 'right' : 'left'))}>{dock === 'left' ? <PanelRight /> : <PanelLeft />}</Button></Tip><Button variant="ghost" size="icon-sm" className="text-t3" aria-label="Tutup panel samping" onClick={close}>{dock === 'left' ? <PanelLeftClose /> : <PanelRightClose />}</Button></>}
               node={selNode}
               view={laid.nodes.find((n) => n.id === selected)}
               report={data.data?.report ?? null}
@@ -301,7 +287,8 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                 } catch (e) { return (e as Error).message }
               }}
             />
-          </aside>
+            )}
+          </SideBar>
         </div>
       </div>
       {editing && <JsonEditor job={job} onClose={(saved) => { setEditing(false); if (saved) reload() }} />}
@@ -486,8 +473,7 @@ function JsonEditor({ job, onClose }: { job: Job; onClose: (saved: boolean) => v
             </Button>
           </DialogFooter>
         </div>
-        <aside className="flex w-[400px] flex-none flex-col border-l bg-surface">
-          <div className="border-b px-4 py-3 text-sm font-semibold">Hasil validasi</div>
+        <SideBar id="json-validation" label="hasil validasi" side="right" title="Hasil validasi" icon={CheckCircle2} defaultWidth="lg">
           <div className="min-h-0 flex-1 overflow-auto p-4">
             {result ? (
               <div className={cn('rounded-lg border p-3', result.ok ? 'border-success/35 bg-success/[0.06]' : 'border-error/35 bg-error/[0.06]')} role={result.ok ? undefined : 'alert'}>
@@ -500,7 +486,7 @@ function JsonEditor({ job, onClose }: { job: Job; onClose: (saved: boolean) => v
               <p className="m-0 text-xs text-t3">Validasi memeriksa spec terhadap file tanpa menjalankannya. Pesannya langsung dari moyung.</p>
             )}
           </div>
-        </aside>
+        </SideBar>
       </DialogContent>
     </Dialog>
   )

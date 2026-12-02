@@ -18,7 +18,7 @@ test('canvas renders one node per spec item with statuses after a partial run', 
   expect(rgb[0]).toBeGreaterThan(rgb[1] + 50)
   expect(rgb[0]).toBeGreaterThan(rgb[2] + 50)
   await expect(node(page, 'out:all_out').getByRole('group')).toHaveAttribute('aria-label', /all_out, ok/)
-  await expect(page.getByText('Run terakhir v1: partial')).toBeVisible()
+  await expect(page.getByText('Run terakhir v1: 1 output dilewati')).toBeVisible()
 })
 
 test('clicking a step node shows its config form in the inspector', async ({ page, request }, info) => {

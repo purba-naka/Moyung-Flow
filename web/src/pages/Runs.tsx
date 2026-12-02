@@ -1,11 +1,13 @@
 import {
-  ChevronDown, ChevronRight, CircleAlert, CheckCircle2, Columns3, FileClock, FileInput, FileOutput, History, Lock, PanelLeftClose, Play, RotateCw,
+  ChevronDown, ChevronRight, CircleAlert, CheckCircle2, Columns3, FileClock, FileInput, FileOutput, History, Lock, Play, RotateCw,
   ShieldCheck, TriangleAlert, Workflow,
 } from 'lucide-react'
+import { SideBar } from '@/components/SideBar'
 import { useMemo, useState } from 'react'
 import { api, type Notice, type NodeStat, type RunReport, type RunSummary } from '../api'
 import { go, runBlockers, type JobCtx } from '../route'
-import { Empty, ErrorBox, Kpi, KpiStrip, Loading, PageHeader, SidePanel } from '../ui'
+import { Empty, ErrorBox, Kpi, KpiStrip, Loading, PageHeader } from '../ui'
+import { OVERLINE } from '../uiStyle'
 import { fmtDur, fmtNum, fmtTime, toast, useAction, useAsync } from '../lib'
 import { checkRule } from '../nodeSummary'
 import { lostByNode, normalizeNotices, readCoverage, reportLevel, rowChange, summaryLevel, executionRows } from '../runModel'
@@ -22,7 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/utils'
 
 const NUM = 'text-right font-mono tabular-nums'
-const OVER = 'm-0 text-[11px] font-semibold tracking-wider text-t3 uppercase'
+const OVER = OVERLINE
 
 /** History starts closed when there is little of it: a project with one or two runs has nothing to browse. */
 const HISTORY_OPEN_FROM = 3
@@ -32,21 +34,13 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
   const runs = [...job.runs].reverse()
   const runIds = runs.map((s, i) => `${s.at}#${runs.slice(0, i).filter((x) => x.at === s.at).length}`)
   const [selId, setSelId] = useState<string | null>(null)
-  const [historyOpen, setHistoryOpen] = useState<boolean | null>(null)
-  const open = historyOpen ?? runs.length >= HISTORY_OPEN_FROM
   const sel = runIds.indexOf(selId ?? '')
   const selected = sel > 0 ? runs[sel] : null // index 0 = latest = full report
   const r = last.data?.report
 
   return (
     <>
-      {open ? (
-        <SidePanel width="sm">
-          <div className="flex items-center gap-2 px-4 pt-4 pb-2">
-            <h2 className="m-0 text-[15px] font-semibold text-t1">Riwayat run</h2>
-            <span className="font-mono text-xs text-t3">{runs.length}</span>
-            <Button variant="ghost" size="icon-sm" className="ml-auto text-t3" aria-label="Tutup riwayat run" onClick={() => setHistoryOpen(false)}><PanelLeftClose /></Button>
-          </div>
+      <SideBar id="runs" label="riwayat run" title="Riwayat run" count={runs.length} railCount={runs.length} icon={History} defaultWidth="sm" defaultOpen={runs.length >= HISTORY_OPEN_FROM}>
         {runs.length === 0 && <p className="m-0 px-4 py-3 text-xs text-t3">Belum ada run.</p>}
         <div className="flex flex-col gap-1 px-2 pt-2" role="listbox" aria-label="Riwayat run">
           {runs.map((s, i) => {
@@ -86,15 +80,7 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
             <FileClock className="mt-px size-3.5 flex-none" />Detail lengkap hanya untuk run terakhir; riwayat menyimpan ringkasan 20 run.
           </p>
         )}
-        </SidePanel>
-      ) : (
-        <aside className="flex w-11 flex-none flex-col items-center gap-2 border-r bg-surface py-3" aria-label="Riwayat run (tertutup)">
-          <Tip content={`Buka riwayat run (${runs.length})`} side="right">
-            <Button variant="ghost" size="icon-sm" className="text-t2" aria-label="Buka riwayat run" onClick={() => setHistoryOpen(true)}><History /></Button>
-          </Tip>
-          <span className="font-mono text-[11px] text-t3" aria-hidden>{runs.length}</span>
-        </aside>
-      )}
+      </SideBar>
 
       <section className="min-w-0 flex-1 overflow-auto">
         {/* Block flow (not flex) so overflow-hidden children never shrink below their content. */}

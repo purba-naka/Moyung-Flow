@@ -1,9 +1,11 @@
-import { BookA, Braces, CircleHelp, FileText, Info, ListChecks, MessagesSquare, Plus, RotateCcw, Save, Search, SearchX, Sparkles, Table2, X, type LucideIcon } from 'lucide-react'
+import { SideBar } from '@/components/SideBar'
+import { BookA, BookOpen, Braces, CircleHelp, FileText, Info, ListChecks, MessagesSquare, Plus, RotateCcw, Save, Search, SearchX, Sparkles, Table2, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, type Knowledge } from '../api'
 import { toast, toastError, useAction, useAsync } from '../lib'
 import type { JobCtx } from '../route'
-import { Callout, ErrorBox, Loading, Section, SidePanel } from '../ui'
+import { Callout, ErrorBox, Loading, Section } from '../ui'
+import { OVERLINE } from '../uiStyle'
 import { confirm } from '@/confirm'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -26,7 +28,7 @@ function count(k: Knowledge, g: Group): string {
   return String((k[g] as unknown[]).length)
 }
 
-const OVER = 'text-[11px] font-semibold tracking-wider text-t3 uppercase'
+const OVER = OVERLINE
 
 function EditorHead({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) {
   return (
@@ -55,12 +57,8 @@ export function KnowledgePage({ job, reload }: JobCtx) {
   }
   return (
     <>
-      <SidePanel width="sm">
-        <div className="px-4 pt-4 pb-2">
-          <h2 className="m-0 text-[15px] font-semibold">Pengetahuan proyek</h2>
-          <div className="truncate font-mono text-[11px] text-t3">{job.id}</div>
-        </div>
-        <div className="flex flex-col gap-1 px-2 pb-3">
+      <SideBar id="knowledge" label="grup pengetahuan" title="Pengetahuan proyek" subtitle={job.id} icon={BookOpen} defaultWidth="sm">
+        <div className="flex flex-col gap-1 px-2 pt-2 pb-3">
           {k.data && GROUPS.map(([g, label, Icon]) => {
             const on = group === g
             return (
@@ -89,7 +87,7 @@ export function KnowledgePage({ job, reload }: JobCtx) {
             <p className="m-0 text-t3"><code className="font-mono text-t2">lookup_knowledge</code> mencocokkan kata dari pertanyaan agent dengan isi di sini. Tidak ada index vektor.</p>
           </Callout>
         </div>
-      </SidePanel>
+      </SideBar>
       <section className="min-w-0 flex-1 overflow-auto">
         {k.loading && !k.data ? <div className="p-6"><Loading /></div> : k.error ? <div className="p-6"><ErrorBox error={k.error} onRetry={k.reload} /></div> : k.data && (
           <div className="w-full max-w-5xl px-8 py-6">
@@ -102,7 +100,7 @@ export function KnowledgePage({ job, reload }: JobCtx) {
           </div>
         )}
       </section>
-      <SidePanel width="md" side="right">
+      <SideBar id="knowledge-right" label="pencarian dan pertanyaan" side="right" title="Pencarian & pertanyaan" icon={Search} defaultWidth="md">
         <Lookup jobId={job.id} k={k.data ?? null} />
         {job.pending.length > 0 && (
           <Section title="Pertanyaan terbuka" bordered={false}>
@@ -117,7 +115,7 @@ export function KnowledgePage({ job, reload }: JobCtx) {
             </div>
           </Section>
         )}
-      </SidePanel>
+      </SideBar>
     </>
   )
 }

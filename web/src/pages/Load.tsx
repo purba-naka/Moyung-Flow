@@ -1,9 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowRight, Check, CheckCircle2, CircleDashed, ClipboardCheck, Copy, DatabaseZap, FileCode2, Lock, Play, TriangleAlert } from 'lucide-react'
+import { ArrowRight, Brain, Check, CheckCircle2, CircleDashed, ClipboardCheck, Copy, DatabaseZap, FileCode2, Lock, Play, TriangleAlert } from 'lucide-react'
 import { api } from '../api'
 import { fmtNum, fmtRel, fmtTime, toast, useAction, useAsync, useDebounced, useNow } from '../lib'
 import type { JobCtx } from '../route'
-import { Callout, Empty, ErrorBox, Field, Loading, NativeSelect, Section, SidePanel, Status, Tabs } from '../ui'
+import { Callout, Empty, ErrorBox, Field, Loading, NativeSelect, Section, Status, Tabs } from '../ui'
+import { SideBar } from '@/components/SideBar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -272,10 +273,9 @@ function MlPanel({ job }: JobCtx) {
   const res = useAsync(async () => table ? api.tool(job.id, 'ml_candidates', { table, target: t }) : null, [job.id, table, t])
   return (
     <>
-      <SidePanel width="md">
+      <SideBar id="load" label="panel persiapan ML" title="Persiapan ML" icon={Brain} defaultWidth="md">
         <Section>
-          <h2 className="m-0 text-[15px] font-semibold">Persiapan ML</h2>
-          <p className="mt-1 mb-0 text-xs text-t3">Hanya menyiapkan data, tanpa training. Bagian <code className="font-mono">ml</code> di spec membuat train, validation, dan test; preprocessing di-fit pada baris train saja.</p>
+          <p className="m-0 text-xs text-t3">Hanya menyiapkan data, tanpa training. Bagian <code className="font-mono">ml</code> di spec membuat train, validation, dan test; preprocessing di-fit pada baris train saja.</p>
         </Section>
         <Section bordered={false} className="flex flex-col gap-3">
           <Field label="Tabel" htmlFor="ml-table" hint="File CSV/Parquet/JSON, atau output run terakhir.">
@@ -289,7 +289,7 @@ function MlPanel({ job }: JobCtx) {
           <div className="text-xs">{job.has_ml ? <Status s="ok">spec punya bagian ml</Status> : <Status s="idle">spec belum punya bagian ml</Status>}</div>
           <p className="m-0 text-xs text-t3">Tulis bagian ml lewat Edit JSON di Alur, atau minta co-pilot (sub-agent ml_prep).</p>
         </Section>
-      </SidePanel>
+      </SideBar>
       <section className="min-w-0 flex-1 overflow-auto p-4">
         {!table ? <Empty center icon={DatabaseZap} title="Belum ada tabel">Upload file atau jalankan pipeline dulu.</Empty>
           : res.loading && !res.data ? <Loading />

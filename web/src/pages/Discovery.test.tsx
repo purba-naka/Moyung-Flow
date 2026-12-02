@@ -132,10 +132,17 @@ describe('workbook map table', () => {
     expect(splitSummary('id|name|used')).toEqual({ summary: '', header: 'id|name|used' })
   })
 
-  it('the first column header is "id", not the summary sentence', async () => {
-    setup(job(), [{ method: 'POST', path: '/api/jobs/rkap/tools/workbook_map', body: { text: 'F1 2 sheets. id|name|used\nF1.S1|Dashboard|B2:AF43\nF1.S2|RKAP 2026|B1:AH429' } }])
-    expect(await screen.findByRole('columnheader', { name: 'id' })).toBeInTheDocument()
-    expect(screen.getByText('F1 2 sheets.')).toBeInTheDocument()
+  it('the workbook map table has Indonesian headers, numbers right-aligned per column, and a plain summary line', async () => {
+    setup(job(), [{ method: 'POST', path: '/api/jobs/rkap/tools/workbook_map', body: { text: 'F1 2 sheets. id|name|used|cells|formula%\nF1.S1|Dashboard|B2:AF43|379|51\nF1.S2|RKAP 2026|B1:AH429|6.4k|37' } }])
+    expect(await screen.findByRole('columnheader', { name: 'ID' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Nama' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Area terpakai' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Rumus %' })).toBeInTheDocument()
+    expect(screen.getByText('F1 · 2 lembar')).toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: /sheets/i })).toBeNull()
+    expect(screen.getByRole('columnheader', { name: 'Sel' })).toHaveClass('text-right')
+    expect(screen.getByRole('cell', { name: '379' })).toHaveClass('text-right')
+    expect(screen.getByRole('cell', { name: '6.4k' })).toHaveClass('text-right')
+    expect(screen.getByRole('cell', { name: 'Dashboard' })).not.toHaveClass('text-right')
   })
 })

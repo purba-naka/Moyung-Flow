@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs as TabsRoot, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/utils'
+import { OVERLINE, SIDE_WIDTH } from './uiStyle'
 
 /* Shared app building blocks (Tailwind + shadcn). Pages should compose these instead of legacy CSS classes. */
 
@@ -146,7 +147,7 @@ export function Section({ title, actions, children, className, bordered = true }
     <section className={cn('px-4 py-4', bordered && 'border-b', className)}>
       {(title || actions) && (
         <div className="mb-2.5 flex items-center gap-2">
-          {title && <h2 className="m-0 text-[11px] font-semibold tracking-wider text-t3 uppercase">{title}</h2>}
+          {title && <h2 className={OVERLINE}>{title}</h2>}
           {actions && <div className="ml-auto flex items-center gap-1.5">{actions}</div>}
         </div>
       )}
@@ -155,11 +156,27 @@ export function Section({ title, actions, children, className, bordered = true }
   )
 }
 
+/** Title row of a side panel: same height, type and count style everywhere. */
+export function PanelHeader({ title, subtitle, count, actions, className }: {
+  title: ReactNode; subtitle?: ReactNode; count?: ReactNode; actions?: ReactNode; className?: string
+}) {
+  return (
+    <div className={cn('flex min-h-12 flex-none items-center gap-2 border-b px-4 py-2.5', className)}>
+      <div className="min-w-0 flex-1">
+        <h2 className="m-0 truncate text-sm font-semibold text-t1">{title}</h2>
+        {subtitle && <div className="truncate font-mono text-[11px] text-t3">{subtitle}</div>}
+      </div>
+      {count != null && <span className="font-mono text-xs text-t3 tabular-nums">{count}</span>}
+      {actions}
+    </div>
+  )
+}
+
 /** Fixed-width side column. `side="right"` puts the border on the left. */
 export function SidePanel({ width = 'md', side = 'left', className, children, ...rest }: {
   width?: 'sm' | 'md' | 'lg'; side?: 'left' | 'right'; className?: string; children: ReactNode
 } & React.HTMLAttributes<HTMLElement>) {
-  const w = { sm: 'w-[280px]', md: 'w-[360px]', lg: 'w-[440px]' }[width]
+  const w = SIDE_WIDTH[width]
   return (
     <aside className={cn('flex flex-none flex-col overflow-auto bg-surface', w, side === 'left' ? 'border-r' : 'border-l', className)} {...rest}>
       {children}

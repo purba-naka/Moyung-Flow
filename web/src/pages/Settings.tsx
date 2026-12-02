@@ -1,7 +1,8 @@
-import { Info, ShieldOff, TriangleAlert } from 'lucide-react'
+import { Info, ShieldCheck, ShieldOff, TriangleAlert } from 'lucide-react'
+import { SideBar } from '@/components/SideBar'
 import { api } from '../api'
 import { useAsync } from '../lib'
-import { Callout, ErrorBox, Loading, Meta, PageHeader, Section, SidePanel, Status } from '../ui'
+import { Callout, ErrorBox, Loading, Meta, PageHeader, Section, Status } from '../ui'
 import { Badge } from '@/components/ui/badge'
 
 function Row({ k, v, src = 'env' }: { k: string; v: string; src?: string }) {
@@ -51,7 +52,7 @@ export function SettingsPage() {
           <Meta rows={Object.entries(d.workspace).map(([k, v]) => [k, String(v ?? 'mati')])} />
         </div>
       </div>
-      <SidePanel width="lg" side="right">
+      <SideBar id="settings-right" label="batasan agent" side="right" title="Batasan agent" icon={ShieldCheck} defaultWidth="lg">
         <Section title="Tidak pernah diberikan ke model">
           <div className="text-xs text-t3">Dijaga oleh kode, bukan prompt.</div>
         </Section>
@@ -70,7 +71,7 @@ export function SettingsPage() {
           ))}
           <div className="mt-2 text-xs text-t3">Sub-agent tidak bisa spawn, tidak bisa ask_human, tidak bisa run.</div>
         </Section>
-      </SidePanel>
+      </SideBar>
     </div>
   )
 }
