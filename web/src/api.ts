@@ -79,7 +79,19 @@ export interface RunReport {
   notices?: Notice[]
   verify: { status: string; checked: number; lost: unknown[]; excluded: unknown[]; skipped: unknown[] } | null
 }
-export interface ChatMsg { role: 'user' | 'assistant'; content: string; stopped?: string; trace?: TraceItem[]; tokens?: number }
+export interface SpecChange { section: string; name: string; change: 'added' | 'removed' | 'changed'; before: unknown; after: unknown; node_id: string | null }
+/** A spec change the co-pilot proposes. The saved spec only changes when a person applies it. */
+export interface Proposal {
+  id: string; status: 'pending' | 'applied' | 'rejected' | 'stale'; base_version: number | null; applied_version?: number
+  note: string; before: string; after: string; changes: SpecChange[]; validation: { ok: boolean; text: string }
+}
+export interface ChatMsg {
+  role: 'user' | 'assistant'; content: string; stopped?: string; trace?: TraceItem[]; tokens?: number
+  proposal?: Proposal; validation?: { ok: boolean; text: string }; run_request?: RunRequest
+}
+export interface ConversationInfo { id: string; title: string; at: string; messages: number }
+/** What the person has in view, sent with every message. */
+export interface ChatContext { node_id?: string; node_label?: string; node_kind?: string; run?: string }
 export interface TraceItem { agent: string; tool: string; args: string; result: string; at: string }
 export interface ToolResult { text?: string; error?: string; [k: string]: unknown }
 
@@ -133,8 +145,14 @@ export const api = {
   approve: (id: string, checkpoint: string, ref = '') => call<ToolResult>('POST', `${j(id)}/approve`, { checkpoint, ref }),
   answer: (id: string, question_id: string, reply: string) => call<ToolResult>('POST', `${j(id)}/answer`, { question_id, reply }),
   chatLog: (id: string) => call<ChatMsg[]>('GET', `${j(id)}/chat`),
-  chat: (id: string, message: string) =>
-    call<{ reply: string; stopped: string; trace: TraceItem[]; run_request: RunRequest | null; tokens: number }>('POST', `${j(id)}/chat`, { message }),
+  chat: (id: string, message: string, context?: ChatContext) =>
+    call<{ reply: string; stopped: string; trace: TraceItem[]; run_request: RunRequest | null; tokens: number; proposal: Proposal | null }>('POST', `${j(id)}/chat`, { message, context }),
+  stopChat: (id: string) => call<{ stopped: boolean }>('POST', `${j(id)}/chat/stop`),
+  applyProposal: (id: string, pid: string) => call<ToolResult & { version: number }>('POST', `${j(id)}/proposals/${pid}/apply`),
+  rejectProposal: (id: string, pid: string) => call<{ status: string }>('POST', `${j(id)}/proposals/${pid}/reject`),
+  conversations: (id: string) => call<ConversationInfo[]>('GET', `${j(id)}/chat/conversations`),
+  newConversation: (id: string) => call<{ archived: string | null }>('POST', `${j(id)}/chat/new`),
+  openConversation: (id: string, cid: string) => call<{ opened: string }>('POST', `${j(id)}/chat/conversations/${cid}/open`),
   setWatch: (id: string, folder: string, role: string) => call('PUT', `${j(id)}/watch`, { folder, role }),
   scan: (id: string) => call<{ picked: { file: string; add: ToolResult; rebind: ToolResult }[] }>('POST', `${j(id)}/watch/scan`),
   events: (id: string) => new EventSource(`/api${j(id)}/events`),

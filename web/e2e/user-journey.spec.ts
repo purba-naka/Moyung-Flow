@@ -70,7 +70,7 @@ test('first-time user: create project, explore data, build a pipeline, get block
     await box.fill('ada apa di proyek ini?')
     await box.press('Enter')
     await expect(side(page).getByText('Ringkasan:')).toBeVisible({ timeout: 15_000 })
-    await expect(side(page).getByText('Agent bekerja...')).toHaveCount(0)
+    await expect(side(page).getByText('Co-pilot bekerja…')).toHaveCount(0)
   })
 
   await test.step('writes a spec with a typo and the app explains the problem', async () => {

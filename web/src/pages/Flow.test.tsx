@@ -238,7 +238,9 @@ describe('FlowPage co-pilot', () => {
   it('shows the intro when the chat is empty', async () => {
     const { user } = setup()
     await user.click(screen.getByRole('tab', { name: 'Co-pilot' }))
-    expect(await screen.findByText(/Co-pilot memakai tool moyung/)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Co-pilot' })).toBeInTheDocument()
+    expect(screen.getByText('Tidak menjalankan pipeline: Anda yang menekan Run')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Jelaskan pipeline ini' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Kirim' })).toBeDisabled()
   })
 
@@ -246,7 +248,7 @@ describe('FlowPage co-pilot', () => {
     const r = routes({ extra: [{ method: 'POST', path: '/api/jobs/rkap/chat', body: { reply: 'ok', stopped: 'request_run', trace: [], run_request: null, tokens: 1500 } }] })
     const { user, calls, reload } = setup(job(), [], r)
     await user.click(screen.getByRole('tab', { name: 'Co-pilot' }))
-    await screen.findByText(/Co-pilot memakai tool moyung/)
+    await screen.findByRole('heading', { name: 'Co-pilot' })
     const chatRoute = r.find((x) => x.path === '/api/jobs/rkap/chat' && !x.method)!
     chatRoute.body = [
       { role: 'user', content: 'buat spec' },
@@ -257,7 +259,7 @@ describe('FlowPage co-pilot', () => {
     ]
     await user.type(screen.getByRole('textbox', { name: 'Pesan untuk co-pilot' }), 'buat spec{Enter}')
     expect(await screen.findByText('filter', { selector: 'strong' })).toBeInTheDocument()
-    expect(calls.find((c) => c.method === 'POST')).toEqual({ method: 'POST', url: '/api/jobs/rkap/chat', body: { message: 'buat spec' } })
+    expect(calls.find((c) => c.method === 'POST')).toEqual({ method: 'POST', url: '/api/jobs/rkap/chat', body: { message: 'buat spec', context: { run: 'v3' } } })
     expect(screen.getByText('nilai', { selector: 'code' })).toBeInTheDocument()
     expect(screen.getByRole('listitem')).toHaveTextContent('langkah satu')
     expect(screen.getByText(/2 panggilan tool, 1.500 token/)).toBeInTheDocument()

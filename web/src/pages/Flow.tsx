@@ -18,7 +18,7 @@ import { SideBar } from '../components/SideBar'
 import { FlowEdge } from '../components/FlowEdge'
 import { buildSuggestionPatch, describeNotice, reportLevel, suggestionLabel, summaryLevel } from '../runModel'
 import { clearSuggestion, peekSuggestion } from '../suggest'
-import { Copilot } from '../components/inspector/Copilot'
+import { Copilot } from '../components/copilot/Copilot'
 import { Inspector, type InspectorSection, type InspectorTab } from '../components/inspector/Inspector'
 import type { Step } from '../components/NodeForm'
 import { layout } from '../flowLayout'
@@ -42,7 +42,9 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   }, [job.id, job.spec_version, job.runs.length])
   const [sug, setSug] = useState(() => peekSuggestion(job.id))
   useEffect(() => { clearSuggestion() }, [])
-  const [selected, setSelected] = useState<string | null>(() => sug?.nodeId ?? null)
+  const [selected, setSelectedRaw] = useState<string | null>(() => sug?.nodeId ?? null)
+  const [ctxCleared, setCtxCleared] = useState(false)
+  const setSelected = useCallback((id: string | null) => { setSelectedRaw(id); setCtxCleared(false) }, [])
   const [tab, setTab] = useState<InspectorTab>('detail')
   const [focus, setFocus] = useState<{ section: InspectorSection; n: number } | null>(null)
   const [seed, setSeed] = useState<{ text: string; n: number } | null>(null)
@@ -117,7 +119,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
       setLive((l) => { const r = { ...l }; done.forEach((c) => delete r[c.id]); return r })
     }
   }, [])
-  const onNode: NodeMouseHandler = useCallback((_, n) => { setSelected(n.id); setTab('detail') }, [])
+  const onNode: NodeMouseHandler = useCallback((_, n) => { setSelected(n.id); setTab('detail') }, [setSelected])
   const onAction = useCallback((action: NodeAction, id: string) => {
     setSelected(id)
     if (action === 'copilot') {
@@ -128,7 +130,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
       setTab('detail')
       setFocus((f) => ({ section: action === 'properties' ? 'config' : 'run', n: (f?.n ?? 0) + 1 }))
     }
-  }, [laid.nodes])
+  }, [laid.nodes, setSelected])
 
   const validate = useCallback(async () => {
     try {
@@ -263,7 +265,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
               key={`${selected}:${job.spec_version}`}
               tab={tab}
               onTab={setTab}
-              extra={<><Tip content={dock === 'left' ? 'Pindahkan panel ke kanan' : 'Pindahkan panel ke kiri'}><Button variant="ghost" size="sm" className="ml-auto" aria-label="Pindahkan panel samping" onClick={() => setDock((d) => (d === 'left' ? 'right' : 'left'))}>{dock === 'left' ? <PanelRight /> : <PanelLeft />}</Button></Tip><Button variant="ghost" size="icon-sm" className="text-t3" aria-label="Tutup panel samping" onClick={close}>{dock === 'left' ? <PanelLeftClose /> : <PanelRightClose />}</Button></>}
+              extra={<><Tip content={dock === 'left' ? 'Pindahkan panel ke kanan' : 'Pindahkan panel ke kiri'}><Button variant="ghost" size="sm" className="ml-auto" aria-label="Pindahkan panel samping" onClick={() => setDock((d) => (d === 'left' ? 'right' : 'left'))}>{dock === 'left' ? <PanelRight /> : <PanelLeft />}</Button></Tip><Tip content="Tutup panel samping"><Button variant="ghost" size="icon-sm" className="text-t3" aria-label="Tutup panel samping" onClick={close}>{dock === 'left' ? <PanelLeftClose /> : <PanelRightClose />}</Button></Tip></>}
               node={selNode}
               view={laid.nodes.find((n) => n.id === selected)}
               report={data.data?.report ?? null}
@@ -276,7 +278,14 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
               requests={job.run_requests.length}
               focus={focus}
               onClose={() => setSelected(null)}
-              copilot={<Copilot job={job} reload={reload} seed={seed} />}
+              copilot={
+                <Copilot
+                  ctx={{ job, gates: allGates, reload }} seed={seed} report={data.data?.report ?? null}
+                  selected={selected && !ctxCleared && selNode ? { id: selected, label: selNode.label, kind: selNode.kind } : null}
+                  onClearNode={() => setCtxCleared(true)}
+                  onSelectNode={(id) => { setSelected(id); setCtxCleared(false); setTab('detail') }}
+                />
+              }
               suggestion={suggestionView}
               onSave={async (st, note) => {
                 try {
