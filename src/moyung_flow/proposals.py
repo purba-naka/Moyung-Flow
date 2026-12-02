@@ -1,0 +1,163 @@
+"""Spec changes the co-pilot proposes. The co-pilot never saves a spec: during a turn its
+`save_spec` and `edit_spec` write to an in-memory copy, `get_spec` and `validate_spec` read that
+copy, and at the end of the turn what changed becomes one proposal the person applies or rejects.
+The saved spec stays exactly as it was until the person presses Apply.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+from moyung.pipeline import SpecError, dump_spec, parse_spec, patch_spec
+from moyung.tools import JobTools
+
+SECTIONS = ("sources", "steps", "outputs", "checks", "excluded", "ml")
+_PREFIX = {"sources": "src", "steps": "step", "outputs": "out", "checks": "check"}
+
+
+def spec_changes(before: str, after: str) -> list[dict]:
+    """Which parts of the spec differ: one entry per source, step, output, check or section."""
+    a = json.loads(before) if before.strip() else {}
+    b = json.loads(after) if after.strip() else {}
+    out: list[dict] = []
+    for section in SECTIONS:
+        old, new = _named(a.get(section), section), _named(b.get(section), section)
+        for name in [*old, *(n for n in new if n not in old)]:
+            was, now = old.get(name), new.get(name)
+            if was == now:
+                continue
+            kind = "added" if was is None else "removed" if now is None else "changed"
+            prefix = _PREFIX.get(section)
+            out.append(
+                {
+                    "section": section,
+                    "name": name,
+                    "change": kind,
+                    "before": was,
+                    "after": now,
+                    "node_id": f"{prefix}:{name}" if prefix else None,
+                }
+            )
+    return out
+
+
+def _named(value: Any, section: str) -> dict[str, Any]:
+    if value is None:
+        return {}
+    if section == "steps":
+        return {str(s["id"]): s for s in value if isinstance(s, dict) and "id" in s}
+    if section == "ml":
+        return {"ml": value}
+    return dict(value)
+
+
+class Staged:
+    """One turn's working copy of the spec and the wrappers that keep the model on it."""
+
+    def __init__(self, tools: JobTools) -> None:
+        self.tools = tools
+        self.base_version: int | None = None
+        self.before = ""
+        if tools.job.state.history is not None:
+            got = tools.get_spec()
+            self.base_version = got.get("version")
+            self.before = got.get("text", "")
+        self.working: str | None = None
+        self.notes: list[str] = []
+        self.validation: dict | None = None
+
+    def wrap(self, name: str, fn: Callable[..., dict]) -> Callable[..., dict]:
+        wrapper = getattr(self, f"_{name}", None)
+        return wrapper(fn) if wrapper else fn
+
+    def _current(self) -> str:
+        return self.working if self.working is not None else self.before
+
+    def _stage(self, text: str, note: str) -> dict:
+        check = self.tools.validate_spec(text)
+        self.validation = {"ok": bool(check.get("ok")), "text": str(check.get("text", ""))}
+        if not check.get("ok"):
+            why = str(check.get("text") or check.get("error") or "")
+            return {"saved": False, "proposed": False, "text": "not proposed\n" + why}
+        self.working = text
+        if note.strip():
+            self.notes.append(note.strip())
+        return {
+            "saved": False,
+            "proposed": True,
+            "text": (
+                "proposed, NOT saved: the person decides with Apply or Reject. get_spec and "
+                "validate_spec now show your proposal.\n" + str(check.get("text", ""))
+            ),
+        }
+
+    def _edit_spec(self, original: Callable[..., dict]) -> Callable[..., dict]:
+        def edit_spec(patch_json: str, note: str = "") -> dict:
+            if not self._current().strip():
+                return {"error": "no spec saved yet; use save_spec for the first version"}
+            try:
+                spec = patch_spec(parse_spec(self._current()), patch_json)
+            except SpecError as e:
+                return {"error": str(e)}
+            return self._stage(dump_spec(spec), note)
+
+        edit_spec.__doc__ = (original.__doc__ or "") + _NOTE
+        return edit_spec
+
+    def _save_spec(self, original: Callable[..., dict]) -> Callable[..., dict]:
+        def save_spec(spec_json: str, note: str = "") -> dict:
+            try:
+                spec = parse_spec(spec_json)
+            except SpecError as e:
+                return {"error": str(e)}
+            if not spec.sources and not spec.steps:
+                return {"error": "the spec has no sources and no steps; nothing was proposed"}
+            return self._stage(dump_spec(spec), note)
+
+        save_spec.__doc__ = (original.__doc__ or "") + _NOTE
+        return save_spec
+
+    def _get_spec(self, original: Callable[..., dict]) -> Callable[..., dict]:
+        def get_spec(version: int = 0) -> dict:
+            if version == 0 and self.working is not None:
+                return {"version": self.base_version, "text": self.working, "proposed": True}
+            return original(version)
+
+        get_spec.__doc__ = original.__doc__
+        return get_spec
+
+    def _validate_spec(self, original: Callable[..., dict]) -> Callable[..., dict]:
+        def validate_spec(spec_json: str = "") -> dict:
+            if not spec_json and self.working is not None:
+                spec_json = self.working
+            result = original(spec_json)
+            if "ok" in result:
+                self.validation = {"ok": bool(result["ok"]), "text": str(result.get("text", ""))}
+            return result
+
+        validate_spec.__doc__ = original.__doc__
+        return validate_spec
+
+    def proposal(self) -> dict | None:
+        """What this turn changed, as a record the chat keeps; None when nothing changed."""
+        if self.working is None or self.working == self.before:
+            return None
+        return {
+            "id": uuid.uuid4().hex[:10],
+            "status": "pending",
+            "base_version": self.base_version,
+            "note": "; ".join(self.notes),
+            "before": self.before,
+            "after": self.working,
+            "changes": spec_changes(self.before, self.working),
+            "validation": self.validation or {"ok": True, "text": ""},
+        }
+
+
+_NOTE = (
+    "\nIn this app the change is only PROPOSED: it is not saved. The person sees the "
+    "difference and applies or rejects it."
+)

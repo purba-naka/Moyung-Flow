@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import threading
+import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -91,6 +93,28 @@ class Answer(BaseModel):
 
 class Chat(BaseModel):
     message: str
+    context: dict[str, str] | None = None
+
+
+def _context_line(job_id: str, version: int | None, ctx: dict[str, str] | None) -> str:
+    """What the person has in view, as one sanitized line for the model. Only known keys,
+    short, one line each: the UI cannot smuggle instructions in through it."""
+
+    def clean(v: object) -> str:
+        return " ".join(str(v).split())[:80]
+
+    parts = [f"project {clean(job_id)}"]
+    if version:
+        parts.append(f"saved spec v{version}")
+    ctx = ctx or {}
+    if ctx.get("run"):
+        parts.append(f"last run {clean(ctx['run'])}")
+    if ctx.get("node_label"):
+        kind = f", {clean(ctx['node_kind'])}" if ctx.get("node_kind") else ""
+        parts.append(
+            f"selected node: {clean(ctx['node_label'])} ({clean(ctx.get('node_id', ''))}{kind})"
+        )
+    return "; ".join(parts)
 
 
 class WatchCfg(BaseModel):
@@ -166,6 +190,7 @@ def create_app(
 ) -> FastAPI:
     ws = Workspace(root or os.environ.get("MOYUNG_FLOW_HOME", Path.home() / ".moyung-flow"))
     runner = Runner(ws)
+    cancels: dict[str, threading.Event] = {}
     watcher = Watcher(ws, watch_interval) if watch_interval else None
     model = effective_model()
 
@@ -443,21 +468,33 @@ def create_app(
         t = tools(job_id)
         meta = ws.read_meta(job_id)
         history = [{"role": m["role"], "content": m["content"]} for m in meta.get("chat", [])]
-        turn = Agent(t, model, completion).turn(history[-30:], body.message)
+        if job_id in cancels:
+            raise HTTPException(409, "the co-pilot is still answering the last message")
+        cancel = cancels[job_id] = threading.Event()
+        version = (t.job.state.history.current.number) if t.job.state.history else None
+        context = _context_line(job_id, version, body.context) if body.context else ""
+        try:
+            turn = Agent(t, model, completion, cancel=cancel).turn(
+                history[-30:], body.message, context
+            )
+        finally:
+            cancels.pop(job_id, None)
 
         def record(m: dict) -> dict:
-            m.setdefault("chat", []).extend(
-                [
-                    {"role": "user", "content": body.message},
-                    {
-                        "role": "assistant",
-                        "content": turn.reply,
-                        "stopped": turn.stopped,
-                        "trace": turn.trace,
-                        "tokens": turn.tokens,
-                    },
-                ]
-            )
+            reply: dict = {
+                "role": "assistant",
+                "content": turn.reply,
+                "stopped": turn.stopped,
+                "trace": turn.trace,
+                "tokens": turn.tokens,
+            }
+            if turn.proposal:
+                reply["proposal"] = turn.proposal
+            if turn.validation:
+                reply["validation"] = turn.validation
+            if turn.run_request:
+                reply["run_request"] = turn.run_request
+            m.setdefault("chat", []).extend([{"role": "user", "content": body.message}, reply])
             if turn.run_request:
                 m.setdefault("run_requests", []).append(turn.run_request)
             return m
@@ -470,7 +507,132 @@ def create_app(
             "trace": turn.trace,
             "run_request": turn.run_request,
             "tokens": turn.tokens,
+            "proposal": turn.proposal,
+            "validation": turn.validation,
         }
+
+    @app.post("/api/jobs/{job_id}/chat/stop")
+    def chat_stop(job_id: JobId) -> dict:
+        tools(job_id)
+        event = cancels.get(job_id)
+        if event is None:
+            return {"stopped": False}
+        event.set()
+        return {"stopped": True}
+
+    def _find_proposal(meta: dict, pid: str) -> dict:
+        for m in meta.get("chat", []):
+            p = m.get("proposal")
+            if p and p.get("id") == pid:
+                return p
+        raise HTTPException(404, f"no proposal {pid!r} in this conversation")
+
+    @app.post("/api/jobs/{job_id}/proposals/{pid}/apply")
+    def apply_proposal(job_id: JobId, pid: str) -> dict:
+        """The one way a co-pilot change reaches the saved spec: a person presses Apply."""
+        t = tools(job_id)
+        p = _find_proposal(ws.read_meta(job_id), pid)
+        if p["status"] != "pending":
+            raise HTTPException(409, f"this proposal was already {p['status']}")
+        h = t.job.state.history
+        now = h.current.number if h else None
+        if now != p["base_version"]:
+            _set_proposal(job_id, pid, status="stale")
+            raise HTTPException(
+                409,
+                f"the spec changed since this proposal (v{now} now, proposed from "
+                f"v{p['base_version']}); ask the co-pilot again",
+            )
+        result = ok(t.save_spec(p["after"], p["note"] or "proposed by the co-pilot"))
+        if result.get("saved") is False:
+            raise HTTPException(422, result.get("text", "not saved"))
+        saved = t.job.state.history.current.number if t.job.state.history else None
+        _set_proposal(job_id, pid, status="applied", applied_version=saved)
+        runner.emit(job_id, "spec_saved", version=saved)
+        return {**result, "version": saved}
+
+    @app.post("/api/jobs/{job_id}/proposals/{pid}/reject")
+    def reject_proposal(job_id: JobId, pid: str) -> dict:
+        tools(job_id)
+        p = _find_proposal(ws.read_meta(job_id), pid)
+        if p["status"] != "pending":
+            raise HTTPException(409, f"this proposal was already {p['status']}")
+        _set_proposal(job_id, pid, status="rejected")
+        return {"status": "rejected"}
+
+    def _set_proposal(job_id: str, pid: str, **fields: Any) -> None:
+        def upd(m: dict) -> dict:
+            for msg in m.get("chat", []):
+                if (msg.get("proposal") or {}).get("id") == pid:
+                    msg["proposal"].update(fields)
+            return m
+
+        ws.update_meta(job_id, upd)
+
+    @app.get("/api/jobs/{job_id}/chat/conversations")
+    def conversations(job_id: JobId) -> list[dict]:
+        tools(job_id)
+        archive = ws.read_meta(job_id).get("chat_archive", [])
+        return [
+            {"id": c["id"], "title": c["title"], "at": c["at"], "messages": len(c["messages"])}
+            for c in reversed(archive)
+        ]
+
+    def _archive_current(m: dict) -> str | None:
+        chat_now = m.get("chat", [])
+        if not chat_now:
+            return None
+        first = next((x["content"] for x in chat_now if x["role"] == "user"), "")
+        cid = uuid.uuid4().hex[:8]
+        archive = m.setdefault("chat_archive", [])
+        archive.append(
+            {
+                "id": cid,
+                "title": " ".join(str(first).split())[:70] or "(tanpa judul)",
+                "at": _now_iso(),
+                "messages": chat_now,
+            }
+        )
+        del archive[:-20]
+        m["chat"] = []
+        return cid
+
+    @app.post("/api/jobs/{job_id}/chat/new")
+    def new_conversation(job_id: JobId) -> dict:
+        tools(job_id)
+        if job_id in cancels:
+            raise HTTPException(409, "the co-pilot is still answering; stop it first")
+        made: list[str | None] = []
+
+        def upd(m: dict) -> dict:
+            made.append(_archive_current(m))
+            return m
+
+        ws.update_meta(job_id, upd)
+        return {"archived": made[0]}
+
+    @app.post("/api/jobs/{job_id}/chat/conversations/{cid}/open")
+    def open_conversation(job_id: JobId, cid: str) -> dict:
+        tools(job_id)
+        if job_id in cancels:
+            raise HTTPException(409, "the co-pilot is still answering; stop it first")
+        found: list[bool] = []
+
+        def upd(m: dict) -> dict:
+            archive = m.get("chat_archive", [])
+            target = next((c for c in archive if c["id"] == cid), None)
+            if target is None:
+                return m
+            archive.remove(target)
+            _archive_current(m)
+            m["chat"] = target["messages"]
+            found.append(True)
+            return m
+
+        ws.update_meta(job_id, upd)
+        if not found:
+            raise HTTPException(404, f"no saved conversation {cid!r}")
+        return {"opened": cid}
 
     @app.put("/api/jobs/{job_id}/watch")
     def set_watch(job_id: JobId, body: WatchCfg) -> dict:

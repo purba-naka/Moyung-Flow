@@ -4,6 +4,8 @@ sub-agent. Rules the code enforces, not the prompt:
 - `run_pipeline` is never given to a model. The orchestrator gets `request_run`, which only
   records a request; a person confirms it through the API.
 - A sub-agent gets a fixed subset of tools, cannot spawn, cannot ask the person, cannot run.
+- The co-pilot never saves a spec: `save_spec` and `edit_spec` only propose (proposals.py), and the
+  person applies the proposal.
 - Every turn stops at `ask_human`, at `request_run`, or after `max_steps` tool calls.
 """
 
@@ -11,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -18,6 +21,7 @@ from typing import Any, Literal
 
 from moyung.tools import JobTools
 
+from moyung_flow.proposals import Staged
 from moyung_flow.schema import tool_schema
 
 Completion = Callable[..., Any]
@@ -72,6 +76,9 @@ You never run the pipeline yourself: call request_run with a short reason, then 
 person confirms. When you need a decision you cannot make (meaning of a column, which tables,
 a join), call ask_human and stop. For a broad or parallel task (map every sheet of a large
 workbook, draft checks for many tables) call spawn_subagent with one role and a precise task.
+Changes to the spec are proposals: edit_spec and save_spec do not save anything. The person
+sees the difference and applies or rejects it, so validate your proposal with validate_spec,
+then say in one or two lines what you propose and why.
 Answer in the person's language. Report numbers from tools, never guesses."""
 
 SUB_PROMPT = """You are a {role} sub-agent of Moyung Flow. Do only this task, with only your
@@ -85,10 +92,14 @@ class Turn:
     """What one agent turn produced, for the API and the trace."""
 
     reply: str = ""
-    stopped: Literal["answer", "ask_human", "request_run", "max_steps", "error"] = "answer"
+    stopped: Literal["answer", "ask_human", "request_run", "max_steps", "error", "cancelled"] = (
+        "answer"
+    )
     trace: list[dict] = field(default_factory=list)
     run_request: dict | None = None
     tokens: int = 0
+    proposal: dict | None = None
+    validation: dict | None = None
 
 
 class Agent:
@@ -100,6 +111,7 @@ class Agent:
         max_steps: int = 24,
         max_parallel: int = 4,
         token_budget: int = 400_000,
+        cancel: threading.Event | None = None,
     ) -> None:
         self.tools = tools
         self.model = model
@@ -107,7 +119,9 @@ class Agent:
         self.max_steps = max_steps
         self.max_parallel = max_parallel
         self.token_budget = token_budget
+        self.cancel = cancel
         self._spawned = 0
+        self._staged: Staged | None = None
 
     def completion(self, **kwargs: Any) -> Any:
         if self._completion is None:
@@ -119,7 +133,10 @@ class Agent:
     def _moyung_tools(self, names: tuple[str, ...] | None = None) -> dict[str, Callable]:
         found = {f.__name__: f for f in self.tools.agent_tools()}
         picked = names if names is not None else tuple(found)
-        return {n: found[n] for n in picked if n in found and n not in NEVER_FOR_MODELS}
+        chosen = {n: found[n] for n in picked if n in found and n not in NEVER_FOR_MODELS}
+        if self._staged is None:
+            return chosen
+        return {n: self._staged.wrap(n, fn) for n, fn in chosen.items()}
 
     def _orchestrator_tools(self, run_requests: list[dict]) -> dict[str, Callable]:
         tools = self._moyung_tools()
@@ -157,12 +174,16 @@ class Agent:
         tools["spawn_subagent"] = spawn_subagent
         return tools
 
-    def turn(self, history: list[dict], user_message: str) -> Turn:
-        """One reply to the person. `history` holds earlier user/assistant messages only."""
+    def turn(self, history: list[dict], user_message: str, context: str = "") -> Turn:
+        """One reply to the person. `history` holds earlier user/assistant messages only.
+        `context` (what the person has selected in the UI) is shown to the model with the
+        message; the chat log keeps the message as typed."""
         self._spawned = 0
         self._sub_traces: list[Turn] = []
+        self._staged = Staged(self.tools)
         run_requests: list[dict] = []
-        messages = [*history, {"role": "user", "content": user_message}]
+        sent = f"{user_message}\n\n[UI context: {context}]" if context else user_message
+        messages = [*history, {"role": "user", "content": sent}]
         result = self._loop(
             ORCHESTRATOR_PROMPT,
             messages,
@@ -174,6 +195,8 @@ class Agent:
             result.tokens += sub.tokens
         if run_requests:
             result.run_request = run_requests[-1]
+        result.proposal = self._staged.proposal()
+        result.validation = self._staged.validation
         return result
 
     def _loop(
@@ -183,6 +206,9 @@ class Agent:
         convo = [{"role": "system", "content": system}, *messages]
         schemas = [tool_schema(fn, name) for name, fn in tools.items()]
         for _ in range(self.max_steps):
+            if self.cancel is not None and self.cancel.is_set():
+                out.stopped, out.reply = "cancelled", "dihentikan oleh pengguna"
+                return out
             if out.tokens > self.token_budget:
                 out.stopped, out.reply = "max_steps", "token budget for this turn is used up"
                 return out
@@ -206,6 +232,9 @@ class Agent:
             )
             stop = None
             for call in calls:
+                if self.cancel is not None and self.cancel.is_set():
+                    out.stopped, out.reply = "cancelled", "dihentikan oleh pengguna"
+                    return out
                 result = _invoke(tools, call.name, call.arguments)
                 out.trace.append(
                     {

@@ -2,6 +2,9 @@
 LLM so agent tests are deterministic and need no key. Not collected by pytest.
 
 The fake model reads the last user message:
+- contains "ubah spec": proposes a filter change with edit_spec, validates it, answers.
+- contains "spec rusak": proposes a change that fails validation, then answers.
+- contains "cek spec": calls validate_spec on the saved spec and answers.
 - contains "minta run": calls list_files, then request_run, then stops.
 - contains "tanya": calls ask_human (clarify) and stops.
 - contains "sub-agent": spawns an explorer sub-agent that calls list_files.
@@ -48,6 +51,43 @@ def fake_completion(**kw) -> NS:
                 calls=[_call("spawn_subagent", {"role": "explorer", "task": "petakan file"}, "c1")]
             )
         return _reply("Sub-agent selesai memetakan file.")
+    if "ubah spec" in last_user:
+        patch = {
+            "steps": [
+                {
+                    "id": "big",
+                    "node": "filter",
+                    "inputs": ["sales"],
+                    "config": {"where": '"Qty" > 2'},
+                }
+            ]
+        }
+        if not done:
+            return _reply(
+                calls=[
+                    _call(
+                        "edit_spec",
+                        {"patch_json": json.dumps(patch), "note": "naikkan ambang"},
+                        "e1",
+                    )
+                ]
+            )
+        if len(done) == 1:
+            return _reply(calls=[_call("validate_spec", {}, "e2")])
+        return _reply("Saya usulkan ambang Qty > 2 pada langkah big.")
+    if "spec rusak" in last_user:
+        bad = {
+            "steps": [
+                {"id": "big", "node": "filter", "inputs": ["tidak_ada"], "config": {"where": "x"}}
+            ]
+        }
+        if not done:
+            return _reply(calls=[_call("edit_spec", {"patch_json": json.dumps(bad)}, "b1")])
+        return _reply("Usulan saya ditolak validator; spec tidak diubah.")
+    if "cek spec" in last_user:
+        if not done:
+            return _reply(calls=[_call("validate_spec", {}, "v1")])
+        return _reply("Spec yang tersimpan valid.")
     if "minta run" in last_user:
         if not done:
             return _reply(calls=[_call("list_files", {}, "c1")])
