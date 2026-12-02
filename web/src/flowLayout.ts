@@ -1,12 +1,14 @@
 import dagre from '@dagrejs/dagre'
 import type { Edge } from '@xyflow/react'
 import type { FlowGraph, FlowNode as ApiNode, RunReport } from './api'
-import type { FlowNodeCategory, FlowNodeData, FlowNodeStatus, FlowNodeType } from './components/FlowNode'
+import type { FlowNodeCategory, FlowNodeData, FlowNodeDensity, FlowNodeMetrics, FlowNodeStatus, FlowNodeType } from './components/FlowNode'
+import { fmtNum } from './lib'
+import { summarize } from './nodeSummary'
 
-export const NODE_W = 196
-export const NODE_H = 96
+export const NODE_W = 208
+export const NODE_H: Record<FlowNodeDensity, number> = { compact: 56, detailed: 132 }
 
-const COL_W = 228
+const COL_W = 320
 const ROW_H = 124
 const MULTI_INPUT = new Set(['join', 'union'])
 
@@ -25,17 +27,7 @@ function categoryOf(n: ApiNode): FlowNodeCategory {
   return 'step'
 }
 
-function detailOf(n: ApiNode): string {
-  const d = n.data as Record<string, unknown>
-  if (n.zone === 'ingest') return [d.kind, d.file_role].filter(Boolean).join('  ')
-  if (n.kind === 'check') return [d.kind, d.table].filter(Boolean).join('  ')
-  if (n.zone === 'output') return `${d.format ?? 'parquet'}  ${d.input ?? ''}`
-  if (n.zone === 'load') return [d.mode ?? 'replace', ...((d.keys as string[]) ?? [])].join('  ')
-  const first = Object.entries(d)[0]
-  return first ? `${first[0]}: ${JSON.stringify(first[1]).slice(0, 40)}` : ''
-}
-
-function statusOf(n: ApiNode, report: RunReport | null, loadWaiting: boolean): FlowNodeStatus {
+function statusOf(n: ApiNode, report: RunReport | null, loadWaiting: boolean, gated: boolean): FlowNodeStatus {
   if (n.zone === 'load') return loadWaiting ? 'waiting' : 'ok'
   if (!report) return 'idle'
   if (n.kind === 'check') {
@@ -44,11 +36,26 @@ function statusOf(n: ApiNode, report: RunReport | null, loadWaiting: boolean): F
   }
   if (n.zone === 'output') {
     if (n.label in (report.blocked ?? {})) return 'blocked'
+    if (gated && !report.outputs.some((o) => o.name === n.label)) return 'blocked'
     return report.outputs.some((o) => o.name === n.label) ? 'ok' : report.status === 'failed' ? 'failed' : 'idle'
   }
   const stat = report.nodes.find((x) => x.id === n.label)
   if (stat) return 'ok'
   return report.status === 'failed' ? 'failed' : 'idle'
+}
+
+function metricsOf(n: ApiNode, report: RunReport | null): FlowNodeMetrics | undefined {
+  if (!report) return undefined
+  if (n.zone === 'output') {
+    const o = report.outputs.find((x) => x.name === n.label)
+    return o ? { rowsOut: o.rows, columns: o.columns } : undefined
+  }
+  if (n.kind === 'check') {
+    const c = report.checks.find((x) => x.name === n.label)
+    return c ? { badRows: c.bad_rows } : undefined
+  }
+  const st = report.nodes.find((x) => x.id === n.label)
+  return st ? { rowsIn: st.rows_in, rowsOut: st.rows_out, columns: st.columns, seconds: st.seconds } : undefined
 }
 
 function rowsOf(n: ApiNode, report: RunReport | null): number | undefined {
@@ -59,7 +66,7 @@ function rowsOf(n: ApiNode, report: RunReport | null): number | undefined {
 }
 
 /** Depth = longest path from a source. Columns by depth, rows in graph order. Deterministic. */
-export function layout(graph: FlowGraph, report: RunReport | null, loadWaiting: boolean) {
+export function layout(graph: FlowGraph, report: RunReport | null, loadWaiting: boolean, density: FlowNodeDensity = 'detailed') {
   const incoming = new Map<string, string[]>()
   for (const e of graph.edges) incoming.set(e.target, [...(incoming.get(e.target) ?? []), e.source])
   const depth = new Map<string, number>()
@@ -79,14 +86,20 @@ export function layout(graph: FlowGraph, report: RunReport | null, loadWaiting: 
     const row = perCol.get(col) ?? 0
     perCol.set(col, row + 1)
     const ins = (incoming.get(n.id) ?? []).length
+    const sum = summarize(n, { graph, report })
     const data: FlowNodeData = {
       category: categoryOf(n),
-      subkind: n.zone === 'ingest' ? String(n.data.kind ?? '') : n.kind,
+      subkind: n.zone === 'ingest' ? String(n.data.kind ?? 'excel') : n.kind,
       kind: `${family(n)}  ${n.zone === 'ingest' ? String(n.data.kind ?? '') : n.kind === family(n) ? '' : n.kind}`.trim(),
       label: n.label,
-      detail: detailOf(n),
-      status: statusOf(n, report, loadWaiting),
+      detail: sum.lines.map((l) => l.text).join(' · '),
+      lines: sum.lines,
+      delta: sum.delta,
+      sink: sum.sink,
+      status: statusOf(n, report, loadWaiting, !!sum.gatedBy?.length),
       rows: rowsOf(n, report),
+      metrics: metricsOf(n, report),
+      density,
       inputs: n.zone === 'ingest' ? 0 : MULTI_INPUT.has(n.kind) || ins > 1 ? 2 : 1,
       outputs: n.zone === 'output' && !graph.edges.some((e) => e.source === n.id) ? 0 : n.zone === 'load' || n.kind === 'check' ? 0 : 1,
     }
@@ -99,31 +112,33 @@ export function layout(graph: FlowGraph, report: RunReport | null, loadWaiting: 
     used.set(e.target, slot + 1)
     const blocked = target?.data.status === 'blocked'
     const waiting = target?.data.status === 'waiting'
+    const feeds = nodes.find((n) => n.id === e.source)?.data.rows
     return {
       id: e.id,
       source: e.source,
       target: e.target,
       sourceHandle: 'out',
       targetHandle: target?.data.inputs === 2 ? `in-${Math.min(slot, 1)}` : 'in-0',
-      type: 'smoothstep',
+      type: 'labeled',
       animated: waiting,
       className: blocked ? 'e-blocked' : waiting ? 'e-waiting' : undefined,
-      pathOptions: { borderRadius: 10 },
+      label: feeds != null ? `${fmtNum(feeds)} baris` : undefined,
+      pathOptions: { borderRadius: 12 },
     } as Edge
   })
-  return { nodes: autoLayout(nodes, edges), edges }
+  return { nodes: autoLayout(nodes, edges, density), edges }
 }
 
 /** Left-to-right layered layout (dagre). Pure: returns new positions, keeps everything else. */
-export function autoLayout<N extends { id: string; position: { x: number; y: number } }>(nodes: N[], edges: { source: string; target: string }[]): N[] {
+export function autoLayout<N extends { id: string; position: { x: number; y: number } }>(nodes: N[], edges: { source: string; target: string }[], density: FlowNodeDensity = 'detailed'): N[] {
   const g = new dagre.graphlib.Graph()
-  g.setGraph({ rankdir: 'LR', nodesep: 28, ranksep: 64, marginx: 24, marginy: 24 })
+  g.setGraph({ rankdir: 'LR', nodesep: density === 'compact' ? 20 : 28, ranksep: 112, marginx: 24, marginy: 24 })
   g.setDefaultEdgeLabel(() => ({}))
-  for (const n of nodes) g.setNode(n.id, { width: NODE_W, height: NODE_H })
+  for (const n of nodes) g.setNode(n.id, { width: NODE_W, height: NODE_H[density] })
   for (const e of edges) g.setEdge(e.source, e.target)
   dagre.layout(g)
   return nodes.map((n) => {
     const p = g.node(n.id)
-    return p ? { ...n, position: { x: p.x - NODE_W / 2, y: p.y - NODE_H / 2 } } : n
+    return p ? { ...n, position: { x: p.x - NODE_W / 2, y: p.y - NODE_H[density] / 2 } } : n
   })
 }

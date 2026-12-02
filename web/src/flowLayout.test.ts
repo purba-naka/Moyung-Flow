@@ -56,12 +56,12 @@ describe('layout', () => {
   })
 
   it.each([
-    ['src:rkap', 'csv  rkap'],
-    ['step:clean', 'where: "nilai > 0"'],
-    ['check:not_null', 'not_null  joined'],
-    ['out:hasil', 'csv  joined'],
-    ['out:extra', 'parquet  clean'],
-    ['load:hasil', 'merge  unit  bulan'],
+    ['src:rkap', 'csv · rkap'],
+    ['step:clean', 'kondisi: nilai > 0'],
+    ['check:not_null', 'not_null'],
+    ['out:hasil', '→ hasil.csv'],
+    ['out:extra', '→ extra.parquet'],
+    ['load:hasil', 'merge · unit · bulan'],
   ])('%s detail is %j', (id, detail) => {
     expect(byId(layout(GRAPH, null, false), id).detail).toBe(detail)
   })
@@ -84,7 +84,7 @@ describe('layout', () => {
     const r = layout(GRAPH, null, false)
     const into = r.edges.filter((e) => e.target === 'step:joined')
     expect(into.map((e) => [e.source, e.targetHandle])).toEqual([['step:clean', 'in-0'], ['src:real', 'in-1']])
-    expect(r.edges.every((e) => e.sourceHandle === 'out' && e.type === 'smoothstep')).toBe(true)
+    expect(r.edges.every((e) => e.sourceHandle === 'out' && e.type === 'labeled')).toBe(true)
   })
 
   it('a union with one incoming edge still shows two ports', () => {
@@ -188,6 +188,36 @@ describe('autoLayout', () => {
     expect(out[0].position.x).toBe(24)
     expect(out[0].position.y).toBe(24)
     expect(out[1].position.x).toBeGreaterThanOrEqual(24 + NODE_W)
-    expect(NODE_H).toBeGreaterThan(0)
+    expect(NODE_H.detailed).toBeGreaterThan(NODE_H.compact)
+  })
+})
+
+describe('layout metrics and density', () => {
+  it('metrics carry only what the run reported, none without a run', () => {
+    expect(byId(layout(GRAPH, null, false), 'step:clean').metrics).toBeUndefined()
+    const r = layout(GRAPH, report(), false)
+    expect(byId(r, 'step:clean').metrics).toEqual({ rowsIn: 19, rowsOut: 17, columns: 4, seconds: 0.1 })
+    expect(byId(r, 'out:hasil').metrics).toEqual({ rowsOut: 12, columns: 6 })
+    expect(byId(r, 'check:not_null').metrics).toEqual({ badRows: 0 })
+    expect(byId(r, 'out:extra').metrics).toBeUndefined()
+    expect(byId(r, 'load:hasil').metrics).toBeUndefined()
+  })
+
+  it('edges are labelled with the row count of the table they carry, only when known', () => {
+    expect(layout(GRAPH, null, false).edges.every((e) => e.label === undefined)).toBe(true)
+    const e = layout(GRAPH, report(), false).edges
+    expect(e.find((x) => x.id === 'e0')!.label).toBe('19 baris')
+    expect(e.find((x) => x.id === 'e1')!.label).toBe('17 baris')
+    expect(e.find((x) => x.id === 'e6')!.label).toBe('17 baris')
+    expect(e.find((x) => x.id === 'e5')!.label).toBe('12 baris')
+  })
+
+  it('compact packs nodes tighter than detailed, and density is on every node', () => {
+    const d = layout(GRAPH, null, false, 'detailed')
+    const c = layout(GRAPH, null, false, 'compact')
+    expect(d.nodes.every((x) => x.data.density === 'detailed')).toBe(true)
+    expect(c.nodes.every((x) => x.data.density === 'compact')).toBe(true)
+    const height = (r: typeof d) => Math.max(...r.nodes.map((x) => x.position.y)) - Math.min(...r.nodes.map((x) => x.position.y))
+    expect(height(c)).toBeLessThan(height(d))
   })
 })

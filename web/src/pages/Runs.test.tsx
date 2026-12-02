@@ -66,7 +66,7 @@ describe('RunsPage', () => {
     expect(screen.getByText('sha 01234567')).toBeInTheDocument()
     expect(screen.getByText('moyung 0.9.1')).toBeInTheDocument()
     const kpi = (label: string) => screen.getByText(label).previousElementSibling?.textContent
-    expect(kpi('baris dibaca')).toBe('1 000')
+    expect(kpi('baris dibaca')).toBe('1.000')
     expect(kpi('baris ditulis')).toBe('12')
     expect(kpi('output ditulis')).toBe('1 / 2')
     expect(kpi('check lolos')).toBe('1 / 3')

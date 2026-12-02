@@ -1,30 +1,34 @@
 import {
-  Background, BackgroundVariant, MiniMap, Panel, ReactFlow, useReactFlow, useViewport, type NodeChangeset, type NodeMouseHandler,
+  Background, BackgroundVariant, MiniMap, Panel, ReactFlow, useReactFlow, useViewport, type Edge, type NodeChangeset, type NodeMouseHandler,
 } from '@xyflow/react'
 import {
-  Bot, Braces, CheckCircle2, CircleAlert, Clock, LayoutGrid, Lock, Map as MapIcon, Maximize, Minus, MousePointerClick, Play, Plus, SendHorizontal, Workflow,
+  Braces, CheckCircle2, CircleAlert, Clock, LayoutGrid, Lock, Map as MapIcon, Maximize, Minus, PanelLeft, PanelRight, Play, Plus, Rows3, Workflow, Bot,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/utils'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Textarea } from '@/components/ui/textarea'
 import { Tip } from '@/components/tip'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { api, type ChatMsg, type FlowNode as ApiNode, type Job, type NodeInfo } from '../api'
+import { useCallback, useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { api, type Job } from '../api'
 import { go, runBlockers, type JobCtx } from '../route'
-import { FlowNode } from '../components/FlowNode'
-import { Markdown } from '../components/Markdown'
-import { NodeForm, type Step } from '../components/NodeForm'
+import { FlowNode, NodeActions, type NodeAction } from '../components/FlowNode'
+import { FlowEdge } from '../components/FlowEdge'
+import { Copilot } from '../components/inspector/Copilot'
+import { Inspector, type InspectorSection, type InspectorTab } from '../components/inspector/Inspector'
+import type { Step } from '../components/NodeForm'
 import { layout } from '../flowLayout'
-import type { FlowNodeCategory, FlowNodeType } from '../components/FlowNode'
-import { Callout, Empty, ErrorBox, Loading, Meta, Section, Tabs } from '../ui'
+import type { FlowNodeCategory, FlowNodeDensity, FlowNodeType } from '../components/FlowNode'
+import { Callout, Empty, ErrorBox, Loading } from '../ui'
 import { fmtTime, toast, toastError, useAction, useAsync, useKey } from '../lib'
 import { confirm } from '@/confirm'
 
 const nodeTypes = { flow: FlowNode }
+const edgeTypes = { labeled: FlowEdge }
+const CAT_COLOR: Record<FlowNodeCategory, string> = {
+  source: '#5b9cff', step: '#a78bfa', check: '#34c797', output: '#2bb3a8', load: '#7fd1ec', ml: '#d9a441',
+}
 
 export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const loadGate = allGates.find((g) => g.checkpoint === 'before_load')
@@ -34,30 +38,107 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
     return { graph, report: run.report, steps: parsed.steps ?? [], catalog: nodes }
   }, [job.id, job.spec_version, job.runs.length])
   const [selected, setSelected] = useState<string | null>(null)
-  const [side, setSide] = useState<'inspector' | 'copilot'>('inspector')
+  const [tab, setTab] = useState<InspectorTab>('detail')
+  const [focus, setFocus] = useState<{ section: InspectorSection; n: number } | null>(null)
+  const [seed, setSeed] = useState<{ text: string; n: number } | null>(null)
+  const [density, setDensity] = useState<FlowNodeDensity>(() => (localStorage.getItem('flow-density') === 'compact' ? 'compact' : 'detailed'))
+  useEffect(() => { localStorage.setItem('flow-density', density) }, [density])
   const [editing, setEditing] = useState(false)
   const [validation, setValidation] = useState<{ ok: boolean; text: string } | null>(null)
 
   const laid = useMemo(
-    () => (data.data ? layout(data.data.graph, data.data.report, !!loadGate?.blocking) : { nodes: [], edges: [] }),
-    [data.data, loadGate?.blocking],
+    () => (data.data ? layout(data.data.graph, data.data.report, !!loadGate?.blocking, density) : { nodes: [], edges: [] }),
+    [data.data, loadGate?.blocking, density],
   )
   const posKey = `flow-pos:${job.id}`
   const [moved, setMoved] = useState<Record<string, { x: number; y: number }>>(() => {
     try { return JSON.parse(localStorage.getItem(posKey) ?? '{}') } catch { return {} }
   })
   useEffect(() => { localStorage.setItem(posKey, JSON.stringify(moved)) }, [posKey, moved])
+  const [sideW, setSideW] = useState(() => Math.min(900, Math.max(280, Number(localStorage.getItem('flow-side-w')) || 400)))
+  const [dock, setDock] = useState<'left' | 'right'>(() => (localStorage.getItem('flow-side-dock') === 'left' ? 'left' : 'right'))
+  useEffect(() => { localStorage.setItem('flow-side-w', String(sideW)) }, [sideW])
+  useEffect(() => { localStorage.setItem('flow-side-dock', dock) }, [dock])
+  const clampW = (w: number) => Math.min(Math.max(280, Math.round(w)), Math.max(280, Math.min(900, window.innerWidth - 360)))
+  const startResize = (e: ReactPointerEvent) => {
+    e.preventDefault()
+    const x0 = e.clientX, w0 = sideW, sign = dock === 'left' ? 1 : -1
+    const move = (ev: PointerEvent) => setSideW(clampW(w0 + sign * (ev.clientX - x0)))
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  const keyResize = (e: ReactKeyboardEvent) => {
+    const sign = dock === 'left' ? 1 : -1
+    if (e.key === 'ArrowLeft') setSideW((w) => clampW(w - sign * 20))
+    else if (e.key === 'ArrowRight') setSideW((w) => clampW(w + sign * 20))
+  }
   const [minimap, setMinimap] = useState(false)
+  const [lod, setLod] = useState(false)
+  const [live, setLive] = useState<Record<string, { x: number; y: number }>>({})
+  const [dims, setDims] = useState<Record<string, { width: number; height: number }>>({})
+  // Lineage of the selection: every table upstream and downstream of it. Everything else is dimmed.
+  const lineage = useMemo(() => {
+    if (!selected) return null
+    const edges = laid.edges
+    const walk = (next: (e: Edge) => [string, string]) => {
+      const seen = new Set<string>([selected])
+      const todo = [selected]
+      while (todo.length) {
+        const cur = todo.pop()!
+        for (const e of edges) { const [from, to] = next(e); if (from === cur && !seen.has(to)) { seen.add(to); todo.push(to) } }
+      }
+      return seen
+    }
+    const up = walk((e) => [e.target, e.source])
+    const down = walk((e) => [e.source, e.target])
+    return new Set([...up, ...down])
+  }, [selected, laid.edges])
   const nodes = useMemo(
-    () => laid.nodes.map((n) => ({ ...n, position: moved[n.id] ?? n.position, selected: n.id === selected })),
-    [laid, moved, selected],
+    () => laid.nodes.map((n) => {
+      const d = dims[n.id]
+      return {
+        ...n,
+        position: live[n.id] ?? moved[n.id] ?? n.position,
+        selected: n.id === selected,
+        data: lineage && !lineage.has(n.id) ? { ...n.data, dim: true } : n.data,
+        ...(d ? { measured: d } : {}),
+      }
+    }),
+    [laid, moved, live, dims, selected, lineage],
   )
-  // xyflow v13 passes a Changeset; we only keep drag positions, everything else is derived.
+  const edges = useMemo(
+    () => laid.edges.map((e) => {
+      if (!lineage) return e
+      const on = lineage.has(e.source) && lineage.has(e.target)
+      return { ...e, className: cn(e.className, on ? 'e-active' : 'e-dim') }
+    }),
+    [laid.edges, lineage],
+  )
   const onNodesChange = useCallback((changes: NodeChangeset<FlowNodeType & { selected: boolean }>) => {
+    const dim = changes.getByType('dimensions').filter((c) => c.dimensions)
+    if (dim.length) setDims((d) => ({ ...d, ...Object.fromEntries(dim.map((c) => [c.id, c.dimensions!])) }))
     const pos = changes.getByType('position').filter((c) => c.position)
-    if (pos.length) setMoved((m) => ({ ...m, ...Object.fromEntries(pos.map((c) => [c.id, c.position!])) }))
+    const dragging = pos.filter((c) => c.dragging !== false)
+    const done = pos.filter((c) => c.dragging === false)
+    if (dragging.length) setLive((l) => ({ ...l, ...Object.fromEntries(dragging.map((c) => [c.id, c.position!])) }))
+    if (done.length) {
+      setMoved((m) => ({ ...m, ...Object.fromEntries(done.map((c) => [c.id, c.position!])) }))
+      setLive((l) => { const r = { ...l }; done.forEach((c) => delete r[c.id]); return r })
+    }
   }, [])
-  const onNode: NodeMouseHandler = useCallback((_, n) => { setSelected(n.id); setSide('inspector') }, [])
+  const onNode: NodeMouseHandler = useCallback((_, n) => { setSelected(n.id); setTab('detail') }, [])
+  const onAction = useCallback((action: NodeAction, id: string) => {
+    setSelected(id)
+    if (action === 'copilot') {
+      const label = laid.nodes.find((n) => n.id === id)?.data.label ?? id
+      setSeed((x) => ({ text: `Tentang node "${label}": `, n: (x?.n ?? 0) + 1 }))
+      setTab('copilot')
+    } else {
+      setTab('detail')
+      setFocus((f) => ({ section: action === 'properties' ? 'config' : 'run', n: (f?.n ?? 0) + 1 }))
+    }
+  }, [laid.nodes])
 
   const validate = useCallback(async () => {
     try {
@@ -67,6 +148,15 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
     } catch (e) { toastError(e) }
   }, [job.id])
   useKey('v', validate, !!job.spec_version && !editing)
+
+  const selNode = data.data?.graph.nodes.find((n) => n.id === selected)
+  const selStep = data.data?.steps.find((st) => `step:${st.id}` === selected)
+  const checksOn = useMemo(() => {
+    const d = data.data
+    if (!selNode || !d?.report) return []
+    const names = d.graph.nodes.filter((n) => n.kind === 'check' && n.data.table === selNode.label).map((n) => n.label)
+    return d.report.checks.filter((c) => names.includes(c.name))
+  }, [data.data, selNode])
 
   const gates = runBlockers(allGates).map((g) => g.checkpoint)
   const last = job.runs.at(-1)
@@ -110,26 +200,30 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
           </Callout>
         )}
         <div className="flex min-h-0 flex-1 items-stretch">
-          <div className="flow-wrap">
+          <div className={cn('flow-wrap', lod && 'lod')}>
             {data.loading && !data.data ? <Loading /> : data.error ? <ErrorBox error={data.error} onRetry={data.reload} />
               : !laid.nodes.length ? (
-                <Empty center icon={Workflow} title="Belum ada pipeline" action={<Button size="md" onClick={() => setSide('copilot')}><Bot />Minta co-pilot membuat spec</Button>}>
+                <Empty center icon={Workflow} title="Belum ada pipeline" action={<Button size="md" onClick={() => setTab('copilot')}><Bot />Minta co-pilot membuat spec</Button>}>
                   Unggah file di Eksplorasi, lalu tulis spec lewat Edit JSON atau minta co-pilot.
                 </Empty>
               ) : (
+                <NodeActions.Provider value={onAction}>
                 <ReactFlow
                   nodes={nodes}
-                  edges={laid.edges}
+                  edges={edges}
                   nodeTypes={nodeTypes}
+                  edgeTypes={edgeTypes}
                   onNodeClick={onNode}
                   onPaneClick={() => setSelected(null)}
                   onNodesChange={onNodesChange}
+                  onViewportChange={(vp) => setLod(vp.zoom < 0.55)}
                   nodesConnectable={false}
                   nodesDraggable
                   fitView
-                  fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
+                  fitViewOptions={{ padding: '3%', maxZoom: 1 }}
                   minZoom={0.3}
                 >
+                  <FitOnChange deps={[density, laid.nodes.length, sideW, Object.keys(dims).length]} />
                   <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--grid-dot)" />
                   {minimap && (
                     <MiniMap position="bottom-left" className="!mb-[68px] !ml-4" pannable zoomable
@@ -137,39 +231,47 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                   )}
                   <Panel position="bottom-left" className="!m-4">
                     <CanvasBar minimap={minimap} onMinimap={() => setMinimap((m) => !m)}
-                      dirty={Object.keys(moved).length > 0} onAutoLayout={() => setMoved({})} />
+                      dirty={Object.keys(moved).length > 0} onAutoLayout={() => setMoved({})}
+                      density={density} onDensity={() => { setDensity((d) => (d === 'compact' ? 'detailed' : 'compact')); setMoved({}) }} />
                   </Panel>
                 </ReactFlow>
+                </NodeActions.Provider>
               )}
             {job.run_requests.length > 0 && <RunRequestBanner job={job} reload={reload} blockers={gates} />}
           </div>
-          <aside className="flex w-[400px] flex-none flex-col border-l bg-surface" aria-label="Panel samping">
-            <Tabs
-              value={side}
-              onChange={setSide}
-              tabs={[['inspector', 'Detail node'], ['copilot', <>Co-pilot{job.run_requests.length > 0 && <Badge variant="agent" className="h-[18px] px-1.5 font-mono text-[11px]">{job.run_requests.length}</Badge>}</>]]}
+          <aside className={cn('relative flex flex-none flex-col bg-surface', dock === 'left' ? 'order-first border-r' : 'border-l')} style={{ width: sideW }} aria-label="Panel samping">
+            <div
+              role="separator" aria-orientation="vertical" aria-label="Ubah lebar panel samping" tabIndex={0}
+              onPointerDown={startResize} onKeyDown={keyResize}
+              className={cn('absolute inset-y-0 z-10 w-1.5 cursor-col-resize hover:bg-link/40 focus-visible:bg-link/60 focus-visible:outline-none', dock === 'left' ? '-right-[3px]' : '-left-[3px]')}
             />
-            <div className="min-h-0 flex-1 overflow-auto">
-              {side === 'inspector'
-                ? <Inspector
-                    key={`${selected}:${job.spec_version}`}
-                    node={data.data?.graph.nodes.find((n) => n.id === selected)}
-                    report={data.data?.report ?? null}
-                    validation={validation}
-                    summary={{ nodes: laid.nodes, waiting: gates.length, lastStatus: last?.status }}
-                    step={data.data?.steps.find((st) => `step:${st.id}` === selected)}
-                    info={data.data?.catalog.find((c) => c.name === data.data?.steps.find((st) => `step:${st.id}` === selected)?.node)}
-                    onSave={async (st, note) => {
-                      try {
-                        const r = await api.patchSpec(job.id, { steps: [st] }, note)
-                        toast(String(r.text ?? 'tersimpan').split('\n')[0])
-                        reload()
-                        return null
-                      } catch (e) { return (e as Error).message }
-                    }}
-                  />
-                : <Copilot job={job} reload={reload} />}
-            </div>
+            <Inspector
+              key={`${selected}:${job.spec_version}`}
+              tab={tab}
+              onTab={setTab}
+              extra={<Tip content={dock === 'left' ? 'Pindahkan panel ke kanan' : 'Pindahkan panel ke kiri'}><Button variant="ghost" size="sm" className="ml-auto" aria-label="Pindahkan panel samping" onClick={() => setDock((d) => (d === 'left' ? 'right' : 'left'))}>{dock === 'left' ? <PanelRight /> : <PanelLeft />}</Button></Tip>}
+              node={selNode}
+              view={laid.nodes.find((n) => n.id === selected)}
+              report={data.data?.report ?? null}
+              lastRun={last}
+              validation={validation}
+              summary={{ nodes: laid.nodes, waiting: gates.length, lastStatus: last?.status }}
+              step={selStep}
+              info={data.data?.catalog.find((c) => c.name === selStep?.node)}
+              checksOn={checksOn}
+              requests={job.run_requests.length}
+              focus={focus}
+              onClose={() => setSelected(null)}
+              copilot={<Copilot job={job} reload={reload} seed={seed} />}
+              onSave={async (st, note) => {
+                try {
+                  const r = await api.patchSpec(job.id, { steps: [st] }, note)
+                  toast(String(r.text ?? 'tersimpan').split('\n')[0])
+                  reload()
+                  return null
+                } catch (e) { return (e as Error).message }
+              }}
+            />
           </aside>
         </div>
       </div>
@@ -237,48 +339,21 @@ function RunRequestBanner({ job, reload, blockers: gates }: { job: JobCtx['job']
   )
 }
 
-const CAT_COLOR: Record<FlowNodeCategory, string> = {
-  source: '#4d8dfa', step: '#a18be8', check: '#26b58b', output: '#2bb3a8', load: '#2bb3a8', ml: '#d9a441',
-}
-const CAT_LABEL: Record<FlowNodeCategory, string> = {
-  source: 'sumber', step: 'transformasi', check: 'pemeriksaan', output: 'output', load: 'muat', ml: 'ML',
-}
-
-type FlowSummary = { nodes: FlowNodeType[]; waiting: number; lastStatus?: string }
-
-function InspectorEmpty({ summary, validation }: { summary: FlowSummary; validation: { ok: boolean; text: string } | null }) {
-  const byCat = new Map<FlowNodeCategory, number>()
-  for (const n of summary.nodes) { const c = n.data.category ?? 'step'; byCat.set(c, (byCat.get(c) ?? 0) + 1) }
-  const failed = summary.nodes.filter((n) => n.data.status === 'failed' || n.data.status === 'blocked').length
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 px-6 py-8 text-center">
-      <div className="mb-2 grid size-11 place-items-center rounded-xl border bg-raised text-t3 [&>svg]:size-[22px]"><MousePointerClick /></div>
-      <div className="text-sm font-semibold text-t1">Pilih node</div>
-      <p>Klik node di kanvas untuk melihat konfigurasi, schema keluar, dan hasil run terakhir.</p>
-      {summary.nodes.length > 0 && (
-        <>
-          <div className="mt-4 grid w-full grid-cols-2 gap-2 text-left">
-            <div className="rounded-md border bg-canvas px-3 py-2"><b className="block text-base font-semibold text-t1">{summary.nodes.length}</b><span className="text-[11px] text-t3">node</span></div>
-            <div className="rounded-md border bg-canvas px-3 py-2"><b className={cn('block text-base font-semibold', summary.waiting ? 'text-warning' : 'text-t1')}>{summary.waiting}</b><span className="text-[11px] text-t3">persetujuan tertunda</span></div>
-            <div className="rounded-md border bg-canvas px-3 py-2"><b className={cn('block text-base font-semibold', failed ? 'text-error' : 'text-t1')}>{failed}</b><span className="text-[11px] text-t3">gagal / ditahan</span></div>
-            <div className="rounded-md border bg-canvas px-3 py-2"><b className="block text-base font-semibold text-t1">{summary.lastStatus ?? '-'}</b><span className="text-[11px] text-t3">run terakhir</span></div>
-          </div>
-          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-            {[...byCat].map(([c, n]) => (
-              <Badge key={c} variant="outline" className="gap-1.5 border-border text-t2"><span className="size-2 rounded-full" style={{ background: CAT_COLOR[c] }} />{n} {CAT_LABEL[c]}</Badge>
-            ))}
-          </div>
-        </>
-      )}
-      {validation && <Callout tone={validation.ok ? 'success' : 'error'} className="mt-4 w-full text-left"><pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{validation.text}</pre></Callout>}
-    </div>
-  )
+/** Fit once the canvas has its real size and again when the node geometry changes (density, new graph). */
+function FitOnChange({ deps }: { deps: unknown[] }) {
+  const rf = useReactFlow()
+  useEffect(() => {
+    const t = window.setTimeout(() => rf.fitView({ padding: '3%', maxZoom: 1, duration: 200 }), 120)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+  return null
 }
 
-function CanvasBar({ minimap, onMinimap, dirty, onAutoLayout }: { minimap: boolean; onMinimap: () => void; dirty: boolean; onAutoLayout: () => void }) {
+function CanvasBar({ minimap, onMinimap, dirty, onAutoLayout, density, onDensity }: { minimap: boolean; onMinimap: () => void; dirty: boolean; onAutoLayout: () => void; density: FlowNodeDensity; onDensity: () => void }) {
   const rf = useReactFlow()
   const { zoom } = useViewport()
-  const fit = () => rf.fitView({ padding: 0.15, maxZoom: 1, duration: 250 })
+  const fit = () => rf.fitView({ padding: '3%', maxZoom: 1, duration: 250 })
   return (
     <div className="flex items-center gap-0.5 rounded-lg border bg-surface/90 p-[3px] shadow-xl shadow-black/35 backdrop-blur" role="toolbar" aria-label="Kontrol kanvas">
       <Tip content="Perkecil" side="top"><Button variant="ghost" size="icon-sm" className="size-7 text-t2" onClick={() => rf.zoomOut({ duration: 150 })} aria-label="Perkecil"><Minus /></Button></Tip>
@@ -289,122 +364,12 @@ function CanvasBar({ minimap, onMinimap, dirty, onAutoLayout }: { minimap: boole
       <Tip content={minimap ? 'Sembunyikan peta mini' : 'Tampilkan peta mini'} side="top">
         <Button variant="ghost" size="icon-sm" className="size-7 text-t2 aria-pressed:bg-raised aria-pressed:text-t1" onClick={onMinimap} aria-pressed={minimap} aria-label="Peta mini"><MapIcon /></Button>
       </Tip>
+      <Tip content={density === 'detailed' ? 'Ringkas node (hanya nama dan status)' : 'Tampilkan detail node (baris, kolom, durasi)'} side="top">
+        <Button variant="ghost" size="icon-sm" className="size-7 text-t2 aria-pressed:bg-raised aria-pressed:text-t1" onClick={onDensity} aria-pressed={density === 'detailed'} aria-label="Detail node"><Rows3 /></Button>
+      </Tip>
       <Tip content={dirty ? 'Kembalikan susunan otomatis' : 'Susunan sudah otomatis. Seret node untuk memindah.'} side="top">
         <Button variant="ghost" size="sm" className="h-7 text-xs text-t2" onClick={() => { onAutoLayout(); window.setTimeout(fit, 30) }}><LayoutGrid />Rapikan</Button>
       </Tip>
-    </div>
-  )
-}
-
-function Inspector({ node, report, validation, summary, step, info, onSave }: {
-  node?: ApiNode; report: import('../api').RunReport | null; validation: { ok: boolean; text: string } | null
-  summary: FlowSummary; step?: Step; info?: NodeInfo; onSave: (s: Step, note: string) => Promise<string | null>
-}) {
-  if (!node) return <InspectorEmpty summary={summary} validation={validation} />
-  const stat = report?.nodes.find((x) => x.id === node.label)
-  const check = node.kind === 'check' ? report?.checks.find((c) => c.name === node.label) : undefined
-  const blockedBy = report?.blocked?.[node.label]
-  const schema = stat?.schema_out ?? []
-  return (
-    <>
-      <Section>
-        <div className="text-[11px] font-semibold tracking-wider text-t3 uppercase">{node.zone} · {node.kind}</div>
-        <div className="mt-0.5 font-mono text-[15px] font-semibold break-all text-t1">{node.label}</div>
-        {(blockedBy || check) && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {blockedBy && <Badge variant="warning"><Lock />ditahan oleh {blockedBy.join(', ')}</Badge>}
-            {check && <Badge variant={check.passed ? 'success' : 'error'}>{check.passed ? <CheckCircle2 /> : <CircleAlert />}{check.passed ? 'lolos' : `gagal, ${check.bad_rows} baris`}</Badge>}
-          </div>
-        )}
-      </Section>
-      {check?.message && <Section title="Pesan"><div className="text-[13px] text-error">{check.message}</div></Section>}
-      <Section title="Config">
-        {step && info ? <NodeForm step={step} info={info} onSave={onSave} /> : <pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{JSON.stringify(node.data, null, 2)}</pre>}
-      </Section>
-      {stat && (
-        <Section title="Run terakhir">
-          <Meta rows={[['rows', `${stat.rows_in} -> ${stat.rows_out}`], ['kolom', stat.columns], ['detik', stat.seconds.toFixed(2)], ...(stat.note ? [['catatan', stat.note] as [string, string]] : [])]} />
-        </Section>
-      )}
-      {schema.length > 0 && (
-        <Section title="Schema keluar">
-          <Table>
-            <TableHeader><TableRow><TableHead>kolom</TableHead><TableHead>tipe</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {schema.map((s) => { const [n, ...t] = s.split(' '); return <TableRow key={s}><TableCell className="font-mono text-xs">{n}</TableCell><TableCell className="font-mono text-xs text-t2">{t.join(' ')}</TableCell></TableRow> })}
-            </TableBody>
-          </Table>
-        </Section>
-      )}
-    </>
-  )
-}
-
-function Copilot({ job, reload }: { job: JobCtx['job']; reload: () => void }) {
-  const log = useAsync(() => api.chatLog(job.id), [job.id])
-  const [draft, setDraft] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [local, setLocal] = useState<ChatMsg[]>([])
-  const msgs = [...(log.data ?? []), ...local]
-  const scroller = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = scroller.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [msgs.length, busy])
-  const send = async (e: FormEvent) => {
-    e.preventDefault()
-    const text = draft.trim()
-    if (!text || busy) return
-    setDraft('')
-    setLocal([{ role: 'user', content: text }])
-    setBusy(true)
-    try {
-      await api.chat(job.id, text)
-    } catch (x) { toastError(x) } finally {
-      setBusy(false)
-      setLocal([])
-      log.reload()
-      reload()
-    }
-  }
-  return (
-    <div className="flex h-full flex-col">
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4" aria-live="polite" ref={scroller}>
-        {log.loading && !log.data ? <Loading /> : msgs.length === 0 ? (
-          <p className="m-0 text-xs text-t3">Co-pilot memakai tool moyung untuk membaca file, menulis spec, dan memvalidasi. Ia tidak menjalankan pipeline; ia meminta run dan Anda yang menekan Run.</p>
-        ) : msgs.map((m, i) => (
-          <div key={i} className={cn('flex flex-col gap-1', m.role === 'user' ? 'items-end' : 'items-start')}>
-            <div className={cn('max-w-[90%] rounded-lg px-3 py-2 text-[13px] leading-relaxed text-t1', m.role === 'user' ? 'self-end bg-link/15 whitespace-pre-wrap' : 'self-start bg-raised')}>
-              {m.role === 'user' ? m.content : m.content ? <Markdown text={m.content} /> : `(berhenti: ${m.stopped ?? 'tanpa teks'})`}
-            </div>
-            {m.trace && m.trace.length > 0 && (
-              <details className="w-full font-mono text-[11px] text-t3">
-                <summary className="cursor-pointer select-none hover:text-t2">{m.trace.length} panggilan tool{m.tokens ? `, ${m.tokens.toLocaleString('id-ID')} token` : ''}</summary>
-                <div className="mt-1 flex flex-col gap-0.5 border-l pl-2">
-                  {m.trace.map((t, k) => <div key={k} className="truncate"><span className={t.agent.startsWith('sub:') ? 'text-agent' : ''}>{t.agent}</span> · {t.tool} · <span>{t.result.split('\n')[0].slice(0, 80)}</span></div>)}
-                </div>
-              </details>
-            )}
-            {m.stopped === 'ask_human' && <Badge variant="warning"><Clock />Agent menunggu jawaban Anda di Persetujuan.</Badge>}
-            {m.stopped === 'request_run' && <Badge variant="agent"><Play />Agent meminta run. Konfirmasi di kanvas Alur.</Badge>}
-            {m.stopped === 'error' && <Badge variant="error"><CircleAlert />LLM gagal dipanggil.</Badge>}
-          </div>
-        ))}
-        {busy && <div className="self-start rounded-lg bg-raised px-3 py-2 text-[13px] text-t3">Agent bekerja...</div>}
-      </div>
-      <form className="relative border-t p-3" onSubmit={send}>
-        <Textarea
-          className="min-h-[76px] resize-none pr-11 text-[13px]"
-          rows={3}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) send(e) }}
-          placeholder="Tanya atau minta perubahan. Enter kirim, Shift+Enter baris baru."
-          aria-label="Pesan untuk co-pilot"
-          disabled={busy}
-        />
-        <Button type="submit" size="icon-md" className="absolute right-5 bottom-5" disabled={busy || !draft.trim()} aria-label="Kirim"><SendHorizontal /></Button>
-      </form>
     </div>
   )
 }

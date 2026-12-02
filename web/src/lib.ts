@@ -89,8 +89,22 @@ export function useNow(ms = 30_000) {
   return now
 }
 
+const ID_NUM = new Intl.NumberFormat('id-ID')
+const ID_PCT = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 })
+const ID_SEC = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** The one number formatter: Indonesian grouping (1.747), comma decimals. */
 export function fmtNum(n: number | undefined | null) {
-  return n == null ? '' : n.toLocaleString('id-ID').replace(/\./g, ' ')
+  return n == null ? '' : ID_NUM.format(n)
+}
+
+/** Percentage of a whole given as a fraction in 0..1 or as a ratio of two numbers: fmtPct(5, 163) -> "3,1%". */
+export function fmtPct(part: number, whole: number) {
+  return whole > 0 ? `${ID_PCT.format((part / whole) * 100)}%` : ''
+}
+
+export function fmtDur(s: number) {
+  return `${ID_SEC.format(s)} s`
 }
 
 export function riskOf(checkpoint: string) {

@@ -45,7 +45,7 @@ describe('MapMeta', () => {
   it('shows kind, rows and columns, and no delimiter pill when unknown', () => {
     wrap(<MapMeta map={{ ...parseTableMap(MAP_TEXT)!, delimiter: null, rows: 12345 }} />)
     expect(screen.getByText('csv')).toBeInTheDocument()
-    expect(screen.getByText('12 345 baris')).toBeInTheDocument()
+    expect(screen.getByText('12.345 baris')).toBeInTheDocument()
     expect(screen.getByText('4 kolom')).toBeInTheDocument()
     expect(screen.queryByText(/Delimiter/)).toBeNull()
   })
@@ -117,7 +117,7 @@ describe('FileItem', () => {
     const { calls } = mockFetch([{ method: 'POST', path: '/api/jobs/rkap/tools/workbook_map', body: { text: 'F1|rkap.csv|csv|1200 rows|4 columns' } }])
     const onSelect = vi.fn()
     wrap(<FileItem jobId="rkap" f={FILE} index={0} on duplicate={false} onSelect={onSelect} />)
-    expect(await screen.findByText('1 200 baris')).toBeInTheDocument()
+    expect(await screen.findByText('1.200 baris')).toBeInTheDocument()
     expect(screen.getByText('4 kolom')).toBeInTheDocument()
     expect(calls[0].body).toEqual({ file: 'F1' })
     const btn = screen.getByRole('button', { name: /rkap\.csv/ })

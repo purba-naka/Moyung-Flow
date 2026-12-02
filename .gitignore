@@ -17,3 +17,6 @@ web/dist/
 .ui-design/shots/
 .coverage
 htmlcov/
+
+# cache Vite/Vitest yang kadang jatuh di root repo
+/node_modules/

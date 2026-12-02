@@ -130,7 +130,7 @@ describe('LoadPage - warehouse', () => {
     expect(await screen.findByText('2 catatan')).toBeInTheDocument()
     const rows = screen.getAllByRole('row')
     expect(rows[1]).toHaveTextContent('timeout')
-    expect(rows[2]).toHaveTextContent('1 200')
+    expect(rows[2]).toHaveTextContent('1.200')
   })
 })
 

@@ -80,13 +80,14 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
 }
 
 /** Underline tabs (Radix: arrow keys, Home/End, roving focus). Content is rendered by the caller. */
-export function Tabs<T extends string>({ tabs, value, onChange, className }: { tabs: [T, ReactNode][]; value: T; onChange: (t: T) => void; className?: string }) {
+export function Tabs<T extends string>({ tabs, value, onChange, className, extra }: { extra?: ReactNode; tabs: [T, ReactNode][]; value: T; onChange: (t: T) => void; className?: string }) {
   return (
     <TabsRoot value={value} onValueChange={(v) => onChange(v as T)} className={cn('flex-none gap-0', className)}>
       <TabsList variant="line" className="h-10 w-full justify-start gap-4 rounded-none border-b px-4 py-0">
         {tabs.map(([k, label]) => (
           <TabsTrigger key={k} value={k} className="h-full flex-none px-0.5 after:!bottom-0">{label}</TabsTrigger>
         ))}
+        {extra}
       </TabsList>
     </TabsRoot>
   )

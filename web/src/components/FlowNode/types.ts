@@ -1,8 +1,14 @@
 import type { Node, NodeProps } from '@xyflow/react'
+import type { NodeDelta, SummaryLine } from '../../nodeSummary'
 
 export type FlowNodeStatus = 'ok' | 'blocked' | 'waiting' | 'failed' | 'idle'
 
 export type FlowNodeCategory = 'source' | 'step' | 'check' | 'output' | 'load' | 'ml'
+
+export type FlowNodeDensity = 'compact' | 'detailed'
+
+/** Only what the last run actually reported for this table; absent fields are never shown. */
+export type FlowNodeMetrics = { rowsIn?: number; rowsOut?: number; columns?: number; seconds?: number; badRows?: number }
 
 export type FlowNodeData = {
   /** Drives the icon and accent colour. */
@@ -23,6 +29,16 @@ export type FlowNodeData = {
   inputs?: 0 | 1 | 2
   /** Output port on the right: 0 for outputs and loads. Default 1. */
   outputs?: 0 | 1
+  metrics?: FlowNodeMetrics
+  /** Readable config / rule / destination lines, already formatted. */
+  lines?: SummaryLine[]
+  /** Rows in -> out when the count changed. */
+  delta?: NodeDelta
+  /** Writes somewhere (output): rows are "written", not "out". */
+  sink?: boolean
+  density?: FlowNodeDensity
+  /** Not on the path of the selected node: drawn dimmed. */
+  dim?: boolean
 }
 
 export type FlowNodeType = Node<FlowNodeData, 'flow'>

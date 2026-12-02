@@ -1,2 +1,5 @@
 export { FlowNode } from './FlowNode'
-export type { FlowNodeCategory, FlowNodeData, FlowNodeProps, FlowNodeStatus, FlowNodeType } from './types'
+export { NodeIcon, StatusIcon } from './icons'
+export { CATEGORY_LABEL, NodeActions, STATUS_LABEL } from './meta'
+export type { NodeAction } from './meta'
+export type { FlowNodeCategory, FlowNodeData, FlowNodeDensity, FlowNodeMetrics, FlowNodeProps, FlowNodeStatus, FlowNodeType } from './types'

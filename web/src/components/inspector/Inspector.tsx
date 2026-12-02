@@ -1,0 +1,293 @@
+import { CheckCircle2, ChevronRight, CircleAlert, Lock, MousePointerClick, X } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { cn } from '@/utils'
+import type { CheckResult, FlowNode as ApiNode, NodeInfo, RunReport, RunSummary } from '../../api'
+import { fmtDur, fmtNum, fmtTime } from '../../lib'
+import { splitColumn } from '../../nodeSummary'
+import { Callout, Meta, Status, Tabs } from '../../ui'
+import { CATEGORY_LABEL, NodeIcon, STATUS_LABEL } from '../FlowNode'
+import type { FlowNodeCategory, FlowNodeStatus, FlowNodeType } from '../FlowNode'
+import { NodeForm, type Step } from '../NodeForm'
+
+export type InspectorTab = 'detail' | 'copilot'
+export type InspectorSection = 'config' | 'run'
+
+export type FlowSummary = { nodes: FlowNodeType[]; waiting: number; lastStatus?: string }
+type Validation = { ok: boolean; text: string } | null
+
+const CAT_VAR: Record<FlowNodeCategory, string> = {
+  source: 'var(--cat-source)', step: 'var(--cat-step)', check: 'var(--cat-check)', output: 'var(--cat-output)', load: 'var(--cat-load)', ml: 'var(--cat-ml)',
+}
+
+type Props = {
+  tab: InspectorTab
+  onTab: (t: InspectorTab) => void
+  node?: ApiNode
+  /** The same node as drawn on the canvas: category, state and metrics already derived. */
+  view?: FlowNodeType
+  report: RunReport | null
+  lastRun?: RunSummary
+  validation: Validation
+  summary: FlowSummary
+  step?: Step
+  info?: NodeInfo
+  checksOn: CheckResult[]
+  onSave: (s: Step, note: string) => Promise<string | null>
+  onClose: () => void
+  copilot: ReactNode
+  requests: number
+  extra?: ReactNode
+  /** Open and scroll to a section (toolbar shortcuts). `n` makes repeated requests distinct. */
+  focus?: { section: InspectorSection; n: number } | null
+}
+
+/**
+ * Contextual inspector. One scrolling page per node: configuration, schema, profile and execution
+ * together, each section collapsible. Without a selection it shows the pipeline overview and last
+ * run. There is no row preview: the API only exposes run statistics and the output schema, so
+ * nothing here pretends to show data.
+ */
+export function Inspector(p: Props) {
+  const { node, view, tab } = p
+  const category = view?.data.category ?? 'step'
+  const status = view?.data.status ?? 'idle'
+  return (
+    <>
+      {node && view ? (
+        <div className="flex items-start gap-2.5 border-b px-4 py-3" style={{ ['--accent' as string]: CAT_VAR[category] }}>
+          <span className="mt-0.5 grid size-7 flex-none place-items-center rounded-md bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] text-[var(--accent)] ring-1 ring-[color-mix(in_srgb,var(--accent)_30%,transparent)] [&>svg]:size-4"><NodeIcon category={category} subkind={view.data.subkind} /></span>
+          <div className="min-w-0 flex-1">
+            <div className="text-[10.5px] font-semibold tracking-[0.06em] text-[var(--accent)] uppercase">{CATEGORY_LABEL[category]} · {node.kind}</div>
+            <div className="font-mono text-[14px] leading-snug font-semibold break-all text-t1">{node.label}</div>
+            <Status s={status} className="mt-0.5 text-[11.5px]">{STATUS_LABEL[status as FlowNodeStatus]}</Status>
+          </div>
+          <Button variant="ghost" size="icon-sm" className="-mr-1.5 text-t3" aria-label="Batalkan pilihan node" onClick={p.onClose}><X /></Button>
+        </div>
+      ) : null}
+      <Tabs
+        value={tab}
+        onChange={p.onTab}
+        extra={p.extra}
+        tabs={[
+          ['detail', 'Detail'],
+          ['copilot', <>Co-pilot{p.requests > 0 && <Badge variant="agent" className="h-[18px] px-1.5 font-mono text-[11px]">{p.requests}</Badge>}</>],
+        ]}
+      />
+      <div className="min-h-0 flex-1 overflow-auto">
+        {tab === 'copilot' ? p.copilot : node ? <NodeDetail {...p} node={node} /> : <Overview summary={p.summary} validation={p.validation}><RunSection {...p} /></Overview>}
+      </div>
+    </>
+  )
+}
+
+/** Collapsible section; native <details> keeps keyboard and screen-reader behaviour for free. */
+function Fold({ id, title, defaultOpen = true, focus, section, wide, children }: {
+  id: string; title: ReactNode; defaultOpen?: boolean; focus?: Props['focus']; section?: InspectorSection; wide?: boolean; children: ReactNode
+}) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (focus && section && focus.section === section && ref.current) {
+      ref.current.open = true
+      ref.current.scrollIntoView?.({ block: 'nearest' })
+    }
+  }, [focus, section])
+  return (
+    <details ref={ref} open={defaultOpen} data-section={id} className={cn('group self-start rounded-lg border bg-canvas', wide && 'col-span-full')}>
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3.5 py-2.5 text-[11px] font-semibold tracking-wider text-t3 uppercase select-none hover:text-t2 [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
+        {title}
+      </summary>
+      <div className="border-t px-3.5 py-3">{children}</div>
+    </details>
+  )
+}
+
+/** Cards sit in a grid that follows the panel width: 1 column when narrow, 2 once the panel is wide enough. */
+function CardGrid({ children }: { children: ReactNode }) {
+  return <div className="@container"><div className="grid grid-cols-1 gap-3 p-3 @lg:grid-cols-2">{children}</div></div>
+}
+
+function NodeDetail(p: Props & { node: ApiNode }) {
+  const { node, report, step, info, onSave, focus } = p
+  const stat = report?.nodes.find((x) => x.id === node.label)
+  const check = node.kind === 'check' ? report?.checks.find((c) => c.name === node.label) : undefined
+  const blockedBy = report?.blocked?.[node.label]
+  return (
+    <CardGrid>
+      {(blockedBy || check) && (
+        <div className="col-span-full flex flex-wrap items-center gap-1.5">
+          {blockedBy && <Badge variant="warning"><Lock />ditahan oleh {blockedBy.join(', ')}</Badge>}
+          {check && <Badge variant={check.passed ? 'success' : 'error'}>{check.passed ? <CheckCircle2 /> : <CircleAlert />}{check.passed ? 'lolos' : `gagal, ${check.bad_rows} baris`}</Badge>}
+        </div>
+      )}
+      {check?.message && <div className="col-span-full rounded-lg border border-error/30 bg-error/5 px-3.5 py-2.5 text-[13px] text-error">{check.message}</div>}
+      {stat && (
+        <div className="col-span-full grid grid-cols-2 gap-2 @md:grid-cols-4" role="group" aria-label="Statistik run">
+          <Stat label="masuk" value={fmtNum(stat.rows_in)} />
+          <Stat label="keluar" value={fmtNum(stat.rows_out)} />
+          <Stat label="kolom" value={String(stat.columns)} />
+          <Stat label="durasi" value={fmtDur(stat.seconds)} />
+        </div>
+      )}
+      {stat?.note && <div className="col-span-full text-xs text-t2">{stat.note}</div>}
+      <Fold id="config" title="Konfigurasi" wide focus={focus} section="config">
+        {step && info
+          ? <NodeForm step={step} info={info} onSave={onSave} />
+          : <pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{JSON.stringify(node.data, null, 2)}</pre>}
+      </Fold>
+      {node.kind !== 'check' && <SchemaSection {...p} />}
+      {node.kind !== 'check' && <ProfileSection {...p} />}
+      <Fold id="run" title="Run terakhir (pipeline)" wide defaultOpen={false} focus={focus} section="run"><RunBody {...p} /></Fold>
+    </CardGrid>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return <div className="rounded-lg border bg-canvas px-3 py-2"><div className="text-[10.5px] tracking-wider text-t3 uppercase">{label}</div><div className="font-mono text-[15px] font-medium text-t1 tabular-nums">{value}</div></div>
+}
+
+function Overview({ summary, validation, children }: { summary: FlowSummary; validation: Validation; children?: ReactNode }) {
+  const byCat = new Map<FlowNodeCategory, number>()
+  for (const n of summary.nodes) { const c = n.data.category ?? 'step'; byCat.set(c, (byCat.get(c) ?? 0) + 1) }
+  const failed = summary.nodes.filter((n) => n.data.status === 'failed' || n.data.status === 'blocked').length
+  return (
+    <>
+    <div className="flex flex-col items-center justify-center gap-2 px-6 py-8 text-center">
+      <div className="mb-2 grid size-11 place-items-center rounded-xl border bg-raised text-t3 [&>svg]:size-[22px]"><MousePointerClick /></div>
+      <div className="text-sm font-semibold text-t1">Pilih node</div>
+      <p>Klik node di kanvas untuk melihat konfigurasi, schema keluar, dan hasil run terakhir.</p>
+      {summary.nodes.length > 0 && (
+        <>
+          <div className="mt-4 grid w-full grid-cols-2 gap-2 text-left">
+            <div className="rounded-md border bg-canvas px-3 py-2"><b className="block text-base font-semibold text-t1">{summary.nodes.length}</b><span className="text-[11px] text-t3">node</span></div>
+            <div className="rounded-md border bg-canvas px-3 py-2"><b className={cn('block text-base font-semibold', summary.waiting ? 'text-warning' : 'text-t1')}>{summary.waiting}</b><span className="text-[11px] text-t3">persetujuan tertunda</span></div>
+            <div className="rounded-md border bg-canvas px-3 py-2"><b className={cn('block text-base font-semibold', failed ? 'text-error' : 'text-t1')}>{failed}</b><span className="text-[11px] text-t3">gagal / ditahan</span></div>
+            <div className="rounded-md border bg-canvas px-3 py-2"><b className="block text-base font-semibold text-t1">{summary.lastStatus ?? '-'}</b><span className="text-[11px] text-t3">run terakhir</span></div>
+          </div>
+          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+            {[...byCat].map(([c, n]) => (
+              <Badge key={c} variant="outline" className="gap-1.5 border-border text-t2"><span className="size-2 rounded-full" style={{ background: CAT_VAR[c] }} />{n} {CATEGORY_LABEL[c].toLowerCase()}</Badge>
+            ))}
+          </div>
+        </>
+      )}
+      {validation && <Callout tone={validation.ok ? 'success' : 'error'} className="mt-4 w-full text-left"><pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{validation.text}</pre></Callout>}
+    </div>
+    <CardGrid><Fold id="run" title="Run terakhir (pipeline)" wide>{children}</Fold></CardGrid>
+    </>
+  )
+}
+
+const splitCol = splitColumn
+
+const PREVIEW_COLS = 8
+
+function SchemaSection({ node, report }: Props & { node: ApiNode }) {
+  const [all, setAll] = useState(false)
+  const stat = report?.nodes.find((x) => x.id === node.label)
+  const schema = stat?.schema_out ?? []
+  const shown = all ? schema : schema.slice(0, PREVIEW_COLS)
+  return (
+    <Fold id="schema" title={<>Skema{schema.length > 0 && <span className="font-mono font-normal tracking-normal text-t3">{schema.length}</span>}</>}>
+      {!schema.length ? (
+        <p className="m-0 text-xs text-t3">{report ? 'Run terakhir tidak melaporkan schema untuk node ini.' : 'Schema keluar dicatat saat run. Jalankan pipeline dulu.'}</p>
+      ) : (
+        <>
+          <Table>
+            <TableHeader><TableRow><TableHead>kolom</TableHead><TableHead>tipe</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {shown.map((s) => { const [n, t] = splitCol(s); return <TableRow key={s}><TableCell className="font-mono text-xs">{n}</TableCell><TableCell className="font-mono text-xs text-t2">{t}</TableCell></TableRow> })}
+            </TableBody>
+          </Table>
+          {schema.length > PREVIEW_COLS && (
+            <Button variant="ghost" size="sm" className="mt-1.5 text-t2" onClick={() => setAll((v) => !v)}>
+              {all ? 'Ringkas' : `Tampilkan semua ${schema.length} kolom`}
+            </Button>
+          )}
+        </>
+      )}
+    </Fold>
+  )
+}
+
+/** Derived only from numbers the run reported: retention, column types, checks reading this table, output file. */
+function ProfileSection({ node, report, checksOn }: Props & { node: ApiNode }) {
+  const stat = report?.nodes.find((x) => x.id === node.label)
+  const out = report?.outputs.find((o) => o.name === node.label)
+  const types = new Map<string, number>()
+  for (const s of stat?.schema_out ?? []) { const t = splitCol(s)[1] || '?'; types.set(t, (types.get(t) ?? 0) + 1) }
+  const kept = stat && stat.rows_in > 0 ? Math.round((stat.rows_out / stat.rows_in) * 1000) / 10 : null
+  const empty = !stat && !out && !checksOn.length
+  return (
+    <Fold id="profile" title="Profil">
+      {empty ? <p className="m-0 text-xs text-t3">Profil disusun dari hasil run. Untuk statistik per kolom sebuah file sumber, buka tab Eksplorasi.</p> : (
+        <div className="flex flex-col gap-3">
+          {stat && (
+            <Meta rows={[
+              ...(kept != null ? [['dipertahankan', `${kept}%`] as [string, string]] : []),
+              ['baris dibuang', fmtNum(Math.max(0, stat.rows_in - stat.rows_out))],
+            ]} />
+          )}
+          {types.size > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {[...types].map(([t, n]) => <Badge key={t} variant="outline" className="border-border font-mono text-t2">{t} <span className="text-t1">{n}</span></Badge>)}
+            </div>
+          )}
+          {out && <Meta rows={[['format', out.format], ['baris', fmtNum(out.rows)], ['kolom', out.columns], ['path', out.path]]} />}
+          {checksOn.length > 0 && (
+            <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Pemeriksaan pada tabel ini">
+              {checksOn.map((c) => (
+                <li key={c.name} className="flex items-start gap-2 text-[12.5px]">
+                  {c.passed ? <CheckCircle2 className="mt-0.5 size-3.5 flex-none text-success" aria-label="lolos" /> : <CircleAlert className="mt-0.5 size-3.5 flex-none text-error" aria-label="gagal" />}
+                  <span className="min-w-0"><span className="font-mono text-t1">{c.name}</span> <span className="text-t3">{c.kind}</span>{!c.passed && <span className="block text-error">{c.bad_rows} baris bermasalah{c.message ? `: ${c.message}` : ''}</span>}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </Fold>
+  )
+}
+
+function RunSection(p: Props) {
+  return <RunBody {...p} />
+}
+
+function RunBody({ report, lastRun }: Props) {
+  if (!report) return <p className="m-0 text-xs text-t3">Belum ada run.</p>
+  return (
+    <div className="flex flex-col gap-3">
+      <Meta rows={[
+        ['status', <Status key="s" s={report.status} />],
+        ...(lastRun?.at ? [['waktu', fmtTime(lastRun.at)] as [string, string]] : []),
+        ['versi', report.ref ?? '-'], ['durasi', `${fmtDur(report.seconds)}`],
+        ['node dieksekusi', report.nodes.length], ['output', report.outputs.length],
+        ['mesin', report.engine_version],
+      ]} />
+      {report.issues.length > 0 && (
+        <div>
+          <div className="mb-1 text-[11px] font-semibold tracking-wider text-t3 uppercase">Masalah ({report.issues.length})</div>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[12.5px]">
+            {report.issues.map((i, k) => <li key={k} className="text-error"><span className="font-mono">{i.where}</span> {i.message}</li>)}
+          </ul>
+        </div>
+      )}
+      {report.warnings.length > 0 && (
+        <div>
+          <div className="mb-1 text-[11px] font-semibold tracking-wider text-t3 uppercase">Peringatan ({report.warnings.length})</div>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[12.5px] text-warning">{report.warnings.map((w, k) => <li key={k}>{w}</li>)}</ul>
+        </div>
+      )}
+      {report.verify && (
+        <div>
+          <div className="mb-1 text-[11px] font-semibold tracking-wider text-t3 uppercase">Verifikasi</div>
+          <Meta rows={[['status', report.verify.status], ['dicek', report.verify.checked], ['hilang', report.verify.lost.length]]} />
+        </div>
+      )}
+    </div>
+  )
+}

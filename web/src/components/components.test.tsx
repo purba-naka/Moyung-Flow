@@ -18,10 +18,10 @@ function renderNode(data: FlowNodeData, selected = false) {
 
 describe('FlowNode', () => {
   it.each([
-    [{ kind: 'source csv', category: 'source', subkind: 'csv', label: 'rkap', status: 'ok', rows: 1234 }, 'Sumber · csv, rkap, ok, 1 234 baris'],
+    [{ kind: 'source csv', category: 'source', subkind: 'csv', label: 'rkap', status: 'ok', rows: 1234 }, 'Sumber · csv, rkap, ok, 1.234 baris'],
     [{ kind: 'step', category: 'step', subkind: 'filter', label: 'clean', status: 'failed' }, 'Transformasi · filter, clean, gagal'],
-    [{ kind: 'check', category: 'check', subkind: 'check', label: 'nn', status: 'blocked' }, 'Pemeriksaan, nn, ditahan'],
-    [{ kind: 'output', category: 'output', subkind: 'output', label: 'hasil', status: 'waiting' }, 'Output, hasil, menunggu persetujuan'],
+    [{ kind: 'check', category: 'check', subkind: 'check', label: 'nn', status: 'blocked' }, 'Validasi, nn, dilewati'],
+    [{ kind: 'output', category: 'output', subkind: 'output', label: 'hasil', status: 'waiting' }, 'Keluaran, hasil, menunggu persetujuan'],
     [{ kind: 'load', category: 'load', subkind: 'load', label: 'DW.T' }, 'Muat, DW.T, belum dijalankan'],
     [{ kind: 'x', label: 'plain' }, 'Transformasi, plain, belum dijalankan'],
     [{ kind: 'ml', category: 'ml', subkind: 'ml', label: 'ml', rows: 0 }, 'ML, ml, belum dijalankan, 0 baris'],
@@ -53,13 +53,28 @@ describe('FlowNode', () => {
     if (!selected) expect(el).not.toHaveClass('sel')
   })
 
-  it('shows id, detail as title and rows', () => {
-    renderNode({ kind: 'step', category: 'step', subkind: 'group_by', label: 'agg', detail: 'by: ["unit"]', rows: 5000, status: 'ok' })
+  it('shows id, summary lines (each with a full-text tooltip), title and rows', () => {
+    renderNode({
+      kind: 'step', category: 'step', subkind: 'group_by', label: 'agg', detail: 'kelompok: unit', rows: 5000, status: 'ok', density: 'detailed',
+      lines: [{ text: 'kelompok: unit' }, { text: '465 null dibuang (dari 2.212)', tone: 'warn' }],
+      delta: { from: 163, to: 158, dropped: '−5 baris (3,1%)' },
+    })
     const el = screen.getByRole('group')
-    expect(el).toHaveAttribute('title', 'agg: by: ["unit"]')
+    expect(el).toHaveAttribute('title', 'agg: kelompok: unit')
     expect(within(el).getByText('agg')).toBeInTheDocument()
-    expect(within(el).getByText('by: ["unit"]')).toBeInTheDocument()
-    expect(within(el).getByText('5 000')).toBeInTheDocument()
+    expect(within(el).getByText('Kelompok')).toBeInTheDocument()
+    expect(within(el).getByText('kelompok: unit')).toHaveAttribute('title', 'kelompok: unit')
+    expect(within(el).getByText('465 null dibuang (dari 2.212)')).toHaveClass('t-warn')
+    expect(within(el).getByText('5.000')).toBeInTheDocument()
+    expect(within(el).getByText('163')).toBeInTheDocument()
+    expect(within(el).getByText('158')).toBeInTheDocument()
+    expect(within(el).getByText('−5 baris (3,1%)')).toBeInTheDocument()
+  })
+
+  it('shows no rows-in/out block when the count did not change, and the header names the kind in Indonesian', () => {
+    renderNode({ kind: 'step', category: 'step', subkind: 'filter', label: 'f', status: 'ok', density: 'detailed', lines: [{ text: 'kondisi: x' }] })
+    expect(screen.getByText('Saring')).toBeInTheDocument()
+    expect(screen.queryByText('masuk')).toBeNull()
   })
 
   it('title is just the label without detail', () => {
@@ -136,7 +151,7 @@ describe('ProfileTable', () => {
   it('shows summary metrics', () => {
     render(<ProfileTable p={PROFILE} />)
     const metric = (l: string) => screen.getAllByText(l).map((e) => e.previousElementSibling?.textContent).find(Boolean)
-    expect(metric('baris data')).toBe('1 000')
+    expect(metric('baris data')).toBe('1.000')
     expect(metric('kolom')).toBe('6')
     expect(metric('baris duplikat')).toBe('3')
     expect(screen.getByText('unit+bulan, id')).toBeInTheDocument()
