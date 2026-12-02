@@ -16,6 +16,22 @@ export const CATEGORY_LABEL: Record<FlowNodeCategory, string> = {
   source: 'Sumber', step: 'Transformasi', check: 'Validasi', output: 'Keluaran', load: 'Muat', ml: 'ML',
 }
 
+export const RUN_STATUS_LABEL: Record<string, string> = {
+  ok: 'Berhasil',
+  partial: 'Sebagian: ada output dilewati',
+  failed: 'Gagal',
+}
+
+export const VERIFY_LABEL: Record<string, string> = {
+  ok: 'Semua kolom angka sumber terlacak ke output',
+  explained: 'Kolom yang tidak ada di output sudah dikecualikan dengan alasan',
+  unexplained: 'Ada kolom angka sumber yang tidak muncul di output',
+}
+
+export const VERIFY_ACTION: Record<string, string> = {
+  unexplained: 'Load ke database ditolak sampai kolom ini masuk ke output atau dikecualikan dengan alasan.',
+}
+
 /** Header label of a transformation node, by its kind. Unknown kinds show their own name. */
 export const KIND_LABEL: Record<string, string> = {
   filter: 'Saring', group_by: 'Kelompok', aggregate: 'Agregat', join: 'Gabung', union: 'Union', unpivot: 'Unpivot',

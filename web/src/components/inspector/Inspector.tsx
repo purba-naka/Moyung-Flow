@@ -5,12 +5,13 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/utils'
 import type { CheckResult, FlowNode as ApiNode, NodeInfo, RunReport, RunSummary } from '../../api'
-import { fmtDur, fmtNum, fmtTime } from '../../lib'
+import { fmtDur, fmtNum } from '../../lib'
 import { splitColumn } from '../../nodeSummary'
 import { Callout, Meta, Status, Tabs } from '../../ui'
 import { CATEGORY_LABEL, NodeIcon, STATUS_LABEL } from '../FlowNode'
 import type { FlowNodeCategory, FlowNodeStatus, FlowNodeType } from '../FlowNode'
 import { NodeForm, type Step } from '../NodeForm'
+import { RunPanel } from './RunSummary'
 
 export type InspectorTab = 'detail' | 'copilot'
 export type InspectorSection = 'config' | 'run'
@@ -259,35 +260,5 @@ function RunSection(p: Props) {
 
 function RunBody({ report, lastRun }: Props) {
   if (!report) return <p className="m-0 text-xs text-t3">Belum ada run.</p>
-  return (
-    <div className="flex flex-col gap-3">
-      <Meta rows={[
-        ['status', <Status key="s" s={report.status} />],
-        ...(lastRun?.at ? [['waktu', fmtTime(lastRun.at)] as [string, string]] : []),
-        ['versi', report.ref ?? '-'], ['durasi', `${fmtDur(report.seconds)}`],
-        ['node dieksekusi', report.nodes.length], ['output', report.outputs.length],
-        ['mesin', report.engine_version],
-      ]} />
-      {report.issues.length > 0 && (
-        <div>
-          <div className="mb-1 text-[11px] font-semibold tracking-wider text-t3 uppercase">Masalah ({report.issues.length})</div>
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[12.5px]">
-            {report.issues.map((i, k) => <li key={k} className="text-error"><span className="font-mono">{i.where}</span> {i.message}</li>)}
-          </ul>
-        </div>
-      )}
-      {report.warnings.length > 0 && (
-        <div>
-          <div className="mb-1 text-[11px] font-semibold tracking-wider text-t3 uppercase">Peringatan ({report.warnings.length})</div>
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[12.5px] text-warning">{report.warnings.map((w, k) => <li key={k}>{w}</li>)}</ul>
-        </div>
-      )}
-      {report.verify && (
-        <div>
-          <div className="mb-1 text-[11px] font-semibold tracking-wider text-t3 uppercase">Verifikasi</div>
-          <Meta rows={[['status', report.verify.status], ['dicek', report.verify.checked], ['hilang', report.verify.lost.length]]} />
-        </div>
-      )}
-    </div>
-  )
+  return <RunPanel report={report} lastRun={lastRun} />
 }
