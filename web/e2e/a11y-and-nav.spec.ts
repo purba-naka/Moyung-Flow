@@ -33,7 +33,7 @@ test('hash deep link survives reload', async ({ page, request }, info) => {
   await page.reload()
   await expect(page).toHaveURL(new RegExp(`#/${id}/runs$`))
   await expect(page.getByRole('link', { name: 'Eksekusi' })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('heading', { name: 'Riwayat run' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Buka riwayat run' })).toBeVisible()
   await page.goto('/#/settings')
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()

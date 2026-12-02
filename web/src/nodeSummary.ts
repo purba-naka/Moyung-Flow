@@ -71,8 +71,8 @@ function unpivot(n: ApiNode, ctx: Ctx): { lines: SummaryLine[] } {
   const inStat = statOf(ctx.report, inputLabel(ctx.graph, n) ?? '')
   const names = inStat?.schema_out.map((s) => splitColumn(s)[0])
 
-  let valueCols: number | undefined
-  if (Array.isArray(d.columns)) valueCols = new Set(strs(d.columns)).size
+  let valueCols: number | undefined = stat?.facts?.value_columns
+  if (valueCols != null) { /* the engine counted them */ } else if (Array.isArray(d.columns)) valueCols = new Set(strs(d.columns)).size
   else if (typeof d.pattern === 'string' && names) {
     try {
       const rx = new RegExp(d.pattern)
@@ -84,8 +84,11 @@ function unpivot(n: ApiNode, ctx: Ctx): { lines: SummaryLine[] } {
     text: `${TXT.idColumns}: ${keep.join(', ') || '-'}${valueCols != null ? ` · ${TXT.valueColumns(valueCols)}` : ''}`,
   }, { text: `${TXT.result}: ${[...keep, nameCol, valueCol].join(', ')}` }]
 
+  const facts = stat?.facts
   if (!dropNulls) lines.push({ text: TXT.nullsKept, tone: 'muted' })
-  else if (stat && valueCols != null) {
+  else if (facts?.nulls_dropped != null && facts.potential_rows != null) {
+    if (facts.nulls_dropped > 0) lines.push({ text: TXT.nullsDropped(fmtNum(facts.nulls_dropped), fmtNum(facts.potential_rows)), tone: 'warn' })
+  } else if (stat && valueCols != null) {
     const potential = stat.rows_in * valueCols
     if (potential > stat.rows_out) lines.push({ text: TXT.nullsDropped(fmtNum(potential - stat.rows_out), fmtNum(potential)), tone: 'warn' })
   }
@@ -96,8 +99,8 @@ function unpivot(n: ApiNode, ctx: Ctx): { lines: SummaryLine[] } {
   return { lines }
 }
 
-function rule(n: ApiNode): string {
-  const d = n.data
+/** One-line rule of a check from its spec entry: `row_count ≥ 100`, `not_null: a, b`. */
+export function checkRule(d: Record<string, unknown>): string {
   const kind = String(d.kind ?? '')
   switch (kind) {
     case 'row_count': {
@@ -113,7 +116,7 @@ function rule(n: ApiNode): string {
 }
 
 function checkLines(n: ApiNode, ctx: Ctx): SummaryLine[] {
-  const lines: SummaryLine[] = [{ text: rule(n) }]
+  const lines: SummaryLine[] = [{ text: checkRule(n.data) }]
   const res = ctx.report?.checks.find((c) => c.name === n.label)
   if (!res) return lines
   if (n.data.kind === 'row_count') {
@@ -121,7 +124,7 @@ function checkLines(n: ApiNode, ctx: Ctx): SummaryLine[] {
     const a = actual != null ? fmtNum(actual) : ''
     lines.push(res.passed
       ? { text: `→ ${a} ✓`, tone: 'ok' }
-      : { text: `${TXT.expected} ${rule(n).replace('row_count ', '')}${a ? ` · ${TXT.actual} ${a}` : ''}`, tone: 'error' })
+      : { text: `${TXT.expected} ${checkRule(n.data).replace('row_count ', '')}${a ? ` · ${TXT.actual} ${a}` : ''}`, tone: 'error' })
   } else {
     lines.push(res.passed ? { text: '✓', tone: 'ok' } : { text: TXT.badRows(fmtNum(res.bad_rows)), tone: 'error' })
   }

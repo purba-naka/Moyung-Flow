@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import {
   API, LOAD_SPEC, MESSY_XLSX, PARTIAL_SPEC, SALES_CSV, SALES_EXTRA_CSV, SIMPLE_SPEC,
   approve, approveBlocking, collectErrors, createJob, gates, getJob, goJob, jobId, jobWithSpec, makeXlsx,
-  node, runAndWait, type Spec,
+  node, openHistory, runAndWait, type Spec,
 } from './helpers'
 
 /** Each test is one person with one goal, doing it through the screen the way they would.
@@ -101,7 +101,7 @@ test('Excel analyst: messy workbook with a title row and a Total row is mapped, 
     await expect(page.getByText('Run terakhir v1: ok')).toBeVisible({ timeout: 20_000 })
     await tab(page, 'Eksekusi').click()
     await expect(kpi(page, 'baris ditulis')).toContainText('3')
-    await expect(kpi(page, 'check lolos')).toContainText('1 / 1')
+    await expect(kpi(page, 'pemeriksaan lolos')).toContainText('1 / 1')
   })
   expect(errors).toEqual([])
 })
@@ -121,8 +121,8 @@ test('careful reviewer: failing check holds the output, user relaxes it, re-appr
 
   await test.step('opens Eksekusi and finds which check failed and why', async () => {
     await tab(page, 'Eksekusi').click()
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('partial')
-    const few = page.getByRole('row').filter({ hasText: 'few' })
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('output dilewati')
+    const few = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'ATURAN' }) }).getByRole('row').filter({ hasText: 'few' })
     await expect(few).toContainText('gagal')
     await expect(few).toContainText('expected at least 10')
     await expect(kpi(page, 'output ditulis')).toContainText('1 / 2')
@@ -146,6 +146,7 @@ test('careful reviewer: failing check holds the output, user relaxes it, re-appr
 
   await test.step('compares with the earlier run from the history', async () => {
     await tab(page, 'Eksekusi').click()
+    await openHistory(page)
     const history = page.getByRole('listbox', { name: 'Riwayat run' })
     await expect(history.getByRole('option')).toHaveCount(2)
     await expect(kpi(page, 'output ditulis')).toContainText('2 / 2')
@@ -285,6 +286,7 @@ test('monthly routine: next month arrives with a new column, user reviews the dr
     await page.getByRole('button', { name: /Jalankan v1/ }).click()
     await expect.poll(async () => (await getJob(request, id)).runs.length, { timeout: 15_000 }).toBe(2)
     await tab(page, 'Eksekusi').click()
+    await openHistory(page)
     await expect(page.getByRole('listbox', { name: 'Riwayat run' }).getByRole('option')).toHaveCount(2)
   })
 })

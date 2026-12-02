@@ -154,3 +154,14 @@ describe('source summary', () => {
     expect(texts(sum(graph(), 'src:rkap', null))).toEqual(['excel · balansitas', 'lembar: RKAP 2026'])
   })
 })
+
+describe('unpivot summary prefers the numbers the engine reports', () => {
+  it('uses facts from the run: no need to guess the column count from the pattern', () => {
+    const rep = report({
+      nodes: [stat('long', 'step', 158, 1747, ['Keterangan VARCHAR', 'bulan VARCHAR', 'nilai DOUBLE'])],
+    })
+    rep.nodes[0] = { ...rep.nodes[0], facts: { value_columns: 12, potential_rows: 1896, nulls_dropped: 149 } }
+    const t = texts(sum(graph(), 'step:long', rep))
+    expect(t).toEqual(['id: Keterangan · 12 kolom nilai', 'hasil: Keterangan, bulan, nilai', '149 null dibuang (dari 1.896)'])
+  })
+})

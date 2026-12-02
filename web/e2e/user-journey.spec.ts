@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { SALES_CSV, collectErrors, getJob, jobId, node } from './helpers'
+import { SALES_CSV, collectErrors, getJob, jobId, node, openHistory } from './helpers'
 
 /** A first-time user explores the app end to end, touching only the UI (the API is read only
  * to confirm what the screen claims). Includes the wrong turns a real person takes: running
@@ -140,7 +140,8 @@ test('first-time user: create project, explore data, build a pipeline, get block
     const kpi = (label: string) => page.getByText(label, { exact: true }).locator('..')
     await expect(kpi('baris dibaca')).toContainText('3')
     await expect(kpi('baris ditulis')).toContainText('1')
-    await expect(kpi('check lolos')).toContainText('1 / 1')
+    await expect(kpi('pemeriksaan lolos')).toContainText('1 / 1')
+    await openHistory(page)
     await expect(page.getByRole('listbox', { name: 'Riwayat run' }).getByRole('option')).toHaveCount(1)
   })
 

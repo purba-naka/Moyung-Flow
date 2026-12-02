@@ -15,6 +15,8 @@ import { api, type Job } from '../api'
 import { go, runBlockers, type JobCtx } from '../route'
 import { FlowNode, NodeActions, type NodeAction } from '../components/FlowNode'
 import { FlowEdge } from '../components/FlowEdge'
+import { buildSuggestionPatch, describeNotice, suggestionLabel } from '../runModel'
+import { clearSuggestion, peekSuggestion } from '../suggest'
 import { Copilot } from '../components/inspector/Copilot'
 import { Inspector, type InspectorSection, type InspectorTab } from '../components/inspector/Inspector'
 import type { Step } from '../components/NodeForm'
@@ -34,10 +36,12 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const loadGate = allGates.find((g) => g.checkpoint === 'before_load')
   const data = useAsync(async () => {
     const [graph, run, spec, nodes] = await Promise.all([api.flow(job.id), api.lastRun(job.id), api.spec(job.id), api.nodes()])
-    const parsed = spec.text ? (JSON.parse(spec.text) as { steps?: Step[] }) : {}
-    return { graph, report: run.report, steps: parsed.steps ?? [], catalog: nodes }
+    const parsed = spec.text ? (JSON.parse(spec.text) as { steps?: Step[]; sources?: Record<string, Record<string, unknown>>; outputs?: Record<string, Record<string, unknown>> }) : {}
+    return { graph, report: run.report, steps: parsed.steps ?? [], spec: parsed, catalog: nodes }
   }, [job.id, job.spec_version, job.runs.length])
-  const [selected, setSelected] = useState<string | null>(null)
+  const [sug, setSug] = useState(() => peekSuggestion(job.id))
+  useEffect(() => { clearSuggestion() }, [])
+  const [selected, setSelected] = useState<string | null>(() => sug?.nodeId ?? null)
   const [tab, setTab] = useState<InspectorTab>('detail')
   const [focus, setFocus] = useState<{ section: InspectorSection; n: number } | null>(null)
   const [seed, setSeed] = useState<{ text: string; n: number } | null>(null)
@@ -158,6 +162,30 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
     return d.report.checks.filter((c) => names.includes(c.name))
   }, [data.data, selNode])
 
+  const suggestionView = useMemo(() => {
+    if (!sug || !data.data || selected !== sug.nodeId) return undefined
+    const built = buildSuggestionPatch(data.data.spec, sug.notice)
+    const d = describeNotice(sug.notice)
+    return {
+      title: d.title,
+      impact: d.impact,
+      label: suggestionLabel(sug.notice) ?? 'Terapkan saran',
+      preview: 'preview' in built ? built.preview : '',
+      error: 'error' in built ? built.error : undefined,
+      onApply: async () => {
+        if (!('patch' in built)) return built.error
+        try {
+          const r = await api.patchSpec(job.id, built.patch, built.note)
+          toast(String(r.text ?? 'tersimpan').split('\n')[0])
+          setSug(null)
+          reload()
+          return null
+        } catch (e) { return (e as Error).message }
+      },
+      onDismiss: () => setSug(null),
+    }
+  }, [sug, data.data, selected, job.id, reload])
+
   const gates = runBlockers(allGates).map((g) => g.checkpoint)
   const last = job.runs.at(-1)
 
@@ -263,6 +291,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
               focus={focus}
               onClose={() => setSelected(null)}
               copilot={<Copilot job={job} reload={reload} seed={seed} />}
+              suggestion={suggestionView}
               onSave={async (st, note) => {
                 try {
                   const r = await api.patchSpec(job.id, { steps: [st] }, note)

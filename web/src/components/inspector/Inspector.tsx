@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronRight, CircleAlert, Lock, MousePointerClick, X } from 'lucide-react'
+import { CheckCircle2, ChevronRight, CircleAlert, Lock, MousePointerClick, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -43,6 +43,13 @@ type Props = {
   extra?: ReactNode
   /** Open and scroll to a section (toolbar shortcuts). `n` makes repeated requests distinct. */
   focus?: { section: InspectorSection; n: number } | null
+  /** A fix proposed by a run warning for this node, ready to apply. */
+  suggestion?: SuggestionView
+}
+
+export type SuggestionView = {
+  title: string; impact?: string; label: string; preview: string; error?: string
+  onApply: () => Promise<string | null>; onDismiss: () => void
 }
 
 /**
@@ -118,6 +125,7 @@ function NodeDetail(p: Props & { node: ApiNode }) {
   const blockedBy = report?.blocked?.[node.label]
   return (
     <CardGrid>
+      {p.suggestion && <SuggestionCard {...p.suggestion} />}
       {(blockedBy || check) && (
         <div className="col-span-full flex flex-wrap items-center gap-1.5">
           {blockedBy && <Badge variant="warning"><Lock />ditahan oleh {blockedBy.join(', ')}</Badge>}
@@ -143,6 +151,30 @@ function NodeDetail(p: Props & { node: ApiNode }) {
       {node.kind !== 'check' && <ProfileSection {...p} />}
       <Fold id="run" title="Run terakhir (pipeline)" wide defaultOpen={false} focus={focus} section="run"><RunBody {...p} /></Fold>
     </CardGrid>
+  )
+}
+
+function SuggestionCard({ title, impact, label, preview, error, onApply, onDismiss }: SuggestionView) {
+  const [busy, setBusy] = useState(false)
+  const [fail, setFail] = useState<string | null>(null)
+  const apply = async () => {
+    setBusy(true)
+    setFail(await onApply())
+    setBusy(false)
+  }
+  return (
+    <section className="col-span-full rounded-lg border border-warning/30 bg-warning/5 px-3.5 py-3" aria-label="Saran dari peringatan">
+      <h3 className="m-0 mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-warning uppercase"><TriangleAlert className="size-3.5" aria-hidden />Saran dari peringatan</h3>
+      <div className="text-[13px] font-medium text-t1">{title}</div>
+      {impact && <div className="mt-0.5 text-xs text-t2">{impact}</div>}
+      {preview && <pre className="m-0 mt-2 max-h-40 overflow-auto rounded-md border bg-canvas p-2 font-mono text-[11.5px] whitespace-pre-wrap text-t1" aria-label="Perubahan yang diusulkan">{preview}</pre>}
+      {(error || fail) && <div role="alert" className="mt-2 text-xs text-error">{error ?? fail}</div>}
+      <div className="mt-2.5 flex items-center gap-2">
+        <Button size="md" onClick={apply} disabled={busy || !!error}>{busy ? 'Menyimpan...' : label}</Button>
+        <Button variant="ghost" size="md" className="text-t2" onClick={onDismiss}>Abaikan</Button>
+        <span className="ml-auto text-[11px] text-t3">Disimpan sebagai versi spec baru</span>
+      </div>
+    </section>
   )
 }
 

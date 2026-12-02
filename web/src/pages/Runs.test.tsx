@@ -55,13 +55,13 @@ describe('RunsPage', () => {
     const opts = within(list).getAllByRole('option')
     expect(opts.map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
     expect(within(opts[0]).getByText('terakhir')).toBeInTheDocument()
-    expect(within(opts[2]).getByText(/1 check gagal/)).toBeInTheDocument()
+    expect(within(opts[2]).getByText(/1 pemeriksaan gagal/)).toBeInTheDocument()
     expect(screen.getByText(/riwayat menyimpan ringkasan 20 run/)).toBeInTheDocument()
     await screen.findByText('Run terakhir')
   })
 
   it('shows the full report: badges, KPIs, timeline, checks, issues and the log', async () => {
-    setup()
+    const { user } = setup()
     expect(await screen.findByText('Run terakhir')).toBeInTheDocument()
     expect(screen.getByText('sha 01234567')).toBeInTheDocument()
     expect(screen.getByText('moyung 0.9.1')).toBeInTheDocument()
@@ -69,15 +69,22 @@ describe('RunsPage', () => {
     expect(kpi('baris dibaca')).toBe('1.000')
     expect(kpi('baris ditulis')).toBe('12')
     expect(kpi('output ditulis')).toBe('1 / 2')
-    expect(kpi('check lolos')).toBe('1 / 3')
-    expect(kpi('kolom LOST')).toBe('1')
-    expect(screen.getByLabelText('agg 0.030 detik')).toBeInTheDocument()
-    expect(screen.getByText('-99%')).toBeInTheDocument()
-    expect(screen.getByText('+100%')).toBeInTheDocument()
-    expect(screen.getByText('-10%')).toBeInTheDocument()
+    expect(kpi('pemeriksaan lolos')).toBe('1 / 3')
+    expect(kpi('kolom hilang')).toBe('1')
+    expect(screen.getByLabelText('agg: mulai 0,03 s, durasi 0,03 s')).toBeInTheDocument()
+    const rowOf = (name: string) => screen.getAllByText(name).map((e) => e.closest('tr')).find(Boolean)!
+    expect(within(rowOf('clean')).getByText('−100 baris')).toBeInTheDocument()
+    expect(within(rowOf('agg')).getByText('−888 baris')).toBeInTheDocument()
+    expect(within(rowOf('more')).getByText('12 → 24')).toBeInTheDocument()
+    expect(within(rowOf('rkap')).getByText('—', { selector: 'span' })).toBeInTheDocument()
     expect(screen.getByText('3 baris negatif')).toBeInTheDocument()
-    expect(screen.getByText('step clean: kolom x kosong')).toBeInTheDocument()
-    expect(screen.getByText('delimiter ditebak')).toBeInTheDocument()
+    const problems = screen.getByRole('region', { name: 'Masalah' })
+    expect(within(problems).getByText('step clean')).toBeInTheDocument()
+    expect(within(problems).getByText('kolom x kosong')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Peringatan' })).getByText('delimiter ditebak')).toBeInTheDocument()
+    expect(screen.getByText('overhead / IO')).toBeInTheDocument()
+    expect(screen.queryByText('run-rkap-v3.txt')).toBeNull()
+    await user.click(screen.getByRole('button', { name: /Log mentah/ }))
     expect(screen.getByText('run-rkap-v3.txt')).toBeInTheDocument()
   })
 
@@ -89,13 +96,13 @@ describe('RunsPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Jalankan ulang v3' }))
     await waitFor(() => expect(reload).toHaveBeenCalled())
     expect(calls.some((c) => c.method === 'POST' && c.url === '/api/jobs/rkap/runs')).toBe(true)
-    expect(screen.getByText('Spec ini tidak punya check.')).toBeInTheDocument()
+    expect(screen.getByText('Spec ini tidak punya pemeriksaan.')).toBeInTheDocument()
   })
 
   it('rerun is a link to approvals while a run gate blocks', async () => {
     const g: Gate = { checkpoint: 'after_spec', mode: 'required', blocking: true, reason: '', ref: 'v3', blocks: 'run', approval: null }
     const { user } = setup(job(), [g])
-    await user.click(await screen.findByRole('button', { name: 'Jalankan ulang' }))
+    await user.click(await screen.findByRole('button', { name: 'Jalankan ulang · perlu persetujuan' }))
     expect(location.hash).toBe('#/rkap/approvals')
   })
 
@@ -111,13 +118,13 @@ describe('RunsPage', () => {
     expect(screen.getByText('ringkasan run lama')).toBeInTheDocument()
     expect(screen.getByText('sha deadbeef')).toBeInTheDocument()
     const kpi = (label: string) => screen.getByText(label).previousElementSibling?.textContent
-    expect(kpi('check gagal')).toBe('1')
-    expect(kpi('node ditahan')).toBe('1')
+    expect(kpi('pemeriksaan gagal')).toBe('1')
+    expect(kpi('output dilewati')).toBe('1')
     expect(kpi('file input')).toBe('1')
-    expect(screen.getByText('-80%')).toBeInTheDocument()
+    expect(screen.getByText('−80 baris')).toBeInTheDocument()
     expect(screen.getByText('rkap.csv')).toBeInTheDocument()
     expect(screen.getByText('rkap: drift')).toBeInTheDocument()
-    expect(screen.getByText('ditahan')).toBeInTheDocument()
+    expect(screen.getByText('dilewati')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Ke run terakhir' }))
     expect(screen.getByText('Run terakhir')).toBeInTheDocument()
   })
@@ -133,13 +140,126 @@ describe('RunsPage', () => {
 
   it('no runs: empty history and empty state', async () => {
     setup(job({ runs: [] }), [], [{ path: '/api/jobs/rkap/runs/last', body: { report: null, text: '' } }])
-    expect(screen.getByText('Belum ada run.')).toBeInTheDocument()
     expect(await screen.findByText('Belum ada run')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Buka riwayat run' })).toBeInTheDocument()
+    expect(screen.queryByRole('listbox', { name: 'Riwayat run' })).toBeNull()
   })
 
   it('a failing last-run request shows an alert with retry', async () => {
     setup(job(), [], [{ path: '/api/jobs/rkap/runs/last', status: 500, body: { detail: 'report rusak' } }])
     expect(await screen.findByRole('alert')).toHaveTextContent('report rusak')
     expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeInTheDocument()
+  })
+})
+
+const V1_WARNINGS = [
+  'sources.rkap: 243 more filled row(s) lie below the table after 2 empty row(s), such as a grand total; they are not read. A larger end (until_blank_rows(N)) reads them.',
+  "outputs.rkap_long: 70 row(s) with a total label in 'Keterangan'; add a drop_rows step with drop_regex to remove them",
+]
+const V1: RunReport = {
+  status: 'ok', issues: [], warnings: V1_WARNINGS, seconds: 0.19, ref: 'v1', spec_sha256: 'abc12345ff', engine_version: '0.1.0', blocked: {},
+  nodes: [
+    { id: 'rkap', kind: 'source', node: 'excel', rows_in: 0, rows_out: 163, columns: 21, seconds: 0.01, note: '', schema_out: [] },
+    { id: 'detail', kind: 'step', node: 'filter', rows_in: 163, rows_out: 158, columns: 21, seconds: 0.06, note: '', schema_out: [] },
+    { id: 'long', kind: 'step', node: 'unpivot', rows_in: 158, rows_out: 1747, columns: 3, seconds: 0.01, note: '', schema_out: [], facts: { value_columns: 14, potential_rows: 2212, nulls_dropped: 465 } },
+  ],
+  outputs: [{ name: 'rkap_long', path: 'rkap_long.parquet', format: 'parquet', rows: 1747, columns: 3 }],
+  checks: [{ name: 'ada_baris', kind: 'row_count', severity: 'error', passed: true, bad_rows: 0, message: '' }],
+  verify: { status: 'unexplained', checked: 19, lost: ['rkap.Desain Harian (81 non-zero)', 'rkap.Desain Tahunan (86 non-zero)'], excluded: [], skipped: [] },
+}
+const v1Job = () => job({ spec_version: 2, runs: [summary({ ref: 'v1', seconds: 0.19, rows: { rkap_long: 1747 } })] })
+const v1Routes = (): Route[] => [
+  { path: '/api/jobs/rkap/runs/last', body: { report: V1, text: 'run v1 ok' } },
+  { path: '/api/jobs/rkap/spec', body: { version: 1, text: JSON.stringify({ checks: { ada_baris: { kind: 'row_count', table: 'long', min: 100, severity: 'error' } } }) } },
+]
+
+describe('RunsPage: a run that finished but warns', () => {
+  it('is yellow "ok · 2 peringatan" in the header and in the history, never plain green', async () => {
+    const { user } = setup(v1Job(), [], v1Routes())
+    await user.click(screen.getByRole('button', { name: 'Buka riwayat run' }))
+    const head = (await screen.findByText('Run terakhir')).closest('h1')!
+    const badge = within(head).getByText('ok · 2 peringatan').closest('[data-level]')!
+    expect(badge).toHaveAttribute('data-level', 'warn')
+    const item = within(screen.getByRole('listbox', { name: 'Riwayat run' })).getByRole('option')
+    expect(within(item).getByText('ok · 2 peringatan').closest('[data-level]')).toHaveAttribute('data-level', 'warn')
+  })
+
+  it('shows the warnings right under the header, before the KPI cards, with impact and fix buttons', async () => {
+    setup(v1Job(), [], v1Routes())
+    const panel = await screen.findByRole('region', { name: 'Peringatan' })
+    expect(within(panel).getByText('Peringatan (2)')).toBeInTheDocument()
+    expect(within(panel).getByText('243 baris di bawah tabel tidak terbaca')).toBeInTheDocument()
+    expect(within(panel).getByText(/setelah 2 baris kosong/)).toBeInTheDocument()
+    expect(within(panel).getByText('70 baris total ikut masuk output')).toBeInTheDocument()
+    expect(within(panel).getByText('rkap')).toBeInTheDocument()
+    expect(within(panel).getByText('rkap_long')).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: 'Tambah until_blank_rows(3)' })).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: 'Tambah langkah drop_rows (drop_regex)' })).toBeInTheDocument()
+    const kpi = screen.getByText('baris dibaca').closest('div[class*="grid"]')!
+    expect(panel.compareDocumentPosition(kpi) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('each fix button stages the suggestion for its node and opens Alur', async () => {
+    const { user } = setup(v1Job(), [], v1Routes())
+    await user.click(await screen.findByRole('button', { name: 'Tambah until_blank_rows(3)' }))
+    expect(location.hash).toBe('#/rkap/flow')
+    expect(JSON.parse(sessionStorage.getItem('mf-suggestion')!)).toMatchObject({ job: 'rkap', nodeId: 'src:rkap', notice: { code: 'source_rows_unread' } })
+    await user.click(screen.getByRole('button', { name: 'Tambah langkah drop_rows (drop_regex)' }))
+    expect(JSON.parse(sessionStorage.getItem('mf-suggestion')!)).toMatchObject({ nodeId: 'out:rkap_long', notice: { code: 'output_total_label' } })
+    sessionStorage.clear()
+  })
+
+  it('rows read says how many were detected but not read, and lost columns open a list by source', async () => {
+    const { user } = setup(v1Job(), [], v1Routes())
+    await screen.findByText('Run terakhir')
+    const kpi = (l: string) => screen.getByText(l).previousElementSibling?.textContent
+    expect(kpi('baris dibaca')).toBe('163 dari 406')
+    expect(kpi('kolom hilang')).toBe('2')
+    expect(screen.queryByRole('region', { name: 'Kolom hilang' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: /kolom hilang/ }))
+    const list = screen.getByRole('region', { name: 'Kolom hilang' })
+    expect(within(list).getByText('rkap')).toBeInTheDocument()
+    expect(within(list).getByText('Desain Harian')).toBeInTheDocument()
+    expect(within(list).getByText('81 nilai')).toBeInTheDocument()
+  })
+
+  it('the execution table has every node of the run plus overhead, and the rule and value of each check', async () => {
+    setup(v1Job(), [], v1Routes())
+    await screen.findByText('Run terakhir')
+    const table = screen.getByText('overhead / IO').closest('table')!
+    const names = within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)
+    expect(names).toEqual(['rkap', 'detail', 'long', 'ada_baris', 'rkap_long', 'overhead / IO'])
+    const rowOf = (n: string) => within(table).getByText(n).closest('tr')!
+    expect(within(rowOf('detail')).getByText('−5 baris')).toBeInTheDocument()
+    expect(within(rowOf('long')).getByText('158 → 1.747 · 465 sel kosong dibuang')).toBeInTheDocument()
+    expect(within(rowOf('overhead / IO')).getByText('0,11 s')).toBeInTheDocument()
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent).slice(0, 7)).toEqual(
+      expect.arrayContaining(['NODE', 'JENIS', 'BARIS MASUK', 'BARIS KELUAR', 'PERUBAHAN', 'DURASI']),
+    )
+    expect(await screen.findByText('row_count ≥ 100')).toBeInTheDocument()
+    const check = screen.getAllByText('ada_baris').map((e) => e.closest('tr')).find((r) => r && within(r).queryByText('row_count ≥ 100'))!
+    expect(within(check).getByText('1.747')).toBeInTheDocument()
+    expect(within(check).getByText('lolos')).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'PESAN' })).toBeNull()
+  })
+})
+
+describe('RunsPage: history panel', () => {
+  it('starts closed with fewer than 3 runs, opens and closes on demand; with 3 or more it starts open', async () => {
+    const { user } = setup(v1Job(), [], v1Routes())
+    expect(screen.queryByRole('listbox', { name: 'Riwayat run' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Buka riwayat run' }))
+    expect(screen.getByRole('listbox', { name: 'Riwayat run' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Tutup riwayat run' }))
+    expect(screen.queryByRole('listbox', { name: 'Riwayat run' })).toBeNull()
+  })
+
+  it('a failed run is red; an older run with a warning count is yellow in the list', async () => {
+    const j = job({ runs: [summary({ at: 'a', ref: 'v1', warnings: 2 }), summary({ at: 'b', ref: 'v2', status: 'failed' }), summary({ at: 'c', ref: 'v3' })] })
+    setup(j, [], v1Routes())
+    const opts = within(screen.getByRole('listbox', { name: 'Riwayat run' })).getAllByRole('option')
+    const level = (o: HTMLElement) => o.querySelector('[data-level]')!.getAttribute('data-level')
+    expect(opts.map(level)).toEqual(['ok', 'failed', 'warn'])
+    expect(within(opts[2]).getByText('ok · 2 peringatan')).toBeInTheDocument()
   })
 })

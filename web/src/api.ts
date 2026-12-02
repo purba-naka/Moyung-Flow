@@ -9,6 +9,8 @@ export interface RunSummary {
   rows: Record<string, number>; checks_failed: string[]; blocked: string[]; drift: string
   /** Present on newer history entries; older ones may lack them. */
   spec_sha256?: string; engine_version?: string
+  /** Counts, on history lines written by newer moyung. */
+  warnings?: number; lost?: number
   files?: Record<string, string>; names?: Record<string, string>
   nodes?: { id: string; rows_in: number; rows_out: number }[]
   outputs?: { name: string; path: string; format: string; rows: number; columns: number }[]
@@ -64,13 +66,17 @@ export interface FlowNode {
   kind: string; label: string; data: Record<string, unknown>; status?: string
 }
 export interface FlowGraph { nodes: FlowNode[]; edges: { id: string; source: string; target: string; table: string }[] }
-export interface NodeStat { id: string; kind: string; node: string; rows_in: number; rows_out: number; columns: number; seconds: number; note: string; schema_out: string[] }
+export interface NodeStat { id: string; kind: string; node: string; rows_in: number; rows_out: number; columns: number; seconds: number; note: string; schema_out: string[]; facts?: Record<string, number> }
 export interface CheckResult { name: string; kind: string; severity: 'error' | 'warn'; passed: boolean; bad_rows: number; message: string; seconds?: number }
+export interface Suggestion { action: 'set_region_end' | 'add_drop_rows'; params: Record<string, string | number> }
+/** A warning with a code, the node it is about and its numbers. Older runs only have `warnings` strings. */
+export interface Notice { code: string; where: string; node: string; text: string; params: Record<string, string | number>; suggestion?: Suggestion | null }
 export interface RunReport {
   status: RunStatus; issues: { where: string; message: string }[]; warnings: string[]
   nodes: NodeStat[]; outputs: { name: string; path: string; format: string; rows: number; columns: number; seconds?: number }[]
   seconds: number; checks: CheckResult[]; ref: string | null; spec_sha256: string; engine_version: string
   blocked: Record<string, string[]>
+  notices?: Notice[]
   verify: { status: string; checked: number; lost: unknown[]; excluded: unknown[]; skipped: unknown[] } | null
 }
 export interface ChatMsg { role: 'user' | 'assistant'; content: string; stopped?: string; trace?: TraceItem[]; tokens?: number }
@@ -116,7 +122,7 @@ export const api = {
     return call<ToolResult>('POST', `${j(id)}/files?role=${encodeURIComponent(role)}`, fd)
   },
   flow: (id: string) => call<FlowGraph>('GET', `${j(id)}/flow`),
-  spec: (id: string) => call<{ version: number; text: string }>('GET', `${j(id)}/spec`),
+  spec: (id: string, version = 0) => call<{ version: number; text: string }>('GET', `${j(id)}/spec${version ? `?version=${version}` : ''}`),
   saveSpec: (id: string, spec_json: string, note = '') => call<ToolResult>('PUT', `${j(id)}/spec`, { spec_json, note }),
   validate: (id: string, spec_json?: string) =>
     call<{ ok: boolean; text: string }>('POST', `${j(id)}/spec/validate`, spec_json ? { spec_json } : undefined),

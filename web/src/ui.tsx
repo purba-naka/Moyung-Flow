@@ -217,15 +217,26 @@ type Tone = 'neutral' | 'success' | 'warning' | 'error'
 const TONE_TEXT: Record<Tone, string> = { neutral: 'text-t1', success: 'text-success', warning: 'text-warning', error: 'text-error' }
 const TONE_ICON: Record<Tone, string> = { neutral: 'text-t3', success: 'text-success/80', warning: 'text-warning', error: 'text-error' }
 
-export function Kpi({ icon: Icon, value, label, tone = 'neutral', hint, mono = true }: { icon: LucideIcon; value: string; label: string; tone?: Tone; hint?: string; mono?: boolean }) {
-  const body = (
-    <div className="flex min-w-0 items-start gap-3 px-5 py-3.5" tabIndex={hint ? 0 : undefined}>
+export function Kpi({ icon: Icon, value, label, tone = 'neutral', hint, mono = true, onClick, expanded }: {
+  icon: LucideIcon; value: string; label: string; tone?: Tone; hint?: string; mono?: boolean
+  /** Makes the cell a button (the cell opens detail somewhere else on the page). */
+  onClick?: () => void; expanded?: boolean
+}) {
+  const inner = (
+    <>
       <Icon className={cn('mt-1 size-4 flex-none', TONE_ICON[tone])} />
       <div className="min-w-0">
         <div className={cn('text-xl leading-tight font-semibold tabular-nums', mono && 'font-mono', TONE_TEXT[tone])}>{value}</div>
         <div className="mt-0.5 truncate text-xs text-t3">{label}</div>
       </div>
-    </div>
+    </>
+  )
+  const body = onClick ? (
+    <button type="button" onClick={onClick} aria-expanded={expanded} className="flex w-full min-w-0 cursor-pointer items-start gap-3 px-5 py-3.5 text-left transition-colors hover:bg-raised/60">
+      {inner}
+    </button>
+  ) : (
+    <div className="flex min-w-0 items-start gap-3 px-5 py-3.5" tabIndex={hint ? 0 : undefined}>{inner}</div>
   )
   return hint ? <Tip content={hint}>{body}</Tip> : body
 }

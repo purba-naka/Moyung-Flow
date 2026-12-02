@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { PARTIAL_SPEC, approve, goJob, jobId, jobWithSpec, pollPause, runAndWait } from './helpers'
+import { PARTIAL_SPEC, approve, goJob, jobId, jobWithSpec, openHistory, pollPause, runAndWait } from './helpers'
 
 const kpi = (page: Page, label: string) => page.getByText(label, { exact: true }).locator('..')
 
@@ -15,13 +15,13 @@ test('runs page shows metrics, timeline, checks and history', async ({ page, req
   await goJob(page, id, 'runs')
 
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Run terakhir')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('partial')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('output dilewati')
   await expect(kpi(page, 'baris dibaca')).toContainText('3')
   await expect(kpi(page, 'baris ditulis')).toContainText('3')
   await expect(kpi(page, 'output ditulis')).toContainText('1 / 2')
-  await expect(kpi(page, 'check lolos')).toContainText('0 / 1')
+  await expect(kpi(page, 'pemeriksaan lolos')).toContainText('0 / 1')
 
-  const timeline = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'rows in' }) })
+  const timeline = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'BARIS MASUK' }) })
   for (const n of ['sales', 'big', 'all']) {
     await expect(timeline.getByRole('row').filter({ has: page.getByRole('cell', { name: n, exact: true }) })).toHaveCount(1)
   }
@@ -33,13 +33,14 @@ test('runs page shows metrics, timeline, checks and history', async ({ page, req
   await expect(few).toContainText('row_count')
   await expect(few).toContainText('expected at least 10')
 
+  await openHistory(page)
   const history = page.getByRole('listbox', { name: 'Riwayat run' })
   await expect(history.getByRole('option')).toHaveCount(2)
   await expect(history.getByRole('option').first()).toContainText('terakhir')
-  await expect(history.getByRole('option').nth(1)).toContainText('1 check gagal')
+  await expect(history.getByRole('option').nth(1)).toContainText('1 pemeriksaan gagal')
   await history.getByRole('option').nth(1).click()
   await expect(page.getByText('ringkasan run lama')).toBeVisible()
-  await expect(page.getByRole('row').filter({ hasText: 'big_out' })).toContainText('ditahan')
+  await expect(page.getByRole('row').filter({ hasText: 'big_out' })).toContainText('dilewati')
   await page.getByRole('button', { name: 'Ke run terakhir' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Run terakhir')
 })
@@ -55,6 +56,7 @@ test('BUG-E005 an older run started in the same second as the latest cannot be o
   }
   expect(runs.at(-1)!.at).toBe(runs.at(-2)!.at)
   await goJob(page, id, 'runs')
+  await openHistory(page)
   const history = page.getByRole('listbox', { name: 'Riwayat run' })
   await expect(history.getByRole('option')).toHaveCount(runs.length)
   await history.getByRole('option').nth(1).click()

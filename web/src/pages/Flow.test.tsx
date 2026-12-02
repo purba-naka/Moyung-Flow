@@ -424,3 +424,69 @@ describe('FlowPage redesign', () => {
     expect(await screen.findByRole('textbox', { name: 'Pesan untuk co-pilot' })).toHaveValue('Tentang node "clean": ')
   })
 })
+
+describe('FlowPage: a fix proposed by a run warning', () => {
+  const SPEC_WITH = {
+    version: 3,
+    text: JSON.stringify({
+      sources: { rkap: { file_role: 'rkap', region: { header_rows: 1, end: 'until_blank_rows(2)' } } },
+      steps: [{ id: 'clean', node: 'filter', inputs: ['rkap'], config: { where: 'nilai > 0' } }],
+      outputs: { hasil: { input: 'clean', format: 'csv' } },
+    }),
+  }
+  const stage = (notice: object, nodeId: string) => sessionStorage.setItem('mf-suggestion', JSON.stringify({ job: 'rkap', nodeId, notice }))
+  const READ = { code: 'source_rows_unread', where: 'sources.rkap', node: 'rkap', text: 't', params: { unread_rows: 243, blank_gap: 2 }, suggestion: { action: 'set_region_end', params: { end: 'until_blank_rows(3)' } } }
+  const TOTAL = { code: 'output_total_label', where: 'outputs.hasil', node: 'hasil', text: 't', params: { rows: 70, column: 'unit' }, suggestion: { action: 'add_drop_rows', params: { column: 'unit', drop_regex: '(?i)^total' } } }
+  const withSpec = (extra: Route[] = []) => routes({ extra: [{ path: '/api/jobs/rkap/spec', body: SPEC_WITH }, ...extra] })
+
+  afterEach(() => sessionStorage.clear())
+
+  it('opens on the node the warning is about, with the change prefilled and nothing saved yet', async () => {
+    stage(READ, 'src:rkap')
+    const { calls } = setup(job(), [], withSpec())
+    const card = await screen.findByRole('region', { name: 'Saran dari peringatan' })
+    expect(within(card).getByText('243 baris di bawah tabel tidak terbaca')).toBeInTheDocument()
+    expect(JSON.parse(within(card).getByLabelText('Perubahan yang diusulkan').textContent!)).toEqual({ sources: { rkap: { region: { end: 'until_blank_rows(3)' } } } })
+    expect(within(card).getByRole('button', { name: 'Tambah until_blank_rows(3)' })).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+    expect(sessionStorage.getItem('mf-suggestion')).toBeNull()
+  })
+
+  it('applying sends one patch that keeps the rest of the source, then reloads', async () => {
+    stage(READ, 'src:rkap')
+    const { user, calls, reload } = setup(job(), [], withSpec([{ method: 'PATCH', path: '/api/jobs/rkap/spec', body: { text: 'saved v4' } }]))
+    await user.click(await screen.findByRole('button', { name: 'Tambah until_blank_rows(3)' }))
+    await waitFor(() => expect(reload).toHaveBeenCalled())
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({
+      patch: { sources: { rkap: { file_role: 'rkap', region: { header_rows: 1, end: 'until_blank_rows(3)' } } } },
+      note: 'until_blank_rows(3) pada sumber rkap: baca baris di bawah celah kosong',
+    })
+  })
+
+  it('the total-label fix adds a drop_rows step before the output and rewires only that output', async () => {
+    stage(TOTAL, 'out:hasil')
+    const { user, calls } = setup(job(), [], withSpec([{ method: 'PATCH', path: '/api/jobs/rkap/spec', body: { text: 'saved v4' } }]))
+    await user.click(await screen.findByRole('button', { name: 'Tambah langkah drop_rows (drop_regex)' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({
+      patch: {
+        steps: [{ id: 'tanpa_total', node: 'drop_rows', inputs: ['clean'], config: { column: 'unit', drop_regex: '(?i)^total' } }],
+        outputs: { hasil: { input: 'tanpa_total', format: 'csv' } },
+      },
+    })
+  })
+
+  it('dismissing removes the card; a fix for another job or none at all shows no card', async () => {
+    stage(READ, 'src:rkap')
+    const { user } = setup(job(), [], withSpec())
+    await user.click(await screen.findByRole('button', { name: 'Abaikan' }))
+    expect(screen.queryByRole('region', { name: 'Saran dari peringatan' })).toBeNull()
+  })
+
+  it('says so when the node is gone from the spec', async () => {
+    stage({ ...READ, node: 'hilang' }, 'src:rkap')
+    setup(job(), [], withSpec())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sumber "hilang" tidak ada di spec sekarang.')
+    expect(screen.getByRole('button', { name: 'Tambah until_blank_rows(3)' })).toBeDisabled()
+  })
+})

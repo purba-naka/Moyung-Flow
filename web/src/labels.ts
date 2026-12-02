@@ -61,3 +61,54 @@ export const TXT = {
   condition: 'kondisi',
   sheet: 'lembar',
 }
+
+export const RUN_LEVEL_LABEL = {
+  ok: 'ok',
+  partial: 'sebagian',
+  failed: 'gagal',
+  warnings: (n: number) => `${n} peringatan`,
+  lost: (n: number) => `${n} kolom hilang`,
+  blocked: (n: number) => `${n} output dilewati`,
+}
+
+export const NOTICE_TEXT = {
+  source_rows_unread: {
+    title: (p: Record<string, string | number>, fmt: (n: number) => string) => `${fmt(Number(p.unread_rows))} baris di bawah tabel tidak terbaca`,
+    impact: (p: Record<string, string | number>, fmt: (n: number) => string) =>
+      `Pembacaan berhenti setelah ${p.blank_gap} baris kosong; ${fmt(Number(p.unread_rows))} baris terisi di bawahnya tidak ikut diproses.`,
+  },
+  output_total_label: {
+    title: (p: Record<string, string | number>, fmt: (n: number) => string) => `${fmt(Number(p.rows))} baris total ikut masuk output`,
+    impact: (p: Record<string, string | number>) => `Kolom "${p.column}" memuat label total/jumlah; angkanya bisa terhitung dua kali.`,
+  },
+  excel_errors: {
+    title: (p: Record<string, string | number>, fmt: (n: number) => string) => `${fmt(Number(p.cells))} sel berisi error Excel`,
+    impact: () => 'Sel itu dibaca sebagai kosong. Perbaiki di workbook atau isi dengan fill_missing.',
+  },
+  merged_cells: {
+    title: (p: Record<string, string | number>, fmt: (n: number) => string) => `${fmt(Number(p.cells))} sel gabungan melintasi beberapa baris data`,
+    impact: () => 'Hanya baris pertama yang berisi nilai; sisanya terbaca kosong. Gunakan fill_down pada kolom itu.',
+  },
+  header_in_data: {
+    title: () => 'Header menjangkau baris data',
+    impact: (p: Record<string, string | number>) => `header_rows ${p.header_rows} mencapai baris ${p.row} lembar "${p.sheet}"; nilai data menjadi nama kolom.`,
+  },
+  nan_values: {
+    title: (p: Record<string, string | number>, fmt: (n: number) => string) => `${fmt(Number(p.values))} nilai NaN di kolom "${p.column}"`,
+    impact: () => 'Teks seperti "NaN" terbaca sebagai angka. Saring atau perbaiki.',
+  },
+} as const
+
+export const SUGGESTION_LABEL = {
+  set_region_end: (p: Record<string, string | number>) => `Tambah ${p.end}`,
+  add_drop_rows: () => 'Tambah langkah drop_rows (drop_regex)',
+}
+
+export const ROW_CHANGE = {
+  none: '—',
+  rowsDropped: (n: string) => `−${n} baris`,
+  rowsAdded: (n: string) => `+${n} baris`,
+  emptyCells: (n: string) => `${n} sel kosong dibuang`,
+}
+
+export const CHECK_RESULT = { passed: 'lolos', failed: 'gagal', warned: 'peringatan' }
