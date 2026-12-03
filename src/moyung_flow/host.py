@@ -12,6 +12,7 @@ checks, so the UI never shows a gate or a number moyung would disagree with:
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from moyung.hitl import gate
@@ -26,6 +27,9 @@ from moyung.state import StateError, open_ref
 from moyung.tablefile import TableFile
 from moyung.tools import JobTools, _drift_ref
 
+from moyung_flow import telemetry
+from moyung_flow.cache import LRU, single_flight
+
 RUN_GATES = ("after_propose_datasets", "after_spec")
 EDITABLE_KNOWLEDGE = ("brief", "glossary", "rules", "target_schema")
 
@@ -36,6 +40,12 @@ def _version(tools: JobTools) -> int:
 
 
 def gates(tools: JobTools) -> dict[str, Any]:
+    """Timed wrapper (Server-Timing `gates`); see `_gates`."""
+    with telemetry.timer("gates"):
+        return _gates(tools)
+
+
+def _gates(tools: JobTools) -> dict[str, Any]:
     """Every checkpoint that matters for the current spec, with whether it blocks now.
 
     `blocks` says what it holds back: "run" (run_pipeline refuses) or "load" (plan_load
@@ -74,7 +84,8 @@ def gates(tools: JobTools) -> dict[str, Any]:
         files = None
         errors.append(str(e))
     if files and s.binds:
-        bound = rebind(spec, files, s.binds)
+        with telemetry.timer("rebind"):
+            bound = rebind(spec, files, s.binds)
         drifted = tools._drifted(bound, spec, files)
         if drifted:
             dref = _drift_ref(drifted, tools._source_shas(spec, files))
@@ -120,8 +131,31 @@ def _file(tools: JobTools, file: str) -> tuple[str, Any]:
     raise StateError(f"no file {file!r}")
 
 
-def profile(tools: JobTools, file: str, ref: str = "") -> dict[str, Any]:
-    """The full profile of one table as data: a CSV/Parquet/JSON file, or a workbook region."""
+def profile(tools: JobTools, file: str, ref: str = "", cache: LRU | None = None) -> dict[str, Any]:
+    """Display-only profile cache keyed (sha, ref, file stat); never used by run/load gates."""
+    if cache is None:
+        return _profile(tools, file, ref)
+    key = None
+    for i, f in enumerate(tools.job.state.files, start=1):
+        if file.upper() == f"F{i}" or file in (f.id, f.filename):
+            try:
+                p = tools.provider.open(f.id)
+                st = p.stat()
+            except (StateError, OSError):
+                break
+            key = (f.sha256, f"F{i}", ref.upper(), st.st_size, st.st_mtime_ns)
+            break
+    if key is None:
+        return _profile(tools, file, ref)
+    hit = cache.get(key)
+    if hit is not None:
+        return hit
+    out = single_flight(("profile", *key), lambda: _profile(tools, file, ref))
+    cache.put(key, out, len(json.dumps(out, default=str)) + 200)
+    return out
+
+
+def _profile(tools: JobTools, file: str, ref: str = "") -> dict[str, Any]:
     from moyung.inspect.tables import load_region
 
     fid, f = _file(tools, file)

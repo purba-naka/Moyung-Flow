@@ -1,0 +1,88 @@
+{
+  "$comment": "Single source of perf budgets (.performance-optimization/13-continuous.md section 1). Budgets only move tighter; every change appends {date,key,old,new,by} to ratchetLog. ceiling = enforced today, target = asserted by the strict-xfail test of the backlog item.",
+  "version": 1,
+  "ratchetLog": [],
+  "backendCounts": {
+    "jobsList.sourceLoadsPerProject": {"ceiling": 1, "target": 0, "item": "W1-4", "test": "test_jobs_list_loads_no_sources"},
+    "jobsList.connectsPerProject": {"ceiling": 1, "slack": 2, "item": "W1-4"},
+    "gates.repeat.sourceLoads": {"ceiling": 1, "target": 0, "item": "W1-4", "test": "test_gates_repeat_is_cached"},
+    "gates.repeat.connects": {"ceiling": 2, "target": 0, "item": "W1-4"},
+    "run.sourceLoads": {"ceiling": 2, "target": 1, "item": "W2-4", "test": "test_run_loads_source_once"},
+    "run.connects.2step": {"ceiling": 12, "item": "W2-1"},
+    "validate.connectsPerStep": {"ceiling": 3.5, "target": "c(12) <= c(2)+2", "item": "W2-1", "test": "test_validate_connections_constant_in_steps"},
+    "profile.repeat.sourceLoads": {"ceiling": 1, "target": 0, "item": "W1-6", "test": "test_profile_repeat_loads_nothing"}
+  },
+  "frontendCounts": {
+    "flowOpen.apiCalls": {"ceiling": 10, "target": 7, "item": "W3-1"},
+    "flowOpen.gatesCalls": {"ceiling": 2, "target": 1, "item": "W3-1", "test": "flow open: gates and job fetched exactly once"},
+    "flowOpen.sseStreams": {"ceiling": 1},
+    "idleFlow10s.requests": {"ceiling": 0},
+    "projects.jobsCalls": {"ceiling": 1},
+    "runFinished.gatesReloads": {"ceiling": 2, "target": 1, "item": "W3-2"}
+  },
+  "bundle": {
+    "maxGrowthPct": 5,
+    "max": {
+      "mainJsGz": 145000,
+      "flowJsGz": 135000,
+      "cssGz": 24000,
+      "totalJsGz": 335000,
+      "largestLazyChunkGz": 15000,
+      "fontsBytes": 110000,
+      "nonLatinFontFiles": 0
+    },
+    "knownOver": {"fontsBytes": "W3-9", "nonLatinFontFiles": "W3-9"},
+    "targets": {"mainJsGz": 120000}
+  },
+  "timing": {
+    "api": {
+      "jobsList.ratio30to3": {"budget": 9, "warm": 9, "target": 3, "item": "W1-4"},
+      "jobsList.30.ms": {"budget": 1000, "target": 300, "item": "W1-4"},
+      "lightGet.ms": {"budget": 100, "target": 20},
+      "gates.ms": {"budget": 500, "target": 20, "item": "W1-4"},
+      "validate.2step.ms": {"budget": 1200, "target": 100, "item": "W2-1"},
+      "run.10k.ms": {"budget": 4000, "target": 600, "item": "W2-1,W2-4"},
+      "sseStorm.newTab.ms": {"budget": null, "target": 100, "xfail": true, "item": "W1-1"},
+      "sseStorm.health.ms": {"budget": 200, "target": 20}
+    },
+    "web": {
+      "flow.readyMs": 2500,
+      "flow.fcpMs": 1000,
+      "flow.lcpMs": 2000,
+      "flow.longTaskMs": 300,
+      "projects.readyMs": 2500,
+      "projects.lcpMs": 2500,
+      "lhci.performance": 0.85,
+      "lhci.cls": 0.1,
+      "targets": {"flow.readyMs": 800, "flow.lcpMs": 400, "projects33.lcpMs": 1000, "lhci.performance": 0.95}
+    }
+  },
+  "load": {
+    "stress30.allEndpointsP95Ms": 1000,
+    "sseBurst60.newTabMs": 100,
+    "soak.rssSlopeMbPerMin": 0.5,
+    "peak.errorPct": 0.5,
+    "stress40.threadsMax": 1000,
+    "stress40.handlesMax": 3000
+  },
+  "slo": {
+    "projects_list": {"thresholdMs": 1000, "objective": 0.95, "target": {"thresholdMs": 500, "objective": 0.99}},
+    "open_flow": {"thresholdMs": 300, "objective": 0.99},
+    "run_pipeline": {"thresholdMs": 30000, "objective": 0.99},
+    "chat_turn": {"thresholdMs": 30000, "objective": 0.95},
+    "sse_delivery": {"thresholdMs": 1000, "objective": 0.99},
+    "availability": {"objective": 0.999}
+  },
+  "symptoms": {
+    "projectsListP95Ms": 2000,
+    "endpointP95Ms": 1000,
+    "sseStreamsOpenWarnOffset": -4,
+    "threadpoolBorrowedCrit": 32,
+    "llmP95Ms": 60000,
+    "threadsCrit": 1000,
+    "handlesCrit": 3000,
+    "rssWarnMb": 600,
+    "rssSlopeWarnMbPerMin": 1.0,
+    "runFailuresPerHour": 3
+  }
+}

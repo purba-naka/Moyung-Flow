@@ -1,0 +1,1476 @@
+{
+ "stages": {
+  "idle": {
+   "dur_s": 5.988560300000245,
+   "rps": 0.16698504313298124,
+   "n": 1,
+   "err": 0,
+   "err_pct": 0.0,
+   "endpoints": {
+    "health (probe 1/s)": {
+     "codes": {},
+     "n": 1,
+     "rps": 0.16698504313298124,
+     "err": 0,
+     "conflict": 0,
+     "p50": 11.720200000127079,
+     "p95": 11.720200000127079,
+     "p99": 11.720200000127079,
+     "max": 11.720200000127079
+    }
+   },
+   "res": {
+    "cpu": [
+     0.9400000000000001,
+     4.7
+    ],
+    "rss_mb": [
+     105.97734375,
+     105.98046875
+    ],
+    "threads": [
+     7,
+     7
+    ],
+    "handles": [
+     201.2,
+     202
+    ]
+   }
+  },
+  "stuck-chats4": {
+   "dur_s": 24.85927360000096,
+   "rps": 2.0917747170214174,
+   "n": 52,
+   "err": 0,
+   "err_pct": 0.0,
+   "endpoints": {
+    "health (probe 1/s)": {
+     "codes": {},
+     "n": 24,
+     "rps": 0.9654344847791156,
+     "err": 0,
+     "conflict": 0,
+     "p50": 3.663250000499829,
+     "p95": 12.204020000172022,
+     "p99": 13.332139000449388,
+     "max": 13.642800000525312
+    },
+    "GET runs/last": {
+     "codes": {},
+     "n": 12,
+     "rps": 0.4827172423895578,
+     "err": 0,
+     "conflict": 0,
+     "p50": 17.570749999322288,
+     "p95": 22.099630000957404,
+     "p99": 22.551686001606868,
+     "max": 22.664700001769233
+    },
+    "GET job": {
+     "codes": {},
+     "n": 12,
+     "rps": 0.4827172423895578,
+     "err": 0,
+     "conflict": 0,
+     "p50": 19.241849999161786,
+     "p95": 35.807915000623325,
+     "p99": 36.237663001084,
+     "max": 36.34510000119917
+    },
+    "POST chat": {
+     "codes": {},
+     "n": 4,
+     "rps": 0.16090574746318595,
+     "err": 0,
+     "conflict": 0,
+     "p50": 20046.303799999805,
+     "p95": 20051.698889998534,
+     "p99": 20052.16609799836,
+     "max": 20052.282899998318
+    }
+   },
+   "res": {
+    "cpu": [
+     2.1625,
+     6.2
+    ],
+    "rss_mb": [
+     106.77718098958333,
+     106.83984375
+    ],
+    "threads": [
+     11.375,
+     12
+    ],
+    "handles": [
+     240.41666666666666,
+     242
+    ]
+   }
+  },
+  "stuck-chats20": {
+   "dur_s": 60.62707629999932,
+   "rps": 1.715405167905172,
+   "n": 104,
+   "err": 12,
+   "err_pct": 11.538461538461538,
+   "endpoints": {
+    "health (probe 1/s)": {
+     "codes": {},
+     "n": 60,
+     "rps": 0.9896568276375992,
+     "err": 0,
+     "conflict": 0,
+     "p50": 2.605349999612372,
+     "p95": 8.796644999620177,
+     "p99": 12.298798999872814,
+     "max": 12.572499999805586
+    },
+    "GET runs/last": {
+     "codes": {},
+     "n": 12,
+     "rps": 0.19793136552751983,
+     "err": 0,
+     "conflict": 0,
+     "p50": 17.289500000515545,
+     "p95": 25.271059999340647,
+     "p99": 26.899411998510917,
+     "max": 27.30649999830348
+    },
+    "GET job": {
+     "codes": {},
+     "n": 12,
+     "rps": 0.19793136552751983,
+     "err": 0,
+     "conflict": 0,
+     "p50": 21.144350000213308,
+     "p95": 38.483115000417456,
+     "p99": 40.31734299933305,
+     "max": 40.77589999906195
+    },
+    "POST chat": {
+     "codes": {
+      "ReadTimeout": 12
+     },
+     "n": 20,
+     "rps": 0.32988560921253307,
+     "err": 12,
+     "conflict": 0,
+     "p50": 60036.74825000053,
+     "p95": 60040.77738999913,
+     "p99": 60041.76219799963,
+     "max": 60042.00839999976
+    }
+   },
+   "res": {
+    "cpu": [
+     1.74,
+     9.2
+    ],
+    "rss_mb": [
+     107.21438802083334,
+     107.359375
+    ],
+    "threads": [
+     9.25,
+     13
+    ],
+    "handles": [
+     258.65,
+     282
+    ]
+   }
+  },
+  "stuck-chats45": {
+   "dur_s": 61.15329220000058,
+   "rps": 2.109453070459529,
+   "n": 129,
+   "err": 41,
+   "err_pct": 31.782945736434108,
+   "endpoints": {
+    "health (probe 1/s)": {
+     "codes": {},
+     "n": 60,
+     "rps": 0.9811409630044322,
+     "err": 0,
+     "conflict": 0,
+     "p50": 3.6880500010738615,
+     "p95": 4.664630000661405,
+     "p99": 11.661442998829441,
+     "max": 11.869299998579663
+    },
+    "GET runs/last": {
+     "codes": {},
+     "n": 12,
+     "rps": 0.19622819260088645,
+     "err": 0,
+     "conflict": 0,
+     "p50": 17.33215000058408,
+     "p95": 20.78414999969027,
+     "p99": 21.186749999124004,
+     "max": 21.287399998982437
+    },
+    "GET job": {
+     "codes": {},
+     "n": 12,
+     "rps": 0.19622819260088645,
+     "err": 0,
+     "conflict": 0,
+     "p50": 21.629699999721197,
+     "p95": 31.76585500023066,
+     "p99": 32.17941100065218,
+     "max": 32.28280000075756
+    },
+    "POST chat": {
+     "codes": {
+      "ReadTimeout": 41
+     },
+     "n": 45,
+     "rps": 0.7358557222533242,
+     "err": 41,
+     "conflict": 0,
+     "p50": 60052.16509999991,
+     "p95": 60056.74721999967,
+     "p99": 60057.33318800041,
+     "max": 60057.58609999975
+    }
+   },
+   "res": {
+    "cpu": [
+     2.0338709677419353,
+     18.5
+    ],
+    "rss_mb": [
+     108.01039566532258,
+     108.17578125
+    ],
+    "threads": [
+     9.370967741935484,
+     14
+    ],
+    "handles": [
+     285.9193548387097,
+     313
+    ]
+   }
+  }
+ },
+ "samples": [
+  {
+   "t": 1.0,
+   "stage": "idle",
+   "cpu": 0.0,
+   "rss_mb": 105.97265625,
+   "threads": 7,
+   "handles": 201
+  },
+  {
+   "t": 2.0,
+   "stage": "idle",
+   "cpu": 0.0,
+   "rss_mb": 105.97265625,
+   "threads": 7,
+   "handles": 201
+  },
+  {
+   "t": 3.0,
+   "stage": "idle",
+   "cpu": 4.7,
+   "rss_mb": 105.98046875,
+   "threads": 7,
+   "handles": 201
+  },
+  {
+   "t": 4.0,
+   "stage": "idle",
+   "cpu": 0.0,
+   "rss_mb": 105.98046875,
+   "threads": 7,
+   "handles": 201
+  },
+  {
+   "t": 6.0,
+   "stage": "idle",
+   "cpu": 0.0,
+   "rss_mb": 105.98046875,
+   "threads": 7,
+   "handles": 202
+  },
+  {
+   "t": 7.0,
+   "stage": "stuck-chats4",
+   "cpu": 3.1,
+   "rss_mb": 106.390625,
+   "threads": 10,
+   "handles": 228
+  },
+  {
+   "t": 8.0,
+   "stage": "stuck-chats4",
+   "cpu": 3.1,
+   "rss_mb": 106.47265625,
+   "threads": 11,
+   "handles": 234
+  },
+  {
+   "t": 9.0,
+   "stage": "stuck-chats4",
+   "cpu": 1.5,
+   "rss_mb": 106.7578125,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 10.0,
+   "stage": "stuck-chats4",
+   "cpu": 0.0,
+   "rss_mb": 106.7578125,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 11.0,
+   "stage": "stuck-chats4",
+   "cpu": 1.5,
+   "rss_mb": 106.78515625,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 12.1,
+   "stage": "stuck-chats4",
+   "cpu": 1.5,
+   "rss_mb": 106.78515625,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 13.1,
+   "stage": "stuck-chats4",
+   "cpu": 6.2,
+   "rss_mb": 106.79296875,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 14.1,
+   "stage": "stuck-chats4",
+   "cpu": 0.0,
+   "rss_mb": 106.79296875,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 15.1,
+   "stage": "stuck-chats4",
+   "cpu": 1.6,
+   "rss_mb": 106.8125,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 16.1,
+   "stage": "stuck-chats4",
+   "cpu": 0.0,
+   "rss_mb": 106.8125,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 17.1,
+   "stage": "stuck-chats4",
+   "cpu": 1.5,
+   "rss_mb": 106.82421875,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 18.2,
+   "stage": "stuck-chats4",
+   "cpu": 4.6,
+   "rss_mb": 106.82421875,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 19.2,
+   "stage": "stuck-chats4",
+   "cpu": 1.5,
+   "rss_mb": 106.83203125,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 20.2,
+   "stage": "stuck-chats4",
+   "cpu": 1.5,
+   "rss_mb": 106.83203125,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 21.2,
+   "stage": "stuck-chats4",
+   "cpu": 4.5,
+   "rss_mb": 106.83203125,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 22.2,
+   "stage": "stuck-chats4",
+   "cpu": 1.5,
+   "rss_mb": 106.83203125,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 23.3,
+   "stage": "stuck-chats4",
+   "cpu": 6.1,
+   "rss_mb": 106.83203125,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 24.3,
+   "stage": "stuck-chats4",
+   "cpu": 0.0,
+   "rss_mb": 106.83203125,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 25.3,
+   "stage": "stuck-chats4",
+   "cpu": 3.1,
+   "rss_mb": 106.83984375,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 26.3,
+   "stage": "stuck-chats4",
+   "cpu": 0.0,
+   "rss_mb": 106.83984375,
+   "threads": 12,
+   "handles": 242
+  },
+  {
+   "t": 27.3,
+   "stage": "stuck-chats4",
+   "cpu": 3.0,
+   "rss_mb": 106.7890625,
+   "threads": 9,
+   "handles": 238
+  },
+  {
+   "t": 28.4,
+   "stage": "stuck-chats4",
+   "cpu": 4.5,
+   "rss_mb": 106.7890625,
+   "threads": 9,
+   "handles": 238
+  },
+  {
+   "t": 29.4,
+   "stage": "stuck-chats4",
+   "cpu": 1.6,
+   "rss_mb": 106.796875,
+   "threads": 9,
+   "handles": 238
+  },
+  {
+   "t": 30.4,
+   "stage": "stuck-chats4",
+   "cpu": 0.0,
+   "rss_mb": 106.796875,
+   "threads": 9,
+   "handles": 238
+  },
+  {
+   "t": 31.4,
+   "stage": "stuck-chats20",
+   "cpu": 9.2,
+   "rss_mb": 107.04296875,
+   "threads": 13,
+   "handles": 280
+  },
+  {
+   "t": 32.4,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.0625,
+   "threads": 13,
+   "handles": 280
+  },
+  {
+   "t": 33.4,
+   "stage": "stuck-chats20",
+   "cpu": 4.6,
+   "rss_mb": 107.34375,
+   "threads": 13,
+   "handles": 282
+  },
+  {
+   "t": 34.5,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.34375,
+   "threads": 13,
+   "handles": 282
+  },
+  {
+   "t": 35.5,
+   "stage": "stuck-chats20",
+   "cpu": 1.6,
+   "rss_mb": 107.34765625,
+   "threads": 13,
+   "handles": 282
+  },
+  {
+   "t": 36.5,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.34765625,
+   "threads": 13,
+   "handles": 282
+  },
+  {
+   "t": 37.5,
+   "stage": "stuck-chats20",
+   "cpu": 3.1,
+   "rss_mb": 107.359375,
+   "threads": 13,
+   "handles": 282
+  },
+  {
+   "t": 38.5,
+   "stage": "stuck-chats20",
+   "cpu": 3.1,
+   "rss_mb": 107.359375,
+   "threads": 13,
+   "handles": 282
+  },
+  {
+   "t": 39.5,
+   "stage": "stuck-chats20",
+   "cpu": 3.1,
+   "rss_mb": 107.359375,
+   "threads": 13,
+   "handles": 282
+  },
+  {
+   "t": 40.5,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.359375,
+   "threads": 13,
+   "handles": 282
+  },
+  {
+   "t": 41.5,
+   "stage": "stuck-chats20",
+   "cpu": 4.7,
+   "rss_mb": 107.21484375,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 42.5,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.21484375,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 43.5,
+   "stage": "stuck-chats20",
+   "cpu": 6.1,
+   "rss_mb": 107.2265625,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 44.6,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.2265625,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 45.6,
+   "stage": "stuck-chats20",
+   "cpu": 1.5,
+   "rss_mb": 107.2265625,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 46.6,
+   "stage": "stuck-chats20",
+   "cpu": 1.5,
+   "rss_mb": 107.2265625,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 47.6,
+   "stage": "stuck-chats20",
+   "cpu": 1.5,
+   "rss_mb": 107.2265625,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 48.6,
+   "stage": "stuck-chats20",
+   "cpu": 4.7,
+   "rss_mb": 107.2265625,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 49.7,
+   "stage": "stuck-chats20",
+   "cpu": 1.5,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 50.7,
+   "stage": "stuck-chats20",
+   "cpu": 1.5,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 51.7,
+   "stage": "stuck-chats20",
+   "cpu": 6.2,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 52.7,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 53.7,
+   "stage": "stuck-chats20",
+   "cpu": 4.5,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 54.7,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 262
+  },
+  {
+   "t": 55.7,
+   "stage": "stuck-chats20",
+   "cpu": 1.6,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 260
+  },
+  {
+   "t": 56.7,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 256
+  },
+  {
+   "t": 57.7,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 256
+  },
+  {
+   "t": 58.8,
+   "stage": "stuck-chats20",
+   "cpu": 3.1,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 256
+  },
+  {
+   "t": 59.8,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 256
+  },
+  {
+   "t": 60.8,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 256
+  },
+  {
+   "t": 61.8,
+   "stage": "stuck-chats20",
+   "cpu": 1.6,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 256
+  },
+  {
+   "t": 62.8,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 256
+  },
+  {
+   "t": 63.8,
+   "stage": "stuck-chats20",
+   "cpu": 3.1,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 256
+  },
+  {
+   "t": 64.8,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 256
+  },
+  {
+   "t": 65.8,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.23046875,
+   "threads": 9,
+   "handles": 256
+  },
+  {
+   "t": 66.9,
+   "stage": "stuck-chats20",
+   "cpu": 1.5,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 251
+  },
+  {
+   "t": 67.9,
+   "stage": "stuck-chats20",
+   "cpu": 1.5,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 251
+  },
+  {
+   "t": 68.9,
+   "stage": "stuck-chats20",
+   "cpu": 4.6,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 251
+  },
+  {
+   "t": 69.9,
+   "stage": "stuck-chats20",
+   "cpu": 1.5,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 251
+  },
+  {
+   "t": 71.0,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 251
+  },
+  {
+   "t": 72.0,
+   "stage": "stuck-chats20",
+   "cpu": 4.6,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 251
+  },
+  {
+   "t": 73.0,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 251
+  },
+  {
+   "t": 74.0,
+   "stage": "stuck-chats20",
+   "cpu": 4.6,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 251
+  },
+  {
+   "t": 75.0,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 251
+  },
+  {
+   "t": 76.0,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 251
+  },
+  {
+   "t": 77.0,
+   "stage": "stuck-chats20",
+   "cpu": 1.6,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 78.1,
+   "stage": "stuck-chats20",
+   "cpu": 1.5,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 79.1,
+   "stage": "stuck-chats20",
+   "cpu": 4.6,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 80.1,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 81.1,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 82.1,
+   "stage": "stuck-chats20",
+   "cpu": 1.6,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 83.1,
+   "stage": "stuck-chats20",
+   "cpu": 1.5,
+   "rss_mb": 107.16796875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 84.2,
+   "stage": "stuck-chats20",
+   "cpu": 4.5,
+   "rss_mb": 107.171875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 85.2,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.171875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 86.2,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.171875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 87.2,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.171875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 88.2,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.171875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 89.2,
+   "stage": "stuck-chats20",
+   "cpu": 3.0,
+   "rss_mb": 107.171875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 90.2,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.171875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 91.3,
+   "stage": "stuck-chats20",
+   "cpu": 0.0,
+   "rss_mb": 107.171875,
+   "threads": 8,
+   "handles": 247
+  },
+  {
+   "t": 92.3,
+   "stage": "stuck-chats45",
+   "cpu": 18.5,
+   "rss_mb": 107.84765625,
+   "threads": 14,
+   "handles": 311
+  },
+  {
+   "t": 93.3,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.8515625,
+   "threads": 14,
+   "handles": 311
+  },
+  {
+   "t": 94.3,
+   "stage": "stuck-chats45",
+   "cpu": 4.7,
+   "rss_mb": 108.125,
+   "threads": 14,
+   "handles": 313
+  },
+  {
+   "t": 95.3,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 108.125,
+   "threads": 14,
+   "handles": 313
+  },
+  {
+   "t": 96.3,
+   "stage": "stuck-chats45",
+   "cpu": 3.0,
+   "rss_mb": 108.14453125,
+   "threads": 14,
+   "handles": 313
+  },
+  {
+   "t": 97.4,
+   "stage": "stuck-chats45",
+   "cpu": 1.5,
+   "rss_mb": 108.14453125,
+   "threads": 14,
+   "handles": 313
+  },
+  {
+   "t": 98.4,
+   "stage": "stuck-chats45",
+   "cpu": 1.5,
+   "rss_mb": 108.16015625,
+   "threads": 14,
+   "handles": 313
+  },
+  {
+   "t": 99.4,
+   "stage": "stuck-chats45",
+   "cpu": 4.5,
+   "rss_mb": 108.16015625,
+   "threads": 14,
+   "handles": 313
+  },
+  {
+   "t": 100.4,
+   "stage": "stuck-chats45",
+   "cpu": 1.6,
+   "rss_mb": 108.17578125,
+   "threads": 14,
+   "handles": 313
+  },
+  {
+   "t": 101.4,
+   "stage": "stuck-chats45",
+   "cpu": 4.6,
+   "rss_mb": 108.17578125,
+   "threads": 14,
+   "handles": 313
+  },
+  {
+   "t": 102.5,
+   "stage": "stuck-chats45",
+   "cpu": 1.5,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 103.5,
+   "stage": "stuck-chats45",
+   "cpu": 1.5,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 104.5,
+   "stage": "stuck-chats45",
+   "cpu": 6.2,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 105.5,
+   "stage": "stuck-chats45",
+   "cpu": 1.5,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 106.5,
+   "stage": "stuck-chats45",
+   "cpu": 1.5,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 107.5,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 108.6,
+   "stage": "stuck-chats45",
+   "cpu": 3.1,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 109.6,
+   "stage": "stuck-chats45",
+   "cpu": 4.6,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 110.6,
+   "stage": "stuck-chats45",
+   "cpu": 1.5,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 111.6,
+   "stage": "stuck-chats45",
+   "cpu": 1.6,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 112.6,
+   "stage": "stuck-chats45",
+   "cpu": 3.0,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 113.6,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 114.7,
+   "stage": "stuck-chats45",
+   "cpu": 3.1,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 115.7,
+   "stage": "stuck-chats45",
+   "cpu": 1.6,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 288
+  },
+  {
+   "t": 116.7,
+   "stage": "stuck-chats45",
+   "cpu": 3.0,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 286
+  },
+  {
+   "t": 117.7,
+   "stage": "stuck-chats45",
+   "cpu": 1.5,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 286
+  },
+  {
+   "t": 118.7,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 286
+  },
+  {
+   "t": 119.7,
+   "stage": "stuck-chats45",
+   "cpu": 3.1,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 286
+  },
+  {
+   "t": 120.8,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 286
+  },
+  {
+   "t": 121.8,
+   "stage": "stuck-chats45",
+   "cpu": 4.6,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 286
+  },
+  {
+   "t": 122.8,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 286
+  },
+  {
+   "t": 123.8,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 286
+  },
+  {
+   "t": 124.8,
+   "stage": "stuck-chats45",
+   "cpu": 3.0,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 286
+  },
+  {
+   "t": 125.8,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 286
+  },
+  {
+   "t": 126.8,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 108.02734375,
+   "threads": 9,
+   "handles": 286
+  },
+  {
+   "t": 127.9,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 128.9,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 129.9,
+   "stage": "stuck-chats45",
+   "cpu": 4.7,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 130.9,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 131.9,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 132.9,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 133.9,
+   "stage": "stuck-chats45",
+   "cpu": 1.5,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 134.9,
+   "stage": "stuck-chats45",
+   "cpu": 6.2,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 136.0,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 137.0,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 138.0,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 139.0,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 140.0,
+   "stage": "stuck-chats45",
+   "cpu": 3.1,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 141.0,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 281
+  },
+  {
+   "t": 142.0,
+   "stage": "stuck-chats45",
+   "cpu": 3.1,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 278
+  },
+  {
+   "t": 143.0,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 278
+  },
+  {
+   "t": 144.0,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 278
+  },
+  {
+   "t": 145.0,
+   "stage": "stuck-chats45",
+   "cpu": 3.1,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 278
+  },
+  {
+   "t": 146.0,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 278
+  },
+  {
+   "t": 147.0,
+   "stage": "stuck-chats45",
+   "cpu": 1.6,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 278
+  },
+  {
+   "t": 148.1,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 278
+  },
+  {
+   "t": 149.1,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 278
+  },
+  {
+   "t": 150.1,
+   "stage": "stuck-chats45",
+   "cpu": 3.1,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 278
+  },
+  {
+   "t": 151.1,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 278
+  },
+  {
+   "t": 152.1,
+   "stage": "stuck-chats45",
+   "cpu": 3.1,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 237
+  },
+  {
+   "t": 153.1,
+   "stage": "stuck-chats45",
+   "cpu": 10.8,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 237
+  },
+  {
+   "t": 154.1,
+   "stage": "stuck-chats45",
+   "cpu": 0.0,
+   "rss_mb": 107.96484375,
+   "threads": 8,
+   "handles": 235
+  }
+ ],
+ "probes": [],
+ "meta": {
+  "scenario": "chatstuck",
+  "proto": true,
+  "seed": 53,
+  "home": "C:\\Users\\ggnpg\\AppData\\Local\\Temp\\mf-lt-umx_qau3\\home"
+ }
+}

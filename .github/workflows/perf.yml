@@ -1,0 +1,164 @@
+# Performance regression gates (plan: .performance-optimization/11-regression-testing.md).
+# PR / push: deterministic checks only (work counts, request counts, bundle bytes vs main).
+# Nightly / release tag / manual: timing medians, SSE starvation stress, Lighthouse CI.
+# moyung-flow has no deployment: a red job here blocks the merge (required check) or the
+# release tag; "rollback" = git revert of the offending commit (see plan §5).
+name: perf
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MF_PERF: '1'
+
+jobs:
+  # ---------------------------------------------------------------- PR gate (deterministic)
+  backend-counts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --dev
+      - name: DuckDB connection / source-load budgets
+        run: uv run pytest tests/perf --perf -m "perf and not slow" -q -rxX --junitxml=perf-results/counts.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf-backend-counts, path: perf-results }
+
+  bundle-size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci && npx vite build --logLevel error
+        working-directory: web
+      - name: Build base (main) in the same runner for a relative comparison
+        if: github.event_name == 'pull_request'
+        run: npm ci && npx vite build --logLevel error
+        working-directory: base/web
+      - name: Bundle budgets (absolute + <=5 % growth vs base)
+        working-directory: web
+        run: |
+          mkdir -p perf-results
+          BASE=""
+          if [ -d ../base/web/dist ]; then BASE="--baseline ../base/web/dist"; fi
+          node scripts/check-bundle-size.mjs --dist dist --budgets ../src/moyung_flow/perf_budgets.json $BASE --json perf-results/bundle.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf-bundle, path: web/perf-results }
+
+  e2e-counts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [backend-counts]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - name: HTTP request-count budgets on Flow / Projects open
+        working-directory: web
+        env: { PW_CHANNEL: chromium }
+        run: npx playwright test -c playwright.perf.config.ts --grep-invert @timing
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf-e2e-counts, path: web/perf-results }
+
+  # ---------------------------------------------------------------- nightly / release (timing)
+  backend-timing:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --dev
+      - name: Timing budgets, /api/jobs scaling, SSE starvation (one retry for noise)
+        run: |
+          uv run pytest tests/perf --perf -m slow -q -rxX --junitxml=perf-results/slow.xml \
+            || uv run pytest tests/perf --perf -m slow -q -rxX --lf --junitxml=perf-results/slow-retry.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf-backend-timing, path: perf-results }
+
+  web-timing:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - name: Web vitals (median of 5 cold loads)
+        working-directory: web
+        env: { PW_CHANNEL: chromium, MF_PERF_SAMPLES: '5' }
+        run: npx playwright test -c playwright.perf.config.ts --grep @timing --retries 1
+      - name: Lighthouse CI (Projects + Flow) against vite preview + e2e_server
+        working-directory: web
+        run: |
+          set -e
+          ../.venv/bin/python ../tests/e2e_server.py 8775 &
+          npx vite build --logLevel error --outDir dist-perf --emptyOutDir
+          MOYUNG_FLOW_API=http://127.0.0.1:8775 npx vite preview --outDir dist-perf --host 127.0.0.1 --port 5185 --strictPort &
+          npx wait-on -t 60000 http://127.0.0.1:8775/api/health http://127.0.0.1:5185
+          ../.venv/bin/python ../scripts/seed_demo.py --api http://127.0.0.1:8775
+          npx --yes @lhci/cli@0.15.x autorun --config=lighthouserc.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf-web-timing, path: web/perf-results }
+
+  # ---------------------------------------------------------------- nightly failure -> issue
+  report:
+    if: failure() && github.event_name == 'schedule'
+    needs: [backend-counts, bundle-size, e2e-counts, backend-timing, web-timing]
+    runs-on: ubuntu-latest
+    permissions: { issues: write }
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.create({
+              owner: context.repo.owner, repo: context.repo.repo,
+              title: `perf regression on main (nightly ${new Date().toISOString().slice(0, 10)})`,
+              labels: ['perf-regression'],
+              body: `Nightly perf failed: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}\n` +
+                    `Triage per 11-regression-testing.md §4/§5: rerun once; if it reproduces, bisect and \`git revert\` the offending commit; block release tags until green.`,
+            })

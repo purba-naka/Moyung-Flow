@@ -20,3 +20,6 @@ htmlcov/
 
 # cache Vite/Vitest yang kadang jatuh di root repo
 /node_modules/
+web/dist-perf/
+perf-results/
+web/perf-results/

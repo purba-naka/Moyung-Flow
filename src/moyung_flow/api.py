@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 import threading
+import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -28,7 +29,7 @@ from moyung.tools import _ERRORS as MOYUNG_TOOL_ERRORS
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
-from moyung_flow import host
+from moyung_flow import host, pools, telemetry
 from moyung_flow.agent import NEVER_FOR_MODELS, SUBAGENT_TOOLS, Agent
 from moyung_flow.config import config_problems, effective_model, key_is_set, load_env, web_dist
 from moyung_flow.graph import flow_graph
@@ -69,6 +70,9 @@ UI_TOOLS = (
     )
     - NEVER_FOR_MODELS
 )
+
+
+MUTATING_TOOLS = frozenset({"rebind_sources", "edit_spec", "save_spec", "plan_load", "verify_run"})
 
 
 class NewJob(BaseModel):
@@ -226,9 +230,19 @@ def create_app(
             raise HTTPException(409 if result.get("conflict") else 422, result["error"])
         return result
 
-    def state(job_id: str) -> dict:
-        tools(job_id)
-        return Job.open(job_id, ws.store).state.model_dump(mode="json")
+    def changed(job_id: str) -> None:
+        """A mutation touched what the gates display: drop cached gates and the persisted
+        blocking summary (the stat key would catch it too; this is the explicit rule)."""
+        ws.cache.invalidate(job_id)
+
+        def drop(m: dict) -> dict:
+            m.pop("blocking_summary", None)
+            return m
+
+        try:
+            ws.update_meta(job_id, drop)
+        except WorkspaceError:
+            pass
 
     def host_call(fn: Any, *args: Any) -> Any:
         """Host reads raise what moyung raises. The errors moyung's own tools turn into a
@@ -238,12 +252,20 @@ def create_app(
         except USER_ERRORS as e:
             raise HTTPException(422, str(e).splitlines()[0]) from None
 
+    @app.exception_handler(pools.Busy)
+    async def busy(_: Request, e: pools.Busy) -> JSONResponse:
+        return JSONResponse(
+            {"detail": "busy", "retry_after": e.retry_after},
+            status_code=503,
+            headers={"Retry-After": str(e.retry_after)},
+        )
+
     @app.get("/api/health")
-    def health() -> dict:
+    async def health() -> dict:
         return {"ok": True, "user": _user(), "model": model}
 
     @app.get("/api/settings")
-    def settings() -> dict:
+    async def settings() -> dict:
         """What the server runs with. Read from env at start; the UI shows it, never edits it.
         The API key is reported as set or not, never its value."""
         probe = Agent.__init__.__defaults__ or ()
@@ -283,19 +305,32 @@ def create_app(
         for entry in ws.list():
             job_id = entry["id"]
             try:
-                st = Job.open(job_id, ws.store).state.model_dump(mode="json")
+                st = Job.open(job_id, ws.store).state
                 meta = ws.read_meta(job_id)
-                blocking = sum(1 for g in host.gates(ws.tools(job_id))["gates"] if g.get("blocking"))
-                runs = st["runs"]
-                out.append({
-                    **entry,
-                    "files": st["files"],
-                    "spec_version": ((st.get("history") or {}).get("versions") or [{}])[-1].get("number"),
-                    "last_run": runs[-1] if runs else None,
-                    "decisions": len(st["hitl"]["pending"]) + len(meta.get("run_requests", [])) + blocking,
-                })
+                blocking, fresh_summary = ws.cache.blocking(
+                    job_id,
+                    lambda j=job_id: host.gates(ws.tools(j)),
+                    meta.get("blocking_summary"),
+                )
+                if fresh_summary is not None:
+                    ws.update_meta(job_id, lambda m, s=fresh_summary: {**m, "blocking_summary": s})
+                versions = (st.history.versions if st.history else None) or []
+                out.append(
+                    {
+                        **entry,
+                        "files": [f.model_dump(mode="json") for f in st.files],
+                        "spec_version": versions[-1].number if versions else None,
+                        "last_run": st.runs[-1].model_dump(mode="json") if st.runs else None,
+                        "decisions": len(st.hitl.pending)
+                        + len(meta.get("run_requests", []))
+                        + blocking,
+                    }
+                )
             except Exception as e:  # noqa: BLE001
-                out.append({**entry, "error": str(e).splitlines()[0] if str(e) else type(e).__name__})
+                telemetry.log.exception("jobs.list_entry_failed", extra={"job_id": job_id})
+                out.append(
+                    {**entry, "error": str(e).splitlines()[0] if str(e) else type(e).__name__}
+                )
         return out
 
     @app.post("/api/jobs", status_code=201)
@@ -307,37 +342,45 @@ def create_app(
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: JobId) -> dict:
-        st = state(job_id)
+        st = Job.open(job_id, ws.store).state  # opened once; only the fields shown are dumped
         meta = ws.read_meta(job_id)
+
+        def dump(x: Any) -> Any:
+            return x.model_dump(mode="json")
+
+        versions = st.history.versions if st.history else ()
         return {
             "id": job_id,
             "title": meta.get("title", job_id),
-            "files": st["files"],
-            "connections": st.get("connections", []),
-            "spec_version": ((st.get("history") or {}).get("versions") or [{}])[-1].get("number"),
-            "pending": st["hitl"]["pending"],
-            "approvals": st["hitl"]["approvals"],
-            "policy": st["hitl"]["policy"],
-            "runs": st["runs"],
+            "files": [dump(f) for f in st.files],
+            "connections": [dump(c) for c in st.connections],
+            "spec_version": versions[-1].number if versions else None,
+            "pending": [dump(p) for p in st.hitl.pending],
+            "approvals": {k: dump(v) for k, v in st.hitl.approvals.items()},
+            "policy": dump(st.hitl.policy),
+            "runs": [dump(r) for r in st.runs],
             "run_requests": meta.get("run_requests", []),
             "running": runner.busy(job_id),
             "watch": meta.get("watch"),
-            "loads": st.get("loads", []),
-            "planned": st.get("planned"),
-            "has_ml": bool(
-                ((st.get("history") or {}).get("versions") or [{}])[-1].get("spec", {}).get("ml")
-            ),
+            "loads": [dump(x) for x in st.loads],
+            "planned": dump(st.planned) if st.planned else None,
+            "has_ml": bool(versions and versions[-1].spec.ml),
             "editor_usage": meta.get("editor_usage", {}),
             "last_run_error": meta.get("last_run_error"),
         }
 
     @app.get("/api/jobs/{job_id}/gates")
-    def gates(job_id: JobId) -> dict:
-        return host_call(host.gates, tools(job_id))
+    def gates(job_id: JobId, fresh: int = 0) -> dict:
+        """Display only: cached per job state/files; `?fresh=1` recomputes. Runs and loads
+        never read this cache."""
+        return host_call(
+            ws.cache.cached_gates, job_id, lambda: host.gates(tools(job_id)), bool(fresh)
+        )
 
     @app.get("/api/jobs/{job_id}/profile")
+    @pools.heavy
     def profile(job_id: JobId, file: str, ref: str = "") -> dict:
-        return host_call(host.profile, tools(job_id), file, ref)
+        return host_call(host.profile, tools(job_id), file, ref, ws.cache.profiles)
 
     @app.get("/api/jobs/{job_id}/knowledge")
     def knowledge(job_id: JobId) -> dict:
@@ -350,6 +393,7 @@ def create_app(
         return host_call(host.update_knowledge, tools(job_id), patch)
 
     @app.post("/api/jobs/{job_id}/load/plan")
+    @pools.heavy
     def load_plan(job_id: JobId, body: dict = Body(...)) -> dict:  # noqa: B008
         args = {
             k: v
@@ -360,6 +404,7 @@ def create_app(
 
     @app.post("/api/jobs/{job_id}/load/record")
     def load_record(job_id: JobId, body: LoadRecordBody) -> dict:
+        changed(job_id)
         return ok(tools(job_id).record_load(body.output, body.status, body.rows, body.note))
 
     @app.get("/api/jobs/{job_id}/scan-log")
@@ -374,7 +419,10 @@ def create_app(
             file_id = ws.save_upload(job_id, file.filename or "file", await file.read())
         except UploadError as e:
             raise HTTPException(422, str(e)) from None
-        return ok(t.add_file(file_id, file.filename or file_id, role))
+        try:
+            return ok(t.add_file(file_id, file.filename or file_id, role))
+        finally:
+            changed(job_id)
 
     @app.get("/api/jobs/{job_id}/flow")
     def flow(job_id: JobId) -> dict:
@@ -392,10 +440,14 @@ def create_app(
         return ok(result)
 
     @app.put("/api/jobs/{job_id}/spec")
+    @pools.heavy
     def put_spec(job_id: JobId, body: SpecBody) -> dict:
         t = tools(job_id)
         before = t.get_spec().get("text", "") if t.job.state.history else ""
-        result = ok(t.save_spec(body.spec_json, body.note or "edited in the editor"))
+        try:
+            result = ok(t.save_spec(body.spec_json, body.note or "edited in the editor"))
+        finally:
+            changed(job_id)
         if result.get("saved") is False:
             raise HTTPException(422, result.get("text", "not saved"))
         if body.note == EDITOR_NOTE:
@@ -412,21 +464,27 @@ def create_app(
         return result
 
     @app.patch("/api/jobs/{job_id}/spec")
+    @pools.heavy
     def patch_spec(job_id: JobId, body: dict = Body(...)) -> dict:  # noqa: B008
         """moyung edit_spec: change one step or section; saved as the next version."""
         patch = body.get("patch")
         if not isinstance(patch, dict):
             raise HTTPException(422, 'body must be {"patch": {...}, "note": "..."}')
-        result = ok(tools(job_id).edit_spec(json.dumps(patch), str(body.get("note") or "")))
+        try:
+            result = ok(tools(job_id).edit_spec(json.dumps(patch), str(body.get("note") or "")))
+        finally:
+            changed(job_id)
         if result.get("saved") is False:
             raise HTTPException(422, result.get("text", "not saved"))
         return result
 
     @app.post("/api/jobs/{job_id}/spec/validate")
+    @pools.heavy
     def validate(job_id: JobId, body: SpecBody | None = None) -> dict:
         return ok(tools(job_id).validate_spec(body.spec_json if body else ""))
 
     @app.post("/api/jobs/{job_id}/tools/{name}")
+    @pools.heavy
     def call_tool(job_id: JobId, name: str, args: dict = Body(default={})) -> dict:  # noqa: B008
         if name not in UI_TOOLS:
             raise HTTPException(403, f"tool {name!r} is not open to the UI")
@@ -435,12 +493,16 @@ def create_app(
             return fn(**args)
         except TypeError as e:
             raise HTTPException(422, str(e)) from None
+        finally:
+            if name in MUTATING_TOOLS:
+                changed(job_id)
 
     @app.get("/api/jobs/{job_id}/runs/last")
     def last_run(job_id: JobId) -> dict:
-        st = Job.open(job_id, ws.store).state
+        t = tools(job_id)  # the one open of the job
+        st = t.job.state
         report = st.last_run.model_dump(mode="json") if st.last_run else None
-        return {"report": report, "text": tools(job_id).last_run().get("text", "")}
+        return {"report": report, "text": t.last_run().get("text", "")}
 
     @app.post("/api/jobs/{job_id}/runs", status_code=202)
     def confirm_run(job_id: JobId) -> dict:
@@ -457,6 +519,7 @@ def create_app(
                 return {**m, "run_requests": [], "last_run_error": None}
 
             ws.update_meta(job_id, apply)
+            changed(job_id)
 
         if not runner.start(job_id, _user(), on_done=close):
             raise HTTPException(409, "a run is already going for this job")
@@ -469,13 +532,19 @@ def create_app(
 
     @app.post("/api/jobs/{job_id}/approve")
     def approve(job_id: JobId, body: Approve) -> dict:
-        result = ok(tools(job_id).approve(body.checkpoint, _user(), body.ref))
+        try:
+            result = ok(tools(job_id).approve(body.checkpoint, _user(), body.ref))
+        finally:
+            changed(job_id)
         runner.emit(job_id, "approved", checkpoint=body.checkpoint, by=_user())
         return result
 
     @app.post("/api/jobs/{job_id}/answer")
     def answer(job_id: JobId, body: Answer) -> dict:
-        return ok(tools(job_id).answer(body.question_id, body.reply))
+        try:
+            return ok(tools(job_id).answer(body.question_id, body.reply))
+        finally:
+            changed(job_id)
 
     @app.get("/api/jobs/{job_id}/chat")
     def chat_log(job_id: JobId) -> list[dict]:
@@ -483,6 +552,7 @@ def create_app(
         return ws.read_meta(job_id).get("chat", [])
 
     @app.post("/api/jobs/{job_id}/chat")
+    @pools.llm
     def chat(job_id: JobId, body: Chat) -> dict:
         t = tools(job_id)
         meta = ws.read_meta(job_id)
@@ -562,7 +632,10 @@ def create_app(
                 f"the spec changed since this proposal (v{now} now, proposed from "
                 f"v{p['base_version']}); ask the co-pilot again",
             )
-        result = ok(t.save_spec(p["after"], p["note"] or "proposed by the co-pilot"))
+        try:
+            result = ok(t.save_spec(p["after"], p["note"] or "proposed by the co-pilot"))
+        finally:
+            changed(job_id)
         if result.get("saved") is False:
             raise HTTPException(422, result.get("text", "not saved"))
         saved = t.job.state.history.current.number if t.job.state.history else None
@@ -688,21 +761,50 @@ def create_app(
         return {"watching": None}
 
     @app.post("/api/jobs/{job_id}/watch/scan")
+    @pools.heavy
     def scan(job_id: JobId) -> dict:
         tools(job_id)
-        return {"picked": scan_once(ws, job_id)}
+        try:
+            return {"picked": scan_once(ws, job_id)}
+        finally:
+            changed(job_id)
 
     @app.get("/api/jobs/{job_id}/events")
-    async def events(job_id: JobId, after: int = -1):
+    async def events(job_id: JobId, request: Request, after: int = -1):
+        """SSE without a thread per stream: the stream awaits an asyncio.Event that the
+        emitting thread sets via call_soon_threadsafe. `Last-Event-ID` resumes after a
+        reconnect; a consumer that fell behind the retained window gets a `resync` event."""
         tools(job_id)
+        last = request.headers.get("last-event-id", "")
+        if after < 0 and last.strip().lstrip("-").isdigit():
+            after = int(last)
 
         async def stream():
             seq = after
-            while True:
-                batch = await asyncio.to_thread(runner.events_after, job_id, seq)
-                for e in batch:
-                    seq = e["seq"]
-                    yield {"event": e["kind"], "id": str(seq), "data": json.dumps(e)}
+            loop = asyncio.get_running_loop()
+            ev = asyncio.Event()
+            runner.subscribe(job_id, loop, ev)
+            try:
+                while True:
+                    ev.clear()
+                    batch, gap = runner.snapshot_after(job_id, seq)
+                    if gap:
+                        yield {
+                            "event": "resync",
+                            "data": json.dumps({"kind": "resync", "after": seq}),
+                        }
+                    now = time.time()
+                    for e in batch:
+                        seq = e["seq"]
+                        telemetry.observe_sse_lag(max(0.0, now - e["at"]))
+                        yield {"event": e["kind"], "id": str(seq), "data": json.dumps(e)}
+                    if not batch:
+                        try:
+                            await asyncio.wait_for(ev.wait(), 15)
+                        except TimeoutError:
+                            pass
+            finally:
+                runner.unsubscribe(job_id, loop, ev)
 
         return EventSourceResponse(stream())
 
@@ -710,6 +812,7 @@ def create_app(
     if dist:
         app.mount("/", StaticFiles(directory=dist, html=True), name="web")
 
+    telemetry.install(app, ws.root)
     return app
 
 

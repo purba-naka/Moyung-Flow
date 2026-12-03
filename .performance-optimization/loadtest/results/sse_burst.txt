@@ -1,0 +1,12 @@
+# sse_burst.py: N idle EventSources opened simultaneously, then 3 new-tab probes (run_started latency) + /api/health
+# fresh server per row (server.py, seed.py 25 lt-* projects), 2026-12-03
+current  N=0   new_tab_ms 4/17/15        health 29/3/3
+current  N=10  new_tab_ms 5/3/18         health 17/3/5
+current  N=24  new_tab_ms 14757/11474/11418  health 348/3/23
+current  N=40  new_tab_ms 15009/11449/11496  health 401/18/9
+current  N=60  new_tab_ms 14952/26535/26479  health 377/23/7
+proto    N=0   new_tab_ms 18/16/13       health 5/3/3
+proto    N=10  new_tab_ms 20/19/20       health 5/5/5
+proto    N=24  new_tab_ms 18/18/16       health 34/3/3
+proto    N=40  new_tab_ms 17/24/20       health 11/4/4
+proto    N=60  new_tab_ms 28/21/16       health 36/3/4

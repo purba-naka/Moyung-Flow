@@ -123,7 +123,7 @@ describe('App routing', () => {
     const before = calls.filter((c) => c.url === '/api/jobs/rkap').length
     act(() => { listeners.run_finished(); listeners.approved() })
     await waitFor(() => expect(calls.filter((c) => c.url === '/api/jobs/rkap').length).toBe(before + 1))
-    expect(Object.keys(listeners).sort()).toEqual(['agent_turn', 'approved', 'run_finished'])
+    expect(Object.keys(listeners).sort()).toEqual(['agent_turn', 'approved', 'resync', 'run_finished'])
   })
 })
 

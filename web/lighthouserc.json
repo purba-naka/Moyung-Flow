@@ -1,0 +1,28 @@
+{
+  "ci": {
+    "collect": {
+      "url": [
+        "http://127.0.0.1:5185/",
+        "http://127.0.0.1:5185/#/demo-penjualan/flow"
+      ],
+      "numberOfRuns": 3,
+      "settings": {
+        "preset": "desktop",
+        "onlyCategories": ["performance"],
+        "chromeFlags": "--headless=new --no-sandbox"
+      }
+    },
+    "assert": {
+      "assertions": {
+        "categories:performance": ["error", { "minScore": 0.85, "aggregationMethod": "median-run" }],
+        "first-contentful-paint": ["error", { "maxNumericValue": 1500, "aggregationMethod": "median-run" }],
+        "largest-contentful-paint": ["error", { "maxNumericValue": 2500, "aggregationMethod": "median-run" }],
+        "total-blocking-time": ["warn", { "maxNumericValue": 200, "aggregationMethod": "median-run" }],
+        "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1, "aggregationMethod": "median-run" }],
+        "resource-summary:font:size": ["warn", { "maxNumericValue": 120000 }],
+        "resource-summary:script:size": ["error", { "maxNumericValue": 340000 }]
+      }
+    },
+    "upload": { "target": "filesystem", "outputDir": "perf-results/lhci" }
+  }
+}

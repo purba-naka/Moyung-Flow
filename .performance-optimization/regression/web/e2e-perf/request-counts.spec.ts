@@ -1,0 +1,54 @@
+import { expect, test } from '@playwright/test'
+import { openFlow, perfId, recordApi, seededProject } from './perf-helpers'
+
+/** Deterministic request-count budgets (PR gate). 01 #3: Flow open fetches job+gates twice. */
+
+test('flow open: total API requests within ceiling', async ({ page, request }, info) => {
+  const id = perfId(info)
+  await seededProject(request, id)
+  const rec = recordApi(page)
+  await openFlow(page, id)
+  // today: 9 non-stream calls (01 §3), gates x2, job x2
+  expect(rec.nonStream().length, rec.calls.join('\n')).toBeLessThanOrEqual(10)
+  expect(rec.count(/\/gates$/)).toBeLessThanOrEqual(2)
+  expect(rec.count(/\/events$/), 'one SSE stream per open project').toBeLessThanOrEqual(1)
+})
+
+test('flow open: gates and job fetched exactly once', async ({ page, request }, info) => {
+  test.fail(true, 'plan F1 (01 #3): dedupe job+gates fetch between App shell and Flow page')
+  const id = perfId(info)
+  await seededProject(request, id)
+  const rec = recordApi(page)
+  await openFlow(page, id)
+  expect(rec.count(/^GET \/api\/jobs\/[^/]+\/gates$/), rec.calls.join('\n')).toBe(1)
+  expect(rec.count(/^GET \/api\/jobs\/[^/]+$/), rec.calls.join('\n')).toBe(1)
+})
+
+test('idle flow page makes no requests (no polling)', async ({ page, request }, info) => {
+  const id = perfId(info)
+  await seededProject(request, id)
+  await openFlow(page, id)
+  const rec = recordApi(page)
+  await page.waitForTimeout(10_000)
+  expect(rec.nonStream(), 'idle page must not poll').toEqual([])
+})
+
+test('projects page lists with a single /api/jobs request', async ({ page, request }, info) => {
+  await seededProject(request, perfId(info))
+  const rec = recordApi(page)
+  await page.goto('/')
+  await expect(page.getByText(/proyek di workspace/)).toBeVisible()
+  await page.waitForTimeout(1000)
+  expect(rec.count(/^GET \/api\/jobs$/), rec.calls.join('\n')).toBe(1)
+})
+
+test('run finished triggers at most one job+gates reload', async ({ page, request }, info) => {
+  const id = perfId(info)
+  await seededProject(request, id)
+  await openFlow(page, id)
+  const rec = recordApi(page)
+  await request.post(`${process.env.MF_PERF_API}/jobs/${id}/runs`)
+  await page.waitForTimeout(4000)
+  // SSE run_finished -> debounced (250 ms) reload of job+gates (01 §3)
+  expect(rec.count(/\/gates$/), rec.calls.join('\n')).toBeLessThanOrEqual(2)
+})

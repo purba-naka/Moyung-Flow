@@ -42,6 +42,13 @@ Pengaturan dan saat server mulai.
 | `MOYUNG_FLOW_USER` | nama approver di jejak audit | `local` |
 | `MOYUNG_FLOW_WEB` | folder build UI | `web/dist` |
 | `PORT` | port server | `8000` |
+| `MOYUNG_FLOW_METRICS` | `1` mengaktifkan `GET /api/metrics` (JSON, atau Prometheus dengan `?format=prom`) dan `POST /api/_client-log` | `0` |
+| `MOYUNG_FLOW_SLOW_MS` | request yang lebih lama dari ini dicatat sebagai `http.slow` | `500` |
+| `MOYUNG_FLOW_LOG_LEVEL` | level log JSON (`$MOYUNG_FLOW_HOME/logs/server.jsonl` + stderr) | `INFO` |
+| `MOYUNG_FLOW_LLM_TIMEOUT` | batas waktu (detik) per panggilan LLM; 2 retry otomatis, giliran co-pilot maksimal 600 detik | `120` |
+| `MOYUNG_FLOW_LLM_SLOTS` | jumlah giliran co-pilot yang boleh jalan bersamaan (sisanya antre, lalu 503 `busy`) | `4` |
+| `MOYUNG_FLOW_MAX_RUNS` | jumlah run pipeline bersamaan di seluruh server; sisanya antre (event `run_queued`) | `2` |
+| `MF_PERF` | `1` menjalankan suite perf `tests/perf` (sama dengan `pytest --perf`) | - |
 
 Data tersimpan permanen di `MOYUNG_FLOW_HOME`, jadi restart tidak menghapus apa pun.
 

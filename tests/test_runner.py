@@ -117,3 +117,46 @@ def test_event_seq_stays_monotonic_past_the_cap():
     assert seqs == sorted(set(seqs)) and seqs[-1] == 509
     r.emit("a", "new")
     assert [e["kind"] for e in r.events_after("a", 509, timeout=0)] == ["new"]
+
+
+def test_third_run_queued(monkeypatch):
+    monkeypatch.setenv("MOYUNG_FLOW_MAX_RUNS", "2")
+    gate = threading.Event()
+    r = Runner(FakeWs(lambda: gate.wait(5) and {"ok": True}))
+    for j in "abc":
+        assert r.start(j, "u")
+    until(lambda: any(e["kind"] == "run_queued" for e in r.snapshot_after("c", -1)[0]))
+    assert [e["kind"] for e in r.snapshot_after("c", -1)[0]] == ["run_queued"]
+    gate.set()
+    until(lambda: not r.busy("c"))
+    assert [e["kind"] for e in r.snapshot_after("c", -1)[0]][-2:] == ["run_started", "run_finished"]
+
+
+def test_snapshot_after_bisects_and_flags_a_gap():
+    r = Runner(FakeWs(dict))
+    for i in range(520):
+        r.emit("a", "x", i=i)
+    batch, gap = r.snapshot_after("a", 515)
+    assert [e["seq"] for e in batch] == [516, 517, 518, 519] and not gap
+    batch, gap = r.snapshot_after("a", 10)  # window starts at 20
+    assert batch[0]["seq"] == 20 and gap
+    assert r.snapshot_after("a", -1)[1] is False  # a fresh consumer is not "behind"
+    assert r.snapshot_after("a", 519) == ([], False)
+
+
+def test_drop_forgets_events_and_wakes_waiters():
+    import asyncio
+
+    async def go():
+        r = Runner(FakeWs(dict))
+        loop, ev = asyncio.get_running_loop(), asyncio.Event()
+        r.subscribe("a", loop, ev)
+        threading.Thread(target=lambda: r.emit("a", "x")).start()
+        await asyncio.wait_for(ev.wait(), 2)
+        ev.clear()
+        r.drop("a")
+        await asyncio.wait_for(ev.wait(), 2)
+        assert r.snapshot_after("a", -1) == ([], False)
+        assert r._waiters == {} and r._next_seq == {}
+
+    asyncio.run(go())

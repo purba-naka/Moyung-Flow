@@ -1,0 +1,3 @@
+apiVersion: 1
+providers:
+  - {name: moyung-flow, folder: moyung-flow, type: file, options: {path: /var/lib/grafana/dashboards}}

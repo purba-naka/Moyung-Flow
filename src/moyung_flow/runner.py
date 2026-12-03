@@ -3,14 +3,28 @@ the UI follows over SSE. A run only starts from a person's confirmation (see api
 
 from __future__ import annotations
 
+import asyncio
+import bisect
+import logging
+import os
 import threading
 import time
 from collections.abc import Callable
 from typing import Any
 
+from moyung_flow import telemetry
 from moyung_flow.workspace import Workspace
 
+log = logging.getLogger("moyung_flow.runner")
+
 LOG_KEEP = 500
+
+
+def max_runs() -> int:
+    try:
+        return max(1, int(os.environ.get("MOYUNG_FLOW_MAX_RUNS", "2")))
+    except ValueError:
+        return 2
 
 
 class Runner:
@@ -21,6 +35,8 @@ class Runner:
         self._events: dict[str, list[dict]] = {}
         self._next_seq: dict[str, int] = {}
         self._cond = threading.Condition()
+        self._waiters: dict[str, set[tuple[asyncio.AbstractEventLoop, asyncio.Event]]] = {}
+        self._run_slots = threading.BoundedSemaphore(max_runs())
 
     def emit(self, job_id: str, kind: str, **data: Any) -> None:
         """Append an event. `seq` comes from a per-job counter that only grows, so it stays
@@ -32,6 +48,46 @@ class Runner:
             log.append({"seq": seq, "kind": kind, "at": time.time(), **data})
             del log[:-LOG_KEEP]
             self._cond.notify_all()
+            waiters = list(self._waiters.get(job_id, ()))
+        for loop, ev in waiters:
+            try:
+                loop.call_soon_threadsafe(ev.set)
+            except RuntimeError:  # loop already closed
+                self.unsubscribe(job_id, loop, ev)
+
+    def subscribe(self, job_id: str, loop: asyncio.AbstractEventLoop, ev: asyncio.Event) -> None:
+        with self._cond:
+            self._waiters.setdefault(job_id, set()).add((loop, ev))
+
+    def unsubscribe(self, job_id: str, loop: asyncio.AbstractEventLoop, ev: asyncio.Event) -> None:
+        with self._cond:
+            ws = self._waiters.get(job_id)
+            if ws is not None:
+                ws.discard((loop, ev))
+                if not ws:
+                    del self._waiters[job_id]
+
+    def snapshot_after(self, job_id: str, seq: int) -> tuple[list[dict], bool]:
+        """Non-blocking: (events with seq > `seq`, gap). `gap` is True when the consumer had
+        already seen events (seq >= 0) and some it missed were trimmed from the window."""
+        with self._cond:
+            log = self._events.get(job_id, [])
+            i = bisect.bisect_right(log, seq, key=lambda e: e["seq"])
+            batch = log[i:]
+            gap = seq >= 0 and bool(batch) and batch[0]["seq"] > seq + 1
+            return batch, gap
+
+    def drop(self, job_id: str) -> None:
+        """Forget a deleted job's events and counter; wake its streams so they can end."""
+        with self._cond:
+            self._events.pop(job_id, None)
+            self._next_seq.pop(job_id, None)
+            waiters = list(self._waiters.pop(job_id, ()))
+        for loop, ev in waiters:
+            try:
+                loop.call_soon_threadsafe(ev.set)
+            except RuntimeError:
+                pass
 
     def events_after(self, job_id: str, seq: int, timeout: float = 15.0) -> list[dict]:
         with self._cond:
@@ -64,12 +120,18 @@ class Runner:
         return True
 
     def _run(self, job_id: str, by: str, on_done: Callable[[dict], None] | None) -> None:
+        if not self._run_slots.acquire(blocking=False):
+            self.emit(job_id, "run_queued", by=by)
+            self._run_slots.acquire()
         self.emit(job_id, "run_started", by=by)
+        t0 = time.perf_counter()
         try:
             result = self.ws.tools(job_id).run_pipeline()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
+            log.exception("run.crashed", extra={"job_id": job_id})
             result = {"error": f"internal error: {type(e).__name__}: {e}"}
         finally:
+            self._run_slots.release()
             with self._lock:
                 self._busy.discard(job_id)
         self.emit(
@@ -77,6 +139,13 @@ class Runner:
             "run_finished",
             ok=bool(result.get("ok")),
             text=str(result.get("text") or result.get("error", ""))[:4000],
+        )
+        telemetry.observe_run(
+            job_id,
+            time.perf_counter() - t0,
+            bool(result.get("ok")),
+            trigger=by,
+            error=None if result.get("ok") else str(result.get("error") or "")[:200] or None,
         )
         if on_done:
             on_done(result)

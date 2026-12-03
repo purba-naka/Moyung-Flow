@@ -1,0 +1,233 @@
+# Prometheus rules for moyung-flow (self-hosted tier). Validate: promtool check rules alerts.yml
+# Error budget window = 7 days. Multiwindow multi-burn-rate (Google SRE workbook ch.5).
+# Same SLO table as telemetry.SLOS and 12-monitoring.md section 3 - keep them in sync.
+groups:
+  - name: mf-slo-recording
+    interval: 30s
+    rules:
+      - record: mf:slo_error_ratio:5m
+        labels: {slo: projects_list}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{route="/api/jobs",method="GET",status!~"5..",le="1"}[5m]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{route="/api/jobs",method="GET"}[5m]))), 1e-9))'
+      - record: mf:slo_error_ratio:30m
+        labels: {slo: projects_list}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{route="/api/jobs",method="GET",status!~"5..",le="1"}[30m]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{route="/api/jobs",method="GET"}[30m]))), 1e-9))'
+      - record: mf:slo_error_ratio:1h
+        labels: {slo: projects_list}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{route="/api/jobs",method="GET",status!~"5..",le="1"}[1h]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{route="/api/jobs",method="GET"}[1h]))), 1e-9))'
+      - record: mf:slo_error_ratio:6h
+        labels: {slo: projects_list}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{route="/api/jobs",method="GET",status!~"5..",le="1"}[6h]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{route="/api/jobs",method="GET"}[6h]))), 1e-9))'
+      - record: mf:slo_error_ratio:1d
+        labels: {slo: projects_list}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{route="/api/jobs",method="GET",status!~"5..",le="1"}[1d]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{route="/api/jobs",method="GET"}[1d]))), 1e-9))'
+      - record: mf:slo_error_ratio:7d
+        labels: {slo: projects_list}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{route="/api/jobs",method="GET",status!~"5..",le="1"}[7d]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{route="/api/jobs",method="GET"}[7d]))), 1e-9))'
+      - record: mf:slo_objective
+        labels: {slo: projects_list}
+        expr: vector(0.95)
+      - record: mf:slo_error_ratio:5m
+        labels: {slo: open_flow}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{method="GET",route=~"/api/jobs/\\{job_id\\}(/gates|/flow|/runs/last|/nodes|/chat)?|/api/nodes",status!~"5..",le="0.3"}[5m]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{method="GET",route=~"/api/jobs/\\{job_id\\}(/gates|/flow|/runs/last|/nodes|/chat)?|/api/nodes"}[5m]))), 1e-9))'
+      - record: mf:slo_error_ratio:30m
+        labels: {slo: open_flow}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{method="GET",route=~"/api/jobs/\\{job_id\\}(/gates|/flow|/runs/last|/nodes|/chat)?|/api/nodes",status!~"5..",le="0.3"}[30m]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{method="GET",route=~"/api/jobs/\\{job_id\\}(/gates|/flow|/runs/last|/nodes|/chat)?|/api/nodes"}[30m]))), 1e-9))'
+      - record: mf:slo_error_ratio:1h
+        labels: {slo: open_flow}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{method="GET",route=~"/api/jobs/\\{job_id\\}(/gates|/flow|/runs/last|/nodes|/chat)?|/api/nodes",status!~"5..",le="0.3"}[1h]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{method="GET",route=~"/api/jobs/\\{job_id\\}(/gates|/flow|/runs/last|/nodes|/chat)?|/api/nodes"}[1h]))), 1e-9))'
+      - record: mf:slo_error_ratio:6h
+        labels: {slo: open_flow}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{method="GET",route=~"/api/jobs/\\{job_id\\}(/gates|/flow|/runs/last|/nodes|/chat)?|/api/nodes",status!~"5..",le="0.3"}[6h]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{method="GET",route=~"/api/jobs/\\{job_id\\}(/gates|/flow|/runs/last|/nodes|/chat)?|/api/nodes"}[6h]))), 1e-9))'
+      - record: mf:slo_error_ratio:1d
+        labels: {slo: open_flow}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{method="GET",route=~"/api/jobs/\\{job_id\\}(/gates|/flow|/runs/last|/nodes|/chat)?|/api/nodes",status!~"5..",le="0.3"}[1d]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{method="GET",route=~"/api/jobs/\\{job_id\\}(/gates|/flow|/runs/last|/nodes|/chat)?|/api/nodes"}[1d]))), 1e-9))'
+      - record: mf:slo_error_ratio:7d
+        labels: {slo: open_flow}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{method="GET",route=~"/api/jobs/\\{job_id\\}(/gates|/flow|/runs/last|/nodes|/chat)?|/api/nodes",status!~"5..",le="0.3"}[7d]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{method="GET",route=~"/api/jobs/\\{job_id\\}(/gates|/flow|/runs/last|/nodes|/chat)?|/api/nodes"}[7d]))), 1e-9))'
+      - record: mf:slo_objective
+        labels: {slo: open_flow}
+        expr: vector(0.99)
+      - record: mf:slo_error_ratio:5m
+        labels: {slo: run_pipeline}
+        expr: '1 - ((sum(rate(mf_run_duration_seconds_bucket{status="ok",le="30"}[5m]))) / clamp_min((sum(rate(mf_run_duration_seconds_count[5m]))), 1e-9))'
+      - record: mf:slo_error_ratio:30m
+        labels: {slo: run_pipeline}
+        expr: '1 - ((sum(rate(mf_run_duration_seconds_bucket{status="ok",le="30"}[30m]))) / clamp_min((sum(rate(mf_run_duration_seconds_count[30m]))), 1e-9))'
+      - record: mf:slo_error_ratio:1h
+        labels: {slo: run_pipeline}
+        expr: '1 - ((sum(rate(mf_run_duration_seconds_bucket{status="ok",le="30"}[1h]))) / clamp_min((sum(rate(mf_run_duration_seconds_count[1h]))), 1e-9))'
+      - record: mf:slo_error_ratio:6h
+        labels: {slo: run_pipeline}
+        expr: '1 - ((sum(rate(mf_run_duration_seconds_bucket{status="ok",le="30"}[6h]))) / clamp_min((sum(rate(mf_run_duration_seconds_count[6h]))), 1e-9))'
+      - record: mf:slo_error_ratio:1d
+        labels: {slo: run_pipeline}
+        expr: '1 - ((sum(rate(mf_run_duration_seconds_bucket{status="ok",le="30"}[1d]))) / clamp_min((sum(rate(mf_run_duration_seconds_count[1d]))), 1e-9))'
+      - record: mf:slo_error_ratio:7d
+        labels: {slo: run_pipeline}
+        expr: '1 - ((sum(rate(mf_run_duration_seconds_bucket{status="ok",le="30"}[7d]))) / clamp_min((sum(rate(mf_run_duration_seconds_count[7d]))), 1e-9))'
+      - record: mf:slo_objective
+        labels: {slo: run_pipeline}
+        expr: vector(0.99)
+      - record: mf:slo_error_ratio:5m
+        labels: {slo: chat_turn}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{route="/api/jobs/{job_id}/chat",method="POST",status!~"5..|409",le="30"}[5m]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{route="/api/jobs/{job_id}/chat",method="POST",status!="409"}[5m]))), 1e-9))'
+      - record: mf:slo_error_ratio:30m
+        labels: {slo: chat_turn}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{route="/api/jobs/{job_id}/chat",method="POST",status!~"5..|409",le="30"}[30m]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{route="/api/jobs/{job_id}/chat",method="POST",status!="409"}[30m]))), 1e-9))'
+      - record: mf:slo_error_ratio:1h
+        labels: {slo: chat_turn}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{route="/api/jobs/{job_id}/chat",method="POST",status!~"5..|409",le="30"}[1h]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{route="/api/jobs/{job_id}/chat",method="POST",status!="409"}[1h]))), 1e-9))'
+      - record: mf:slo_error_ratio:6h
+        labels: {slo: chat_turn}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{route="/api/jobs/{job_id}/chat",method="POST",status!~"5..|409",le="30"}[6h]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{route="/api/jobs/{job_id}/chat",method="POST",status!="409"}[6h]))), 1e-9))'
+      - record: mf:slo_error_ratio:1d
+        labels: {slo: chat_turn}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{route="/api/jobs/{job_id}/chat",method="POST",status!~"5..|409",le="30"}[1d]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{route="/api/jobs/{job_id}/chat",method="POST",status!="409"}[1d]))), 1e-9))'
+      - record: mf:slo_error_ratio:7d
+        labels: {slo: chat_turn}
+        expr: '1 - ((sum(rate(mf_http_request_duration_seconds_bucket{route="/api/jobs/{job_id}/chat",method="POST",status!~"5..|409",le="30"}[7d]))) / clamp_min((sum(rate(mf_http_request_duration_seconds_count{route="/api/jobs/{job_id}/chat",method="POST",status!="409"}[7d]))), 1e-9))'
+      - record: mf:slo_objective
+        labels: {slo: chat_turn}
+        expr: vector(0.95)
+      - record: mf:slo_error_ratio:5m
+        labels: {slo: sse_delivery}
+        expr: '1 - ((sum(rate(mf_sse_event_lag_seconds_bucket{le="1"}[5m]))) / clamp_min((sum(rate(mf_sse_event_lag_seconds_count[5m]))), 1e-9))'
+      - record: mf:slo_error_ratio:30m
+        labels: {slo: sse_delivery}
+        expr: '1 - ((sum(rate(mf_sse_event_lag_seconds_bucket{le="1"}[30m]))) / clamp_min((sum(rate(mf_sse_event_lag_seconds_count[30m]))), 1e-9))'
+      - record: mf:slo_error_ratio:1h
+        labels: {slo: sse_delivery}
+        expr: '1 - ((sum(rate(mf_sse_event_lag_seconds_bucket{le="1"}[1h]))) / clamp_min((sum(rate(mf_sse_event_lag_seconds_count[1h]))), 1e-9))'
+      - record: mf:slo_error_ratio:6h
+        labels: {slo: sse_delivery}
+        expr: '1 - ((sum(rate(mf_sse_event_lag_seconds_bucket{le="1"}[6h]))) / clamp_min((sum(rate(mf_sse_event_lag_seconds_count[6h]))), 1e-9))'
+      - record: mf:slo_error_ratio:1d
+        labels: {slo: sse_delivery}
+        expr: '1 - ((sum(rate(mf_sse_event_lag_seconds_bucket{le="1"}[1d]))) / clamp_min((sum(rate(mf_sse_event_lag_seconds_count[1d]))), 1e-9))'
+      - record: mf:slo_error_ratio:7d
+        labels: {slo: sse_delivery}
+        expr: '1 - ((sum(rate(mf_sse_event_lag_seconds_bucket{le="1"}[7d]))) / clamp_min((sum(rate(mf_sse_event_lag_seconds_count[7d]))), 1e-9))'
+      - record: mf:slo_objective
+        labels: {slo: sse_delivery}
+        expr: vector(0.99)
+      - record: mf:slo_error_ratio:5m
+        labels: {slo: availability}
+        expr: '1 - ((sum(rate(mf_http_requests_total{route=~"/api/.*",status!~"5.."}[5m]))) / clamp_min((sum(rate(mf_http_requests_total{route=~"/api/.*"}[5m]))), 1e-9))'
+      - record: mf:slo_error_ratio:30m
+        labels: {slo: availability}
+        expr: '1 - ((sum(rate(mf_http_requests_total{route=~"/api/.*",status!~"5.."}[30m]))) / clamp_min((sum(rate(mf_http_requests_total{route=~"/api/.*"}[30m]))), 1e-9))'
+      - record: mf:slo_error_ratio:1h
+        labels: {slo: availability}
+        expr: '1 - ((sum(rate(mf_http_requests_total{route=~"/api/.*",status!~"5.."}[1h]))) / clamp_min((sum(rate(mf_http_requests_total{route=~"/api/.*"}[1h]))), 1e-9))'
+      - record: mf:slo_error_ratio:6h
+        labels: {slo: availability}
+        expr: '1 - ((sum(rate(mf_http_requests_total{route=~"/api/.*",status!~"5.."}[6h]))) / clamp_min((sum(rate(mf_http_requests_total{route=~"/api/.*"}[6h]))), 1e-9))'
+      - record: mf:slo_error_ratio:1d
+        labels: {slo: availability}
+        expr: '1 - ((sum(rate(mf_http_requests_total{route=~"/api/.*",status!~"5.."}[1d]))) / clamp_min((sum(rate(mf_http_requests_total{route=~"/api/.*"}[1d]))), 1e-9))'
+      - record: mf:slo_error_ratio:7d
+        labels: {slo: availability}
+        expr: '1 - ((sum(rate(mf_http_requests_total{route=~"/api/.*",status!~"5.."}[7d]))) / clamp_min((sum(rate(mf_http_requests_total{route=~"/api/.*"}[7d]))), 1e-9))'
+      - record: mf:slo_objective
+        labels: {slo: availability}
+        expr: vector(0.999)
+      - record: mf:slo_burn_rate:5m
+        expr: mf:slo_error_ratio:5m / on(slo) group_left() (1 - mf:slo_objective)
+      - record: mf:slo_burn_rate:30m
+        expr: mf:slo_error_ratio:30m / on(slo) group_left() (1 - mf:slo_objective)
+      - record: mf:slo_burn_rate:1h
+        expr: mf:slo_error_ratio:1h / on(slo) group_left() (1 - mf:slo_objective)
+      - record: mf:slo_burn_rate:6h
+        expr: mf:slo_error_ratio:6h / on(slo) group_left() (1 - mf:slo_objective)
+      - record: mf:slo_burn_rate:1d
+        expr: mf:slo_error_ratio:1d / on(slo) group_left() (1 - mf:slo_objective)
+      - record: mf:slo_burn_rate:7d
+        expr: mf:slo_error_ratio:7d / on(slo) group_left() (1 - mf:slo_objective)
+      - record: mf:slo_budget_remaining:7d
+        expr: 1 - (mf:slo_error_ratio:7d / on(slo) group_left() (1 - mf:slo_objective))
+
+  - name: mf-slo-burn
+    rules:
+      - alert: MfSloFastBurn
+        expr: mf:slo_burn_rate:1h > 14.4 and mf:slo_burn_rate:5m > 14.4
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "SLO {{ $labels.slo }} burning fast ({{ $value | humanize }}x)"
+          runbook: "12-monitoring.md#5-runbooks"
+      - alert: MfSloSlowBurn
+        expr: mf:slo_burn_rate:6h > 6 and mf:slo_burn_rate:30m > 6
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "SLO {{ $labels.slo }} burning ({{ $value | humanize }}x over 6h)"
+      - alert: MfSloBudgetExhausted
+        expr: mf:slo_budget_remaining:7d < 0
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "SLO {{ $labels.slo }} 7-day error budget exhausted"
+
+  - name: mf-symptoms
+    rules:
+      - alert: MfProjectsListSlow   # 10: p95 1.8-2.3 s at normal load; 11: 5 s at 30 run projects
+        expr: histogram_quantile(0.95, sum by (le) (rate(mf_http_request_duration_seconds_bucket{route="/api/jobs"}[10m]))) > 2
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "GET /api/jobs p95 > 2 s", runbook: "R1 slow /api/jobs"}
+      - alert: MfEndpointP95Over1s  # 10 section 8 pass criterion
+        expr: histogram_quantile(0.95, sum by (le, route) (rate(mf_http_request_duration_seconds_bucket{route!~".*/events|/api/jobs|.*/chat"}[10m]))) > 1
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.route }} p95 > 1 s"}
+      - alert: MfSseStarvationRisk  # 10 section 4.1: breaks at executor size (24 on 20 cores)
+        expr: mf_sse_streams_open >= 20
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $value }} SSE streams open; starvation at 24", runbook: "R2 SSE starvation"}
+      - alert: MfSseEventLag
+        expr: histogram_quantile(0.95, sum by (le) (rate(mf_sse_event_lag_seconds_bucket[5m]))) > 1
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "SSE event delivery p95 > 1 s", runbook: "R2 SSE starvation"}
+      - alert: MfThreadpoolSaturated  # 10 section 4.2: UI stalls once 40 tokens are borrowed
+        expr: mf_threadpool_borrowed >= 32
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "AnyIO threadpool {{ $value }}/40 borrowed", runbook: "R3 stuck LLM"}
+      - alert: MfLlmSlowOrFailing
+        expr: >-
+          histogram_quantile(0.95, sum by (le, model) (rate(mf_llm_request_duration_seconds_bucket[10m]))) > 60
+          or (sum by (model) (rate(mf_llm_requests_total{outcome!="ok"}[10m]))
+          / clamp_min(sum by (model) (rate(mf_llm_requests_total[10m])), 1e-9)) > 0.2
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "LLM {{ $labels.model }} p95 > 60 s or > 20% errors", runbook: "R3 stuck LLM"}
+      - alert: MfThreadExplosion  # 10: idle 7-30 threads; 1.7k at 30 VU; 6.4k at 40 VU
+        expr: mf_process_threads > 1000 or mf_process_handles > 3000
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "threads/handles blowup", runbook: "R4 DuckDB connection explosion"}
+      - alert: MfMemoryHigh  # idle 107 MB, peak 147 MB, stress 801 MB
+        expr: mf_process_rss_bytes > 600e6
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "RSS {{ $value | humanize1024 }}B", runbook: "R5 large source runs / memory"}
+      - alert: MfMemoryLeakSuspect  # soak slope was -0.12 MB/min
+        expr: deriv(mf_process_rss_bytes[1h]) * 60 > 1e6
+        for: 1h
+        labels: {severity: warning}
+        annotations: {summary: "RSS growing > 1 MB/min for 1 h"}
+      - alert: MfRunFailures
+        expr: sum(increase(mf_runs_total{status="error"}[1h])) >= 3
+        labels: {severity: warning}
+        annotations: {summary: "{{ $value }} failed runs in the last hour"}
+      - alert: MfClientErrors
+        expr: sum(increase(web_errors_total[1h])) > 5
+        labels: {severity: info}
+        annotations: {summary: "frontend errors (stale index.html?)", runbook: "R6 stale index.html"}
+      - alert: MfTargetDown
+        expr: up{job="moyung-flow"} == 0
+        for: 2m
+        labels: {severity: info}
+        annotations: {summary: "moyung-flow not scraped (app closed is normal for a desktop tool)"}

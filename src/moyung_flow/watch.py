@@ -6,11 +6,14 @@ Nothing runs on its own: the person still confirms each run."""
 from __future__ import annotations
 
 import hashlib
+import logging
 import threading
 import time
 from pathlib import Path
 
 from moyung_flow.workspace import TABLE_EXTENSIONS, Workspace
+
+log = logging.getLogger("moyung_flow.watch")
 
 LOG_KEEP = 200
 
@@ -52,6 +55,7 @@ def scan_once(ws: Workspace, job_id: str) -> list[dict]:
         tools = ws.tools(job_id)
         file_id = ws.save_upload(job_id, path.name, data)
         added = tools.add_file(file_id, path.name, role)
+        ws.cache.invalidate(job_id)
         if "error" in added:
             log.append(
                 {
@@ -121,5 +125,6 @@ class Watcher:
             for job in self.ws.list():
                 try:
                     scan_once(self.ws, job["id"])
-                except Exception:  # noqa: BLE001, S112
+                except Exception:
+                    log.exception("watch.scan_failed", extra={"job_id": job["id"]})
                     continue

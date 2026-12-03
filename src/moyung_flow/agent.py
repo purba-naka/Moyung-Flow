@@ -12,6 +12,7 @@ sub-agent. Rules the code enforces, not the prompt:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import threading
 import time
@@ -21,8 +22,11 @@ from typing import Any, Literal
 
 from moyung.tools import JobTools
 
+from moyung_flow import telemetry
 from moyung_flow.proposals import Staged
 from moyung_flow.schema import tool_schema
+
+log = logging.getLogger("moyung_flow.agent")
 
 Completion = Callable[..., Any]
 
@@ -102,6 +106,18 @@ class Turn:
     validation: dict | None = None
 
 
+TURN_DEADLINE_S = 600.0
+CANCEL_POLL_S = 0.25
+
+
+def llm_timeout() -> float:
+    """Per-call LLM timeout from MOYUNG_FLOW_LLM_TIMEOUT (seconds, default 120)."""
+    try:
+        return float(os.environ.get("MOYUNG_FLOW_LLM_TIMEOUT") or 120)
+    except ValueError:
+        return 120.0
+
+
 class Agent:
     def __init__(
         self,
@@ -122,6 +138,7 @@ class Agent:
         self.cancel = cancel
         self._spawned = 0
         self._staged: Staged | None = None
+        self._deadline = time.monotonic() + TURN_DEADLINE_S
 
     def completion(self, **kwargs: Any) -> Any:
         if self._completion is None:
@@ -174,11 +191,36 @@ class Agent:
         tools["spawn_subagent"] = spawn_subagent
         return tools
 
+    def _call(self, **kwargs: Any) -> Any:
+        """Run one completion on a helper thread so Stop and the turn deadline are seen within
+        CANCEL_POLL_S. An abandoned call finishes into the void; its timeout bounds it."""
+        box: dict[str, Any] = {}
+        done = threading.Event()
+
+        def work() -> None:
+            try:
+                box["resp"] = self.completion(**kwargs)
+            except BaseException as e:  # noqa: BLE001
+                box["err"] = e
+            finally:
+                done.set()
+
+        threading.Thread(target=work, daemon=True).start()
+        while not done.wait(CANCEL_POLL_S):
+            if self.cancel is not None and self.cancel.is_set():
+                raise _Cancelled
+            if time.monotonic() > self._deadline:
+                raise TimeoutError(f"turn deadline of {TURN_DEADLINE_S:.0f}s exceeded")
+        if "err" in box:
+            raise box["err"]
+        return box["resp"]
+
     def turn(self, history: list[dict], user_message: str, context: str = "") -> Turn:
         """One reply to the person. `history` holds earlier user/assistant messages only.
         `context` (what the person has selected in the UI) is shown to the model with the
         message; the chat log keeps the message as typed."""
         self._spawned = 0
+        self._deadline = time.monotonic() + TURN_DEADLINE_S
         self._sub_traces: list[Turn] = []
         self._staged = Staged(self.tools)
         run_requests: list[dict] = []
@@ -212,11 +254,24 @@ class Agent:
             if out.tokens > self.token_budget:
                 out.stopped, out.reply = "max_steps", "token budget for this turn is used up"
                 return out
+            t0 = time.perf_counter()
             try:
-                resp = self.completion(model=self.model, messages=convo, tools=schemas)
-            except Exception as e:  # noqa: BLE001
+                resp = self._call(
+                    model=self.model,
+                    messages=convo,
+                    tools=schemas,
+                    timeout=llm_timeout(),
+                    num_retries=2,
+                )
+            except _Cancelled:
+                out.stopped, out.reply = "cancelled", "dihentikan oleh pengguna"
+                return out
+            except Exception as e:
+                log.exception("llm.failed", extra={"model": self.model})
+                telemetry.observe_llm(str(self.model), time.perf_counter() - t0, "error")
                 out.stopped, out.reply = "error", _llm_failure(e)
                 return out
+            telemetry.observe_llm(str(self.model), time.perf_counter() - t0, "ok", *_usage(resp))
             out.tokens += _tokens(resp)
             msg = resp.choices[0].message
             calls = [_normal_call(c) for c in getattr(msg, "tool_calls", None) or []]
@@ -269,6 +324,10 @@ class ToolCall:
     id: str
     name: str
     arguments: str
+
+
+class _Cancelled(Exception):
+    pass
 
 
 def _normal_call(c: Any) -> ToolCall:
@@ -332,6 +391,17 @@ def _llm_failure(e: Exception) -> str:
 def _tokens(resp: Any) -> int:
     usage = getattr(resp, "usage", None)
     return int(getattr(usage, "total_tokens", 0) or 0)
+
+
+def _usage(resp: Any) -> tuple[int, int]:
+    usage = getattr(resp, "usage", None)
+    try:
+        return (
+            int(getattr(usage, "prompt_tokens", 0) or 0),
+            int(getattr(usage, "completion_tokens", 0) or 0),
+        )
+    except (TypeError, ValueError):
+        return 0, 0
 
 
 def _short(result: dict) -> str:

@@ -18,6 +18,8 @@ from typing import Any
 from moyung.state import FileStore, Job, StateError
 from moyung.tools import JobTools
 
+from moyung_flow.cache import DisplayCache
+
 JOB_ID = re.compile(r"[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?")
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._ ()-]")
 TABLE_EXTENSIONS = (".xlsx", ".xlsm", ".csv", ".tsv", ".parquet", ".json", ".jsonl")
@@ -66,6 +68,7 @@ class Workspace:
         (self.root / "state").mkdir(parents=True, exist_ok=True)
         (self.root / "jobs").mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self.cache = DisplayCache(self.root / "state", self.root / "jobs")
 
     def job_dir(self, job_id: str) -> Path:
         if not JOB_ID.fullmatch(job_id):
@@ -106,6 +109,7 @@ class Workspace:
         a file that is not a table raises UploadError and nothing is written."""
         file_id = f"{uuid.uuid4().hex[:8]}-{upload_name(filename)}"
         (self.job_dir(job_id) / "files" / file_id).write_bytes(data)
+        self.cache.invalidate(job_id)
         return file_id
 
     def read_meta(self, job_id: str) -> dict[str, Any]:

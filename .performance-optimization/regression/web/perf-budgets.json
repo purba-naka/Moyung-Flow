@@ -1,0 +1,19 @@
+{
+  "$comment": "Plan 11 section 3. Bytes. 'max' = gate; 'knownOver' = tracked bottleneck with target in 'max' (reported, not failing) until fixed; then delete the knownOver entry (ratchet).",
+  "bundle": {
+    "maxGrowthPct": 5,
+    "max": {
+      "mainJsGz": 145000,
+      "flowJsGz": 135000,
+      "cssGz": 24000,
+      "totalJsGz": 335000,
+      "largestLazyChunkGz": 15000,
+      "fontsBytes": 110000,
+      "nonLatinFontFiles": 0
+    },
+    "knownOver": {
+      "fontsBytes": "plan F2 (01 #8): ship latin subsets only (~303 kB -> ~100 kB woff2)",
+      "nonLatinFontFiles": "plan F2 (01 #8): drop cyrillic/greek/vietnamese @fontsource subsets"
+    }
+  }
+}

@@ -174,7 +174,7 @@ function JobShell({ id, tab, user }: { id: string; tab: Tab; user?: string }) {
     const es = api.events(id)
     let t: number | undefined
     const onAny = () => { window.clearTimeout(t); t = window.setTimeout(reload, 250) }
-    for (const k of ['run_finished', 'approved', 'agent_turn']) es.addEventListener(k, onAny)
+    for (const k of ['run_finished', 'approved', 'agent_turn', 'resync']) es.addEventListener(k, onAny)
     return () => { window.clearTimeout(t); es.close() }
   }, [id, reload])
   const refresh = useCallback(() => reload(), [reload])
