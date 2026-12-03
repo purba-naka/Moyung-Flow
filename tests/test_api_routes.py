@@ -387,7 +387,8 @@ def test_decline_run_requests(c):
     assert c.get("/api/jobs/j1").json()["run_requests"] == []
 
 
-def test_chat_records_history_request_and_passes_last_30(make):
+def test_chat_records_history_request_and_passes_last_30(make, monkeypatch):
+    monkeypatch.setenv("MOYUNG_FLOW_MODEL", "openai/x")
     script = Script(
         *[reply(f"r{i}") for i in range(16)], reply(calls=[call("request_run", {"reason": "go"})])
     )
@@ -491,7 +492,7 @@ def test_watcher_runs_with_the_app_lifespan(make, tmp_path, monkeypatch):
     from moyung_flow import watch
 
     hit = threading.Event()
-    monkeypatch.setattr(watch, "scan_once", lambda ws, j: hit.set())
+    monkeypatch.setattr(watch, "scan_once", lambda ws, j, emit=None: hit.set())
     with make(watch_interval=0.01) as client:
         client.post("/api/jobs", json={"id": "w1"})
         assert hit.wait(5)

@@ -69,3 +69,25 @@ test('runs page empty state before any run', async ({ page, request }, info) => 
   await goJob(page, id, 'runs')
   await expect(page.getByText('Belum ada run', { exact: true }).first()).toBeVisible()
 })
+
+test('revisiting a loaded tab shows no skeleton (stale-while-revalidate)', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id, PARTIAL_SPEC)
+  await approve(request, id, 'after_propose_datasets')
+  await runAndWait(request, id)
+  await goJob(page, id, 'runs')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Run terakhir')
+  await page.getByRole('link', { name: /^Pengetahuan/ }).click()
+  await expect(page.getByRole('link', { name: /^Pengetahuan/ })).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('link', { name: /^Eksekusi/ }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Run terakhir')
+  await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0)
+})
+
+test('connectivity banner appears when the API is unreachable', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id, PARTIAL_SPEC)
+  await page.route('**/api/health', (r) => r.abort())
+  await goJob(page, id, 'runs')
+  await expect(page.getByText('Tidak terhubung ke server.')).toBeVisible({ timeout: 3000 })
+})

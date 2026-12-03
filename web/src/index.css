@@ -92,3 +92,10 @@
   ol { list-style: decimal; }
   ul { list-style: disc; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Long chats: skip layout/paint of off-screen turns. */
+.cv-auto { content-visibility: auto; contain-intrinsic-size: auto 96px; }

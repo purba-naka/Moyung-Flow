@@ -7,6 +7,7 @@ Runs start only from POST /runs (a person's click), never from the agent.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import threading
@@ -14,13 +15,13 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Body, Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse, Response
 from moyung.engine import PipelineError
 from moyung.pipeline import SpecError, dump_spec, parse_spec
 from moyung.state import Job
@@ -31,9 +32,12 @@ from sse_starlette.sse import EventSourceResponse
 
 from moyung_flow import host, pools, telemetry
 from moyung_flow.agent import NEVER_FOR_MODELS, SUBAGENT_TOOLS, Agent
+from moyung_flow.breaker import Breaker
+from moyung_flow.cache import _stat
 from moyung_flow.config import config_problems, effective_model, key_is_set, load_env, web_dist
 from moyung_flow.graph import flow_graph
 from moyung_flow.runner import Runner
+from moyung_flow.spa_static import SpaStatic
 from moyung_flow.watch import Watcher, scan_once
 from moyung_flow.workspace import TABLE_EXTENSIONS, UploadError, Workspace, WorkspaceError
 
@@ -159,6 +163,11 @@ def _sections_changed(old: str, new: str) -> list[str]:
     return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
 
 
+@cache
+def _node_catalog() -> list[dict]:
+    return host.node_catalog()
+
+
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
@@ -195,7 +204,8 @@ def create_app(
     ws = Workspace(root or os.environ.get("MOYUNG_FLOW_HOME", Path.home() / ".moyung-flow"))
     runner = Runner(ws)
     cancels: dict[str, threading.Event] = {}
-    watcher = Watcher(ws, watch_interval) if watch_interval else None
+    breaker = Breaker()
+    watcher = Watcher(ws, watch_interval, emit=runner.emit) if watch_interval else None
     model = effective_model()
 
     @asynccontextmanager
@@ -252,6 +262,24 @@ def create_app(
         except USER_ERRORS as e:
             raise HTTPException(422, str(e).splitlines()[0]) from None
 
+    def vtoken(job_id: str) -> str:
+        """Changes whenever what the job/gates views show changes: the display-cache key
+        (state file, uploaded files, generation), flow.json (stat) and whether a run is going."""
+        raw = json.dumps(
+            [ws.cache.key(job_id), _stat(ws.job_dir(job_id) / "flow.json"), runner.busy(job_id)],
+            default=str,
+        )
+        return hashlib.sha1(raw.encode()).hexdigest()[:16]
+
+    def conditional(request: Request, token: str, payload: Any) -> Response:
+        """JSON with a strong ETag; 304 (no body) when the client already has it."""
+        etag = f'"{token}"'
+        headers = {"ETag": etag, "Cache-Control": "no-cache"}
+        sent = [t.strip() for t in request.headers.get("if-none-match", "").split(",")]
+        if etag in sent:
+            return Response(status_code=304, headers=headers)
+        return JSONResponse(payload, headers=headers)
+
     @app.exception_handler(pools.Busy)
     async def busy(_: Request, e: pools.Busy) -> JSONResponse:
         return JSONResponse(
@@ -262,7 +290,7 @@ def create_app(
 
     @app.get("/api/health")
     async def health() -> dict:
-        return {"ok": True, "user": _user(), "model": model}
+        return {"ok": True, "user": _user(), "model": model, "llm": breaker.snapshot()}
 
     @app.get("/api/settings")
     async def settings() -> dict:
@@ -294,8 +322,8 @@ def create_app(
         }
 
     @app.get("/api/nodes")
-    def nodes() -> list[dict]:
-        return host.node_catalog()
+    def nodes(request: Request) -> Response:
+        return conditional(request, "nodes", _node_catalog())
 
     @app.get("/api/jobs")
     def list_jobs() -> list[dict]:
@@ -340,8 +368,7 @@ def create_app(
         except WorkspaceError as e:
             raise HTTPException(422, str(e)) from None
 
-    @app.get("/api/jobs/{job_id}")
-    def get_job(job_id: JobId) -> dict:
+    def job_view(job_id: str) -> dict:
         st = Job.open(job_id, ws.store).state  # opened once; only the fields shown are dumped
         meta = ws.read_meta(job_id)
 
@@ -369,13 +396,36 @@ def create_app(
             "last_run_error": meta.get("last_run_error"),
         }
 
+    def gates_of(job_id: str, fresh: bool = False) -> dict:
+        return host_call(ws.cache.cached_gates, job_id, lambda: host.gates(tools(job_id)), fresh)
+
+    runner.hints = lambda job_id: {"vtoken": vtoken(job_id)}
+
+    @app.get("/api/jobs/{job_id}")
+    def get_job(job_id: JobId, request: Request) -> Response:
+        return conditional(request, vtoken(job_id), job_view(job_id))
+
+    @app.get("/api/jobs/{job_id}/view")
+    def get_view(job_id: JobId, request: Request) -> Response:
+        """Job and gates in one request, both from the display cache."""
+        token = vtoken(job_id)
+        if f'"{token}"' in [t.strip() for t in request.headers.get("if-none-match", "").split(",")]:
+            return conditional(request, token, None)
+        g = gates_of(job_id)
+        body = {
+            "job": job_view(job_id),
+            "gates": g["gates"],
+            "errors": g["errors"],
+            "vtoken": token,
+        }
+        return conditional(request, token, body)
+
     @app.get("/api/jobs/{job_id}/gates")
-    def gates(job_id: JobId, fresh: int = 0) -> dict:
+    def gates(job_id: JobId, request: Request, fresh: int = 0) -> Response:
         """Display only: cached per job state/files; `?fresh=1` recomputes. Runs and loads
         never read this cache."""
-        return host_call(
-            ws.cache.cached_gates, job_id, lambda: host.gates(tools(job_id)), bool(fresh)
-        )
+        value = gates_of(job_id, bool(fresh))
+        return conditional(request, "g" + vtoken(job_id), value)
 
     @app.get("/api/jobs/{job_id}/profile")
     @pools.heavy
@@ -408,9 +458,21 @@ def create_app(
         return ok(tools(job_id).record_load(body.output, body.status, body.rows, body.note))
 
     @app.get("/api/jobs/{job_id}/scan-log")
-    def scan_log(job_id: JobId) -> list[dict]:
+    def scan_log(job_id: JobId, limit: int = Query(500, ge=1, le=500)) -> list[dict]:
         tools(job_id)
-        return list(reversed(ws.read_meta(job_id).get("scan_log", [])))
+        return list(reversed(ws.read_meta(job_id).get("scan_log", [])[-limit:]))
+
+    @app.get("/api/jobs/{job_id}/runs")
+    def run_history(
+        job_id: JobId, limit: int = Query(20, ge=1, le=100), before: int | None = Query(None, ge=0)
+    ) -> dict:
+        """Run history, newest first. `before` is an index into the full list (a cursor from
+        `next_before`); omit it for the newest page."""
+        runs = tools(job_id).job.state.runs
+        end = len(runs) if before is None else min(before, len(runs))
+        start = max(0, end - limit)
+        page = [r.model_dump(mode="json") for r in reversed(runs[start:end])]
+        return {"runs": page, "total": len(runs), "next_before": start or None}
 
     @app.post("/api/jobs/{job_id}/files", status_code=201)
     async def upload(job_id: JobId, role: str = "", file: UploadFile = File(...)) -> dict:  # noqa: B008
@@ -520,6 +582,7 @@ def create_app(
 
             ws.update_meta(job_id, apply)
             changed(job_id)
+            runner.emit(job_id, "job_changed", changed=["job", "gates"])
 
         if not runner.start(job_id, _user(), on_done=close):
             raise HTTPException(409, "a run is already going for this job")
@@ -551,6 +614,17 @@ def create_app(
         tools(job_id)
         return ws.read_meta(job_id).get("chat", [])
 
+    @app.get("/api/jobs/{job_id}/chat/page")
+    def chat_page(
+        job_id: JobId, limit: int = Query(40, ge=1, le=200), before: int | None = Query(None, ge=0)
+    ) -> dict:
+        """Chat messages in chronological order, one page at a time. `before` is a message
+        index (cursor from `next_before`); omit it for the newest page."""
+        msgs = ws.read_meta(job_id).get("chat", []) if tools(job_id) else []
+        end = len(msgs) if before is None else min(before, len(msgs))
+        start = max(0, end - limit)
+        return {"messages": msgs[start:end], "total": len(msgs), "next_before": start or None}
+
     @app.post("/api/jobs/{job_id}/chat")
     @pools.llm
     def chat(job_id: JobId, body: Chat) -> dict:
@@ -559,13 +633,26 @@ def create_app(
         history = [{"role": m["role"], "content": m["content"]} for m in meta.get("chat", [])]
         if job_id in cancels:
             raise HTTPException(409, "the co-pilot is still answering the last message")
+        if breaker.blocked():
+            wait = max(1, breaker.retry_after())
+            raise HTTPException(
+                503,
+                f"llm_unavailable: the model provider failed repeatedly; retry in {wait}s",
+                headers={"Retry-After": str(wait)},
+            )
         cancel = cancels[job_id] = threading.Event()
         version = (t.job.state.history.current.number) if t.job.state.history else None
         context = _context_line(job_id, version, body.context) if body.context else ""
         try:
-            turn = Agent(t, model, completion, cancel=cancel).turn(
-                history[-30:], body.message, context
+            agent = Agent(
+                t,
+                model,
+                completion,
+                cancel=cancel,
+                on_event=lambda kind, data: runner.emit(job_id, kind, **data),
+                breaker=breaker,
             )
+            turn = agent.turn(history[-30:], body.message, context)
         finally:
             cancels.pop(job_id, None)
 
@@ -662,12 +749,12 @@ def create_app(
         ws.update_meta(job_id, upd)
 
     @app.get("/api/jobs/{job_id}/chat/conversations")
-    def conversations(job_id: JobId) -> list[dict]:
+    def conversations(job_id: JobId, limit: int = Query(20, ge=1, le=100)) -> list[dict]:
         tools(job_id)
         archive = ws.read_meta(job_id).get("chat_archive", [])
         return [
             {"id": c["id"], "title": c["title"], "at": c["at"], "messages": len(c["messages"])}
-            for c in reversed(archive)
+            for c in reversed(archive[-limit:])
         ]
 
     def _archive_current(m: dict) -> str | None:
@@ -810,7 +897,7 @@ def create_app(
 
     dist = web_dir if web_dir is not None else web_dist()
     if dist:
-        app.mount("/", StaticFiles(directory=dist, html=True), name="web")
+        app.mount("/", SpaStatic(directory=dist, html=True), name="web")
 
     telemetry.install(app, ws.root)
     return app

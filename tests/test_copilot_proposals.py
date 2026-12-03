@@ -21,6 +21,12 @@ PATCH = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _plain_model(monkeypatch):
+    # these tests read raw messages; anthropic/ models get cache_control blocks
+    monkeypatch.setenv("MOYUNG_FLOW_MODEL", "openai/x")
+
+
 @pytest.fixture
 def tools(tmp_path):
     ws = Workspace(tmp_path / "home")

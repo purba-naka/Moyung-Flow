@@ -150,7 +150,7 @@ function NodeDetail(p: Props & { node: ApiNode }) {
       {stat?.note && <div className="col-span-full text-xs text-t2">{stat.note}</div>}
       <Fold id="config" title="Konfigurasi" wide focus={focus} section="config">
         {step && info
-          ? <NodeForm step={step} info={info} onSave={onSave} onDirtyChange={p.onDirtyChange} />
+          ? <NodeForm key={node.id} step={step} info={info} onSave={onSave} onDirtyChange={p.onDirtyChange} />
           : <pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{JSON.stringify(node.data, null, 2)}</pre>}
       </Fold>
       {node.kind !== 'check' && <SchemaSection node={node} report={report} />}

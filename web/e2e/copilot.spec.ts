@@ -64,3 +64,22 @@ test('chat history persists after reload', async ({ page, request }, info) => {
   await expect(side.getByText('pesan yang harus tetap ada')).toBeVisible()
   await expect(side.getByText('Ringkasan:')).toBeVisible()
 })
+
+test('the first agent_step event arrives within 2 s of sending', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id)
+  await goJob(page, id)
+  const side = await openCopilot(page)
+  await page.evaluate((job) => {
+    const w = window as unknown as { __step: Promise<number> }
+    w.__step = new Promise((res) => {
+      const es = new EventSource(`/api/jobs/${job}/events`)
+      es.addEventListener('agent_step', () => { res(performance.now()); es.close() })
+    })
+  }, id)
+  await side.getByLabel('Pesan untuk co-pilot').fill('apa ringkasan job ini?')
+  const t0 = await page.evaluate(() => performance.now())
+  await side.getByRole('button', { name: 'Kirim' }).click()
+  const t1 = await page.evaluate(() => (window as unknown as { __step: Promise<number> }).__step)
+  expect(t1 - t0).toBeLessThan(2000)
+})

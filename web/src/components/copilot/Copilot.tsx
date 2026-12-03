@@ -1,12 +1,13 @@
 import { Check, CircleAlert, Clock, History, Play, Sparkles, SendHorizontal, SquarePen, Square, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { progressLine, useAgentProgress } from '../../agentProgress'
 import { Tip } from '@/components/tip'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/utils'
-import { api, type ChatContext, type ChatMsg, type ConversationInfo, type Proposal, type RunReport } from '../../api'
+import { api, llmStatus, type ChatContext, type ChatMsg, type ConversationInfo, type Proposal, type RunReport } from '../../api'
 import { COPILOT_TEXT as T } from '../../labels'
 import { fmtTime, toastError, useAsync, useNow } from '../../lib'
 import type { JobCtx } from '../../route'
@@ -119,13 +120,18 @@ function HistoryMenu({ jobId, disabled, onOpen }: { jobId: string; disabled: boo
 
 /* ---------------- panel ---------------- */
 
-function Working() {
+function Working({ job }: { job: string }) {
   const [start] = useState(() => Date.now())
   const now = useNow(1000)
+  const p = useAgentProgress(job)
   const s = Math.max(0, Math.floor((now - start) / 1000))
   return (
-    <div className="self-start rounded-lg bg-raised px-3 py-2 text-body text-t2" role="status">
-      {T.working} <span className="font-mono text-xs text-t3" aria-hidden>{s < 60 ? `${s}d` : `${Math.floor(s / 60)}m ${s % 60}d`}</span>
+    <div className="flex max-w-[90%] flex-col gap-1 self-start rounded-lg bg-raised px-3 py-2 text-body text-t2" role="status" aria-live="off" data-testid="copilot-working">
+      <div>
+        {p ? <span data-testid="agent-progress">{progressLine(p)}</span> : T.working}{' '}
+        <span className="font-mono text-xs text-t3" aria-hidden>{s < 60 ? `${s}d` : `${Math.floor(s / 60)}m ${s % 60}d`}</span>
+      </div>
+      {p?.text && <div className="line-clamp-3 text-xs text-t3" data-testid="agent-interim">{p.text}</div>}
     </div>
   )
 }
@@ -147,10 +153,29 @@ function msgKeys(msgs: (ChatMsg & { failed?: boolean })[]) {
   })
 }
 
+/** Newest turns shown first; older ones come in pages of this size. */
+const CHAT_PAGE = 40
+
 export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode }: Props) {
   const { job, reload } = ctx
   const [convKey, setConvKey] = useState(0)
-  const log = useAsync(() => api.chatLog(job.id), [job.id, convKey])
+  const log = useAsync(async () => {
+    const pg = await api.chatPage(job.id, CHAT_PAGE)
+    return pg
+  }, [job.id, convKey])
+  const [older, setOlder] = useState<{ key: string; msgs: ChatMsg[]; next: number | null | undefined }>({ key: '', msgs: [], next: undefined })
+  const olderKey = `${job.id}#${convKey}`
+  const prior = older.key === olderKey ? older : null
+  const nextBefore = prior && prior.next !== undefined ? prior.next : log.data?.next_before ?? null
+  const [pagingBusy, setPagingBusy] = useState(false)
+  const showEarlier = async () => {
+    if (nextBefore == null) return
+    setPagingBusy(true)
+    try {
+      const pg = await api.chatPage(job.id, CHAT_PAGE, nextBefore)
+      setOlder({ key: olderKey, msgs: [...pg.messages, ...(prior?.msgs ?? [])], next: pg.next_before })
+    } catch (x) { toastError(x) } finally { setPagingBusy(false) }
+  }
   const [draft, setDraft] = useState(seed?.text ?? '')
   const seeded = useRef(seed?.n)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -159,7 +184,7 @@ export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode
   }, [seed])
   const [busy, setBusy] = useState(false)
   const [local, setLocal] = useState<(ChatMsg & { failed?: boolean })[]>([])
-  const msgs: (ChatMsg & { failed?: boolean })[] = [...(log.data ?? []), ...local]
+  const msgs: (ChatMsg & { failed?: boolean })[] = [...(prior?.msgs ?? []), ...(log.data?.messages ?? []), ...local]
   const scroller = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const [asked, setAsked] = useState(false)
@@ -190,7 +215,7 @@ export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode
 
   const ask = async (text: string) => {
     const message = text.trim()
-    if (!message || busy) return
+    if (!message || busy || llmStatus.get()?.state === 'open') return
     setDraft('')
     follow.current = true
     setAsked(true)
@@ -221,7 +246,9 @@ export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode
 
   const proposals = msgs.flatMap((m) => (m.proposal ? [m.proposal] : []))
   const appliedFor = (version?: number): Proposal | null => proposals.find((p) => p.status === 'applied' && p.applied_version === version) ?? null
-  const canSend = !busy && draft.trim().length > 0
+  const llm = useSyncExternalStore(llmStatus.subscribe, llmStatus.get)
+  const llmOpen = llm?.state === 'open'
+  const canSend = !busy && !llmOpen && draft.trim().length > 0
   const empty = !(log.loading && !log.data) && msgs.length === 0 && !busy
 
   return (
@@ -237,8 +264,10 @@ export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4" ref={scroller} onScroll={onScroll} data-testid="copilot-log">
         {log.loading && !log.data ? <Loading /> : empty ? (
           <div className="-m-4"><EmptyState suggestions={suggestions} onPick={(s) => void ask(s.prompt)} /></div>
-        ) : msgs.map((m, i) => (
-          <div key={keys[i]} className={cn('flex flex-col gap-1.5', m.role === 'user' ? 'items-end' : 'items-start')}>
+        ) : <>
+          {nextBefore != null && <Button variant="outline" size="md" className="flex-none self-center" disabled={pagingBusy} onClick={() => void showEarlier()}>{T.earlier}</Button>}
+          {msgs.map((m, i) => (
+          <div key={keys[i]} className={cn('cv-auto flex flex-col gap-1.5', m.role === 'user' ? 'items-end' : 'items-start')}>
             <div className={cn('max-w-[90%] rounded-lg px-3 py-2 text-body leading-relaxed text-t1', m.role === 'user' ? 'self-end bg-link/15 whitespace-pre-wrap' : 'self-start bg-raised')}>
               {m.role === 'user' ? m.content : m.content ? <Markdown text={m.content} /> : `(${m.stopped === 'cancelled' ? T.stopped : `berhenti: ${m.stopped ?? 'tanpa teks'}`})`}
             </div>
@@ -264,8 +293,9 @@ export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode
             {m.stopped === 'request_run' && !m.run_request && <Badge asChild variant="agent"><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Agent meminta run · Konfirmasi di Alur</a></Badge>}
             {m.stopped === 'error' && <Badge variant="error"><CircleAlert />LLM gagal dipanggil.</Badge>}
           </div>
-        ))}
-        {busy && <Working />}
+          ))}
+        </>}
+        {busy && <Working job={job.id} />}
       </div>
       <div className="sr-only" aria-live="polite">{lastReply}</div>
 
@@ -298,6 +328,7 @@ export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode
             ><SendHorizontal /></Button>
           )}
         </div>
+        {llmOpen && <p className="m-0 text-caption text-warning" role="status" data-testid="llm-open">{T.llmOpen}{llm?.retryAfter ? ` Coba lagi dalam ${llm.retryAfter} d.` : llm?.cooldown_s ? ` Coba lagi sekitar ${llm.cooldown_s} d.` : ''}</p>}
         <p className="m-0 text-caption text-t2">{T.hint}</p>
       </form>
     </div>

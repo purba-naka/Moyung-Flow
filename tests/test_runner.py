@@ -49,7 +49,7 @@ def test_events_record_start_and_finish_with_on_done():
     events = r.events_after("a", -1, timeout=0)
     assert [e["kind"] for e in events] == ["run_started", "run_finished"]
     assert events[0]["by"] == "alice"
-    assert events[1]["ok"] is True and len(events[1]["text"]) == 4000
+    assert events[1]["ok"] is True and len(events[1]["text"]) == 500
     assert done == [{"ok": True, "text": "t" * 5000}]
 
 
@@ -160,3 +160,16 @@ def test_drop_forgets_events_and_wakes_waiters():
         assert r._waiters == {} and r._next_seq == {}
 
     asyncio.run(go())
+
+
+def test_events_carry_changed_and_vtoken_hints(tmp_path):
+    from moyung_flow.runner import Runner
+    from moyung_flow.workspace import Workspace
+
+    r = Runner(Workspace(tmp_path / "home"))
+    r.hints = lambda job_id: {"vtoken": "t1"}
+    r.emit("j", "approved", checkpoint="x")
+    r.emit("j", "run_started")
+    ev, _ = r.snapshot_after("j", -1)
+    assert ev[0]["changed"] == ["job", "gates"] and ev[0]["vtoken"] == "t1"
+    assert "changed" not in ev[1]

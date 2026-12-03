@@ -228,7 +228,7 @@ describe('durations of outputs and checks', () => {
     expect(byId(layout(GRAPH, rep, false), 'out:hasil').metrics).toEqual({ rowsOut: 12, columns: 6 })
     rep.outputs[0] = { ...rep.outputs[0], seconds: 0.0123 }
     rep.checks[0] = { ...rep.checks[0], seconds: 0.004 }
-    const r = layout(GRAPH, rep, false)
+    const r = layout(GRAPH, { ...rep }, false)
     expect(byId(r, 'out:hasil').metrics).toEqual({ rowsOut: 12, columns: 6, seconds: 0.0123 })
     expect(byId(r, 'check:not_null').metrics).toEqual({ badRows: 0, seconds: 0.004 })
   })

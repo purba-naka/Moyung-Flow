@@ -102,18 +102,94 @@ export interface ToolResult { text?: string; error?: string; [k: string]: unknow
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  /** Seconds from a Retry-After header, when the server sent one. */
+  retryAfter?: number
+  constructor(status: number, message: string, retryAfter?: number) {
     super(message)
     this.status = status
+    this.retryAfter = retryAfter
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers: body instanceof FormData || body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
-  })
+/** LLM circuit breaker as reported by /api/health (and learned from a 503 llm_unavailable). */
+export interface LlmHealth { state: 'closed' | 'open' | 'half_open'; failures: number; threshold: number; cooldown_s: number; retryAfter?: number }
+let llm: LlmHealth | undefined
+const llmListeners = new Set<() => void>()
+function setLlm(v: LlmHealth | undefined) {
+  if (llm?.state === v?.state && llm?.retryAfter === v?.retryAfter) return
+  llm = v
+  llmListeners.forEach((l) => l())
+}
+export const llmStatus = {
+  get: () => llm,
+  subscribe: (l: () => void) => { llmListeners.add(l); return () => { llmListeners.delete(l) } },
+}
+
+export interface RunsPage { runs: RunSummary[]; total: number; next_before: number | null }
+export interface ChatPage { messages: ChatMsg[]; total: number; next_before: number | null }
+export interface EndpointStat { endpoint: string; count: number; p50_ms: number | null; p95_ms: number | null; p99_ms: number | null; errors: number }
+export interface Metrics {
+  endpoints: EndpointStat[]
+  recent_errors: { ts: number; route?: string; client?: string; message?: string }[]
+  runs: { ts: number; job_id: string; seconds: number; status: string; trigger?: string; error?: string | null }[]
+  llm: { calls: number; p50_s: number | null; p95_s: number | null; prompt_tokens: number; completion_tokens: number; errors: number }
+}
+
+/** Connectivity: down after a GET fails at the network level (after retries); up on any answer. */
+let down = false
+const listeners = new Set<() => void>()
+function setDown(v: boolean) {
+  if (down === v) return
+  down = v
+  listeners.forEach((l) => l())
+}
+export const connectivity = {
+  isDown: () => down,
+  subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } },
+}
+
+const TIMEOUT_MS = 30_000
+const RETRIES = 2
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const backoff = (n: number) => 250 * 2 ** n + Math.random() * 250
+
+/** GET answers we keep per path for If-None-Match; a 304 hands back the same object. */
+const etags = new Map<string, { etag: string; data: unknown }>()
+const inflight = new Map<string, Promise<unknown>>()
+
+async function once(method: string, path: string, body: unknown, extra?: Record<string, string>): Promise<Response> {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS)
+  try {
+    const headers: Record<string, string> = { ...extra }
+    if (!(body instanceof FormData) && body !== undefined) headers['content-type'] = 'application/json'
+    return await fetch(`/api${path}`, {
+      method,
+      headers: Object.keys(headers).length ? headers : undefined,
+      body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
+      signal: ctl.signal,
+    })
+  } finally { clearTimeout(timer) }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const get = method === 'GET'
+  if (!get && down) throw new ApiError(0, 'Tidak terhubung ke server. Coba lagi setelah koneksi pulih.')
+  const known = get ? etags.get(path) : undefined
+  let res: Response | undefined
+  for (let n = 0; ; n++) {
+    try {
+      res = await once(method, path, body, known ? { 'if-none-match': known.etag } : undefined)
+    } catch (e) {
+      if (get && n < RETRIES) { await sleep(backoff(n)); continue }
+      if (get) setDown(true)
+      throw new ApiError(0, e instanceof DOMException && e.name === 'AbortError' ? 'Server tidak menjawab (timeout).' : 'Tidak terhubung ke server.')
+    }
+    if (get && n < RETRIES && [502, 503, 504].includes(res.status)) { await sleep(backoff(n)); continue }
+    break
+  }
+  setDown(false)
+  if (res.status === 304 && known) return known.data as T
   const text = await res.text()
   let data: unknown = null
   if (text) {
@@ -121,15 +197,33 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   if (!res.ok) {
     const detail = (data as { detail?: unknown } | null)?.detail
-    throw new ApiError(res.status, typeof detail === 'string' ? detail : res.statusText)
+    const msg = typeof detail === 'string' ? detail : res.statusText
+    const ra = Number(res.headers.get('retry-after'))
+    if (res.status === 503 && msg.startsWith('llm_unavailable')) setLlm({ state: 'open', failures: 0, threshold: 0, cooldown_s: ra || 0, retryAfter: ra > 0 ? ra : undefined })
+    throw new ApiError(res.status, msg, ra > 0 ? ra : undefined)
   }
+  const etag = get ? res.headers.get('etag') : null
+  if (etag) etags.set(path, { etag, data })
   return data as T
 }
+
+/** Concurrent identical GETs share one request. */
+function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (method !== 'GET') return request<T>(method, path, body)
+  const hit = inflight.get(path)
+  if (hit) return hit as Promise<T>
+  const p = request<T>(method, path).finally(() => inflight.delete(path))
+  inflight.set(path, p)
+  return p
+}
+
+/** Forget cached ETags (tests). */
+export function resetApiCache() { etags.clear(); inflight.clear(); setDown(false); setLlm(undefined) }
 
 const j = (id: string) => `/jobs/${encodeURIComponent(id)}`
 
 export const api = {
-  health: () => call<{ ok: boolean; user: string; model: string }>('GET', '/health'),
+  health: () => call<{ ok: boolean; user: string; model: string; llm?: Omit<LlmHealth, 'retryAfter'> }>('GET', '/health').then((h) => { setLlm(h.llm); return h }),
   jobs: () => call<JobListItem[]>('GET', '/jobs'),
   createJob: (id: string, title: string) => call('POST', '/jobs', { id, title }),
   job: (id: string) => call<Job>('GET', j(id)),
@@ -149,6 +243,10 @@ export const api = {
   declineRuns: (id: string) => call('DELETE', `${j(id)}/run-requests`),
   approve: (id: string, checkpoint: string, ref = '') => call<ToolResult>('POST', `${j(id)}/approve`, { checkpoint, ref }),
   answer: (id: string, question_id: string, reply: string) => call<ToolResult>('POST', `${j(id)}/answer`, { question_id, reply }),
+  chatPage: (id: string, limit = 40, before?: number) =>
+    call<ChatPage>('GET', `${j(id)}/chat/page?limit=${limit}${before == null ? '' : `&before=${before}`}`),
+  runsPage: (id: string, limit = 50, before?: number) =>
+    call<RunsPage>('GET', `${j(id)}/runs?limit=${limit}${before == null ? '' : `&before=${before}`}`),
   chatLog: (id: string) => call<ChatMsg[]>('GET', `${j(id)}/chat`),
   chat: (id: string, message: string, context?: ChatContext) =>
     call<{ reply: string; stopped: string; trace: TraceItem[]; run_request: RunRequest | null; tokens: number; proposal: Proposal | null }>('POST', `${j(id)}/chat`, { message, context }),
@@ -161,6 +259,7 @@ export const api = {
   setWatch: (id: string, folder: string, role: string) => call('PUT', `${j(id)}/watch`, { folder, role }),
   scan: (id: string) => call<{ picked: { file: string; add: ToolResult; rebind: ToolResult }[] }>('POST', `${j(id)}/watch/scan`),
   events: (id: string) => new EventSource(`/api${j(id)}/events`),
+  view: (id: string) => call<{ job: Job; gates: Gate[]; errors: string[]; vtoken: string }>('GET', `${j(id)}/view`),
   gates: (id: string) => call<{ gates: Gate[]; errors: string[] }>('GET', `${j(id)}/gates`),
   profile: (id: string, file: string, ref = '') =>
     call<Profile>('GET', `${j(id)}/profile?file=${encodeURIComponent(file)}&ref=${encodeURIComponent(ref)}`),

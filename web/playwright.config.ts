@@ -27,6 +27,8 @@ export default defineConfig({
     {
       command: `${PYTHON} ../tests/e2e_server.py ${API_PORT}`,
       url: `http://127.0.0.1:${API_PORT}/api/health`,
+      // The fake LLM reads string message content; Anthropic prompt caching sends block lists, so use a non-Anthropic model name.
+      env: { MOYUNG_FLOW_MODEL: 'openai/fake' },
       reuseExistingServer: false,
       timeout: 60_000,
     },

@@ -34,13 +34,21 @@ function kindOf(s: JsonSchema): Kind {
   return 'json'
 }
 
+/** Resolved property list per schema object; catalog schemas are stable for a load, so a form remount reuses it. */
+const RESOLVED = new WeakMap<JsonSchema, [string, JsonSchema, JsonSchema][]>()
+function resolvedProps(schema: JsonSchema) {
+  let r = RESOLVED.get(schema)
+  if (!r) { r = Object.entries(schema.properties ?? {}).map(([k, s0]) => [k, s0, resolve(s0, schema)]); RESOLVED.set(schema, r) }
+  return r
+}
+
 /** A form for one step's config, built from the node's pydantic JSON schema. Fields it cannot
  * draw as a control (objects, lists of objects) are edited as JSON. Saving goes through moyung's
  * edit_spec, so every rule moyung checks still applies. */
 export function NodeForm({ step, info, onSave, onDirtyChange }: {
   step: Step; info: NodeInfo; onSave: (s: Step, note: string) => Promise<string | null>; onDirtyChange?: (dirty: boolean) => void
 }) {
-  const props = useMemo(() => Object.entries(info.schema.properties ?? {}), [info])
+  const props = useMemo(() => resolvedProps(info.schema), [info.schema])
   const required = new Set(info.schema.required ?? [])
   /** The step the edits started from; differs from `step` when the spec moved on underneath. */
   const [base, setBase] = useState<Step>(step)
@@ -92,8 +100,7 @@ export function NodeForm({ step, info, onSave, onDirtyChange }: {
       <Field label="inputs" htmlFor={fid('_inputs')} hint={`Tabel yang dibaca step ini (${info.min_inputs}${info.max_inputs === info.min_inputs ? '' : info.max_inputs == null ? '+' : `-${info.max_inputs}`}).`}>
         <ListInput id={fid('_inputs')} value={inputs} onChange={setInputs} />
       </Field>
-      {props.map(([name, s0]) => {
-        const s = resolve(s0, info.schema)
+      {props.map(([name, s0, s]) => {
         const kind = kindOf(s)
         const v = config[name]
         const label = <span className="font-mono">{name}{required.has(name) ? ' *' : ''}</span>

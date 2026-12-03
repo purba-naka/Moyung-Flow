@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { api, connectivity } from './api'
 
-/** Load data for `deps`; `reload()` fetches again. A late answer for old deps is dropped. */
 /** A true/false the user chose, remembered per browser. `undefined` until they choose, so a page can have its own default. */
 export function useStoredFlag(key: string): [boolean | undefined, (v: boolean) => void] {
   const k = `mf-flag:${key}`
@@ -23,21 +23,46 @@ export function useStoredNumber(key: string, initial: number): [number, (v: numb
   return [v, set]
 }
 
+function sameJson(a: unknown, b: unknown) {
+  try { return a === b || JSON.stringify(a) === JSON.stringify(b) } catch { return false }
+}
+
+/**
+ * Load data for `deps`; `reload()` fetches again. A late answer for old deps is dropped.
+ * Stale-while-revalidate: answers are kept per deps key, so coming back to a loaded key shows
+ * its data at once (`refreshing` is true while it is re-fetched) instead of a skeleton.
+ */
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [tick, setTick] = useState(0)
-  const want = `${JSON.stringify(deps)}#${tick}`
+  const key = JSON.stringify(deps)
+  const want = `${key}#${tick}`
   const [state, setState] = useState<{ data?: T; error?: unknown; for?: string }>({})
+  const [seen] = useState(() => new Map<string, T>())
   useEffect(() => {
     let live = true
     fn().then(
-      (data) => live && setState({ data, for: want }),
+      (fresh) => {
+        // Same answer as before: keep the old object, so memoized consumers (layout, canvas nodes) see no change.
+        const prev = seen.get(key)
+        const data = prev !== undefined && sameJson(prev, fresh) ? prev : fresh
+        seen.set(key, data)
+        if (live) setState({ data, for: want })
+      },
       (error) => live && setState((s) => ({ data: s.data, error, for: want })),
     )
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [want])
   const reload = useCallback(() => setTick((t) => t + 1), [])
-  return { data: state.data, error: state.for === want ? state.error : undefined, loading: state.for !== want, reload }
+  const settled = state.for === want
+  const cached = seen.has(key)
+  return {
+    data: !settled && cached ? seen.get(key) : state.data,
+    error: settled ? state.error : undefined,
+    loading: !settled && !cached,
+    refreshing: !settled && cached,
+    reload,
+  }
 }
 
 export type ToastMsg = { text: string; error?: boolean }
@@ -135,4 +160,27 @@ export function riskOf(checkpoint: string) {
   if (checkpoint === 'on_rebind_drift' || checkpoint === 'before_load') return 'tinggi'
   if (checkpoint === 'after_spec' || checkpoint === 'after_run') return 'sedang'
   return 'info'
+}
+
+/** JobShell provides this so a Run click can show "running" before the server answers. */
+export const RunningContext = createContext<(on: boolean) => void>(() => {})
+
+/** The one way to start a run: optimistic "running" at once, undone if the request fails. */
+export function useRun(job: { id: string; spec_version: number | null }, reload: () => void, text?: string) {
+  const mark = useContext(RunningContext)
+  const [busy, act] = useAction()
+  const start = useCallback(
+    () => act(async () => {
+      mark(true)
+      try { await api.run(job.id) } catch (e) { mark(false); throw e }
+      toast(text ?? `run v${job.spec_version} dimulai`)
+      reload()
+    }),
+    [act, mark, job.id, job.spec_version, reload, text],
+  )
+  return [busy, start] as const
+}
+
+export function useConnectivityDown() {
+  return useSyncExternalStore(connectivity.subscribe, connectivity.isDown)
 }

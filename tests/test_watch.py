@@ -183,11 +183,11 @@ def test_watcher_scans_every_job_and_survives_a_failing_one(tmp_path, monkeypatc
     calls = []
     seen_b = threading.Event()
 
-    def fake(ws, job_id):
+    def fake(ws, job_id, emit=None):
         calls.append(job_id)
         if job_id == "a":
             raise RuntimeError("boom")
-        if calls.count("b") >= 2:
+        if calls.count("a") >= 2 and calls.count("b") >= 2:
             seen_b.set()
         return []
 

@@ -8,7 +8,7 @@ import { api, type Notice, type NodeStat, type RunReport, type RunSummary } from
 import { go, runBlockers, type JobCtx } from '../route'
 import { Empty, ErrorBox, Kpi, KpiStrip, Loading, PageHeader } from '../ui'
 import { OVERLINE } from '../uiStyle'
-import { fmtDur, fmtNum, fmtTime, toast, useAction, useAsync } from '../lib'
+import { fmtDur, fmtNum, fmtTime, toastError, useAsync, useRun } from '../lib'
 import { checkRule } from '../nodeSummary'
 import { lostByNode, normalizeNotices, readCoverage, reportLevel, rowChange, summaryLevel, executionRows } from '../runModel'
 import { stageSuggestion } from '../suggest'
@@ -27,10 +27,27 @@ const NUM = 'text-right font-mono tabular-nums'
 
 /** History starts closed when there is little of it: a project with one or two runs has nothing to browse. */
 const HISTORY_OPEN_FROM = 3
+/** Runs shown in the history before asking for more; job.runs is capped server-side at this many. */
+const RUNS_CAP = 50
+const RUNS_PAGE_FROM = 20
 
 export function RunsPage({ job, gates, reload }: JobCtx) {
   const last = useAsync(() => api.lastRun(job.id), [job.id, job.runs.length])
-  const runs = [...job.runs].reverse()
+  const base = job.runs.length
+  const stamp = `${job.id}|${job.runs.at(-1)?.at ?? ''}|${base}`
+  const [more, setMore] = useState<{ stamp: string; older: RunSummary[]; next: number | null } | null>(null)
+  const [moreBusy, setMoreBusy] = useState(false)
+  const cur = more?.stamp === stamp ? more : null
+  const runs = [...[...job.runs].reverse(), ...(cur?.older ?? [])]
+  // job.runs holds only the newest ~20; the server pages the rest.
+  const canMore = cur ? cur.next != null : base >= RUNS_PAGE_FROM
+  const showMore = async () => {
+    setMoreBusy(true)
+    try {
+      const pg = cur ? await api.runsPage(job.id, RUNS_CAP, cur.next ?? undefined) : await api.runsPage(job.id, RUNS_CAP)
+      setMore({ stamp, older: [...(cur?.older ?? []), ...(cur ? pg.runs : pg.runs.slice(base))], next: pg.next_before })
+    } catch (x) { toastError(x) } finally { setMoreBusy(false) }
+  }
   const runIds = runs.map((s, i) => `${s.at}#${runs.slice(0, i).filter((x) => x.at === s.at).length}`)
   const [selId, setSelId] = useState<string | null>(null)
   const sel = runIds.indexOf(selId ?? '')
@@ -78,6 +95,9 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
           </ul>
         </nav>
         )}
+        {canMore && (
+          <div className="px-3 pt-2"><Button variant="outline" size="md" className="w-full" disabled={moreBusy} onClick={() => void showMore()}>Tampilkan lebih banyak</Button></div>
+        )}
         {runs.length > 1 && (
           <p className="m-0 flex gap-1.5 px-4 py-3 text-xs text-t3">
             <FileClock className="mt-px size-3.5 flex-none" />Detail lengkap hanya untuk run terakhir; riwayat menyimpan ringkasan 20 run.
@@ -102,8 +122,7 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
 function QuickActions({ ctx }: { ctx: JobCtx }) {
   const { job, gates, reload } = ctx
   const blockers = runBlockers(gates).map((g) => g.checkpoint)
-  const [busy, act] = useAction()
-  const rerun = () => act(async () => { await api.run(job.id); toast(`run v${job.spec_version} dimulai`); reload() })
+  const [busy, rerun] = useRun(job, reload)
   return (
     <>
       <Button variant="outline" size="md" asChild>

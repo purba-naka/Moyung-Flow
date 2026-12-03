@@ -18,13 +18,15 @@ test('flow open: total API requests within ceiling', async ({ page, request }, i
 })
 
 test('flow open: gates and job fetched exactly once', async ({ page, request }, info) => {
-  test.fail(true, 'W3-1 (plan F1, 01 #3): dedupe job+gates fetch between App shell and Flow page')
   const id = perfId(info)
   await seededProject(request, id)
   const rec = recordApi(page)
   await openFlow(page, id)
-  expect(rec.count(/^GET \/api\/jobs\/[^/]+\/gates$/), rec.calls.join('\n')).toBe(1)
-  expect(rec.count(/^GET \/api\/jobs\/[^/]+$/), rec.calls.join('\n')).toBe(1)
+  // W3-1: a single /view carries job + gates
+  const calls = rec.calls.join('\n')
+  expect(rec.count(/^GET \/api\/jobs\/[^/]+\/view$/), calls).toBe(1)
+  expect(rec.count(/^GET \/api\/jobs\/[^/]+\/gates$/), calls).toBe(0)
+  expect(rec.count(/^GET \/api\/jobs\/[^/]+$/), calls).toBe(0)
 })
 
 test('idle flow page makes no requests (no polling)', async ({ page, request }, info) => {

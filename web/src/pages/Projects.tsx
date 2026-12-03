@@ -1,3 +1,4 @@
+import { prefetchFlow } from '../prefetch'
 import { useState, type FormEvent } from 'react'
 import { api, type JobListItem } from '../api'
 import { go } from '../route'
@@ -51,7 +52,7 @@ function ProjectRow({ j }: { j: JobListItem }) {
   const rowCls = 'cursor-pointer text-body hover:bg-raised/60'
   const head = (
     <TableCell className="align-top">
-      <a className="font-mono text-xs font-medium text-t1 hover:underline" href={`#/${encodeURIComponent(id)}/flow`} onClick={(e) => e.stopPropagation()}>{id}</a>
+      <a className="font-mono text-xs font-medium text-t1 hover:underline" href={`#/${encodeURIComponent(id)}/flow`} onPointerEnter={prefetchFlow} onFocus={prefetchFlow} onClick={(e) => e.stopPropagation()}>{id}</a>
       <div className="text-xs text-t3">{title}</div>
     </TableCell>
   )

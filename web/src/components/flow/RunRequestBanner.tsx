@@ -2,7 +2,7 @@ import { Clock, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { confirm } from '@/confirm'
 import { api } from '../../api'
-import { toast, useAction } from '../../lib'
+import { toast, useAction, useRun } from '../../lib'
 import type { JobCtx } from '../../route'
 
 export function RunRequestBanner({ job, reload, blockers: gates }: { job: JobCtx['job']; reload: () => void; blockers: string[] }) {
@@ -18,7 +18,7 @@ export function RunRequestBanner({ job, reload, blockers: gates }: { job: JobCtx
     }))) return
     act(async () => { await api.declineRuns(job.id); toast('permintaan run ditolak'); reload() })
   }
-  const run = () => act(async () => { await api.run(job.id); toast('run dimulai'); reload() })
+  const [runBusy, run] = useRun(job, reload, 'run dimulai')
   return (
     <div className="absolute top-4 right-20 left-6 z-[5] flex items-center gap-3 rounded-lg border border-agent/35 bg-surface p-3 text-body shadow-lg" role="region" aria-label="Permintaan run">
       <span className="size-2 flex-none rounded-full bg-agent" aria-hidden />
@@ -27,8 +27,8 @@ export function RunRequestBanner({ job, reload, blockers: gates }: { job: JobCtx
         <div className="text-t2">{req.reason}</div>
         {gates.length > 0 && <div className="mt-0.5 flex items-center gap-1 text-xs text-warning"><Clock className="size-3" />Setujui dulu: <span className="font-mono">{gates.join(', ')}</span></div>}
       </div>
-      <Button variant="destructive" size="md" onClick={decline} disabled={busy}>{n > 1 ? `Tolak semua (${n})` : 'Tolak'}</Button>
-      <Button size="md" className="ml-2" onClick={run} disabled={busy || job.running || gates.length > 0}><Play />{busy ? 'Memulai...' : 'Jalankan'}</Button>
+      <Button variant="destructive" size="md" onClick={decline} disabled={busy || runBusy}>{n > 1 ? `Tolak semua (${n})` : 'Tolak'}</Button>
+      <Button size="md" className="ml-2" onClick={run} disabled={busy || runBusy || job.running || gates.length > 0}><Play />{busy || runBusy ? 'Memulai...' : 'Jalankan'}</Button>
     </div>
   )
 }

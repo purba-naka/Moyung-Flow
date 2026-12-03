@@ -23,15 +23,18 @@ function measure(dir) {
   })
   const pick = (re) => files.filter((f) => re.test(f.name))
   const sum = (fs, k) => fs.reduce((s, f) => s + f[k], 0)
+  // Critical JS = every chunk index.html loads (entry + modulepreloaded vendor/shared chunks).
+  const html = readFileSync(join(dir, 'index.html'), 'utf8')
+  const critical = new Set([...html.matchAll(/\/assets\/([^"']+\.js)/g)].map((m) => m[1]))
   const groups = {
-    mainJsGz: sum(pick(/^index-.*\.js$/), 'gz'),
+    mainJsGz: sum(files.filter((f) => critical.has(f.name)), 'gz'),
     flowJsGz: sum(pick(/^Flow-.*\.js$/), 'gz'),
     cssGz: sum(pick(/\.css$/), 'gz'),
     totalJsGz: sum(pick(/\.js$/), 'gz'),
     fontsBytes: sum(pick(/\.woff2?$/), 'raw'),
     fontFiles: pick(/\.woff2?$/).length,
     nonLatinFontFiles: pick(/(cyrillic|greek|vietnamese)/).length,
-    largestLazyChunkGz: Math.max(0, ...files.filter((f) => /\.js$/.test(f.name) && !/^(index|Flow)-/.test(f.name)).map((f) => f.gz)),
+    largestLazyChunkGz: Math.max(0, ...files.filter((f) => /\.js$/.test(f.name) && !critical.has(f.name) && !/^Flow-/.test(f.name)).map((f) => f.gz)),
   }
   return groups
 }

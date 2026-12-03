@@ -247,3 +247,26 @@ def test_tool_schemas_are_flat():
     schema = tool_schema(ws.tools("j1").sample_data)["function"]["parameters"]
     assert "head" in schema["properties"]["strategy"]["enum"]
     assert schema["required"] == ["file", "ref"]
+
+
+def test_view_etag_304_and_nodes_cached(make):
+    c = make()
+    job(c)
+    r = c.get("/api/jobs/j1/view")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["job"]["id"] == "j1" and "gates" in body and body["vtoken"] in r.headers["etag"]
+    again = c.get("/api/jobs/j1/view", headers={"If-None-Match": r.headers["etag"]})
+    assert again.status_code == 304 and again.content == b""
+    assert c.get("/api/jobs/j1", headers={"If-None-Match": '"nope"'}).status_code == 200
+    g = c.get("/api/jobs/j1/gates")
+    assert (
+        c.get("/api/jobs/j1/gates", headers={"If-None-Match": g.headers["etag"]}).status_code == 304
+    )
+    # a mutation changes the token
+    assert c.put("/api/jobs/j1/spec", json={"spec_json": json.dumps(SPEC)}).status_code == 200
+    assert (
+        c.get("/api/jobs/j1/view", headers={"If-None-Match": r.headers["etag"]}).status_code == 200
+    )
+    n = c.get("/api/nodes")
+    assert c.get("/api/nodes", headers={"If-None-Match": n.headers["etag"]}).status_code == 304

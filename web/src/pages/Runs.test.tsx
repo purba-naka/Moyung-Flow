@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Gate, Job, RunReport, RunSummary } from '../api'
@@ -51,6 +51,23 @@ function setup(j = job(), gates: Gate[] = [], routes: Route[] = [{ path: '/api/j
 const items = () => within(screen.getByRole('navigation', { name: 'Riwayat run' })).getAllByRole('button')
 
 describe('RunsPage', () => {
+  it('small projects show no paging button; big ones page older runs in', async () => {
+    setup()
+    expect(screen.queryByRole('button', { name: 'Tampilkan lebih banyak' })).toBeNull()
+    cleanup()
+    const mk = (n: number) => summary({ at: `2026-10-${String(n % 28 + 1).padStart(2, '0')}T10:${String(n).padStart(2, '0')}:00Z`, ref: `r${n}` })
+    const all = Array.from({ length: 30 }, (_, i) => mk(i))
+    const { user, calls } = setup(job({ runs: all.slice(10) }), [], [
+      { path: '/api/jobs/rkap/runs/last', body: { report: REPORT, text: '' } },
+      { path: /\/runs\?limit=50$/, body: { runs: [...all].reverse(), total: 30, next_before: null } },
+    ])
+    expect(within(screen.getByRole('navigation', { name: 'Riwayat run' })).getAllByRole('listitem')).toHaveLength(20)
+    await user.click(screen.getByRole('button', { name: 'Tampilkan lebih banyak' }))
+    await waitFor(() => expect(within(screen.getByRole('navigation', { name: 'Riwayat run' })).getAllByRole('listitem')).toHaveLength(30))
+    expect(screen.queryByRole('button', { name: 'Tampilkan lebih banyak' })).toBeNull()
+    expect(calls.some((c) => c.url.endsWith('/runs?limit=50'))).toBe(true)
+  })
+
   it('lists history newest first with the latest selected', async () => {
     setup()
     const list = screen.getByRole('navigation', { name: 'Riwayat run' })

@@ -27,6 +27,9 @@ def max_runs() -> int:
         return 2
 
 
+HINTED = {"run_finished", "approved", "agent_turn", "spec_saved"}
+
+
 class Runner:
     def __init__(self, ws: Workspace) -> None:
         self.ws = ws
@@ -37,16 +40,25 @@ class Runner:
         self._cond = threading.Condition()
         self._waiters: dict[str, set[tuple[asyncio.AbstractEventLoop, asyncio.Event]]] = {}
         self._run_slots = threading.BoundedSemaphore(max_runs())
+        # Set by the API: extra fields (the view token) for events that change state.
+        self.hints: Callable[[str], dict] | None = None
 
     def emit(self, job_id: str, kind: str, **data: Any) -> None:
         """Append an event. `seq` comes from a per-job counter that only grows, so it stays
         unique after the log is trimmed to its last `LOG_KEEP` events."""
+        if kind in HINTED:
+            data.setdefault("changed", ["job", "gates"])
+        if "changed" in data and self.hints is not None:
+            try:
+                data.update(self.hints(job_id))
+            except Exception:  # noqa: BLE001 - a hint must never lose the event
+                log.warning("emit.hint_failed", extra={"job_id": job_id})
         with self._cond:
             seq = self._next_seq.get(job_id, 0)
             self._next_seq[job_id] = seq + 1
-            log = self._events.setdefault(job_id, [])
-            log.append({"seq": seq, "kind": kind, "at": time.time(), **data})
-            del log[:-LOG_KEEP]
+            buf = self._events.setdefault(job_id, [])
+            buf.append({"seq": seq, "kind": kind, "at": time.time(), **data})
+            del buf[:-LOG_KEEP]
             self._cond.notify_all()
             waiters = list(self._waiters.get(job_id, ()))
         for loop, ev in waiters:
@@ -138,7 +150,7 @@ class Runner:
             job_id,
             "run_finished",
             ok=bool(result.get("ok")),
-            text=str(result.get("text") or result.get("error", ""))[:4000],
+            text=str(result.get("text") or result.get("error", ""))[:500],
         )
         telemetry.observe_run(
             job_id,

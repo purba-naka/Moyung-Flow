@@ -5,7 +5,7 @@ import { cn } from '@/utils'
 import { OVERLINE } from '../../uiStyle'
 import { api, type Proposal, type RunReport, type RunRequest } from '../../api'
 import { COPILOT_TEXT as T } from '../../labels'
-import { fmtTime, toast, toastError } from '../../lib'
+import { fmtTime, toast, toastError, useRun } from '../../lib'
 import { go, runBlockers, type JobCtx } from '../../route'
 import { reportLevel, summaryLevel } from '../../runModel'
 import { RunStatusBadge } from '../runs/RunStatus'
@@ -160,15 +160,11 @@ function ValidationLine({ ok, text }: { ok: boolean; text: string }) {
  */
 export function RunRequestCard({ req, ctx, applied, report }: { req: RunRequest; ctx: JobCtx; applied: Proposal | null; report: RunReport | null }) {
   const { job, gates, reload } = ctx
-  const [busy, setBusy] = useState(false)
+  const [busy, start] = useRun(job, reload)
   const blockers = runBlockers(gates).map((g) => g.checkpoint)
   const run = runForRequest(job.runs, req)
   const isLast = run != null && job.runs.at(-1) === run
   const level = run ? (isLast && report && report.ref === run.ref ? reportLevel(report) : summaryLevel(run)) : null
-  const start = async () => {
-    setBusy(true)
-    try { await api.run(job.id); toast(`run v${job.spec_version} dimulai`); reload() } catch (e) { toastError(e) } finally { setBusy(false) }
-  }
   const stale = req.spec_version != null && job.spec_version !== req.spec_version && !run
   return (
     <section className={BOX} aria-label={T.runRequestTitle}>

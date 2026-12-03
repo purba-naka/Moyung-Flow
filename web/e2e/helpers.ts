@@ -121,7 +121,8 @@ export function node(page: Page, id: string) {
 export function collectErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
+  // The one-time /api/metrics probe 404s when MOYUNG_FLOW_METRICS is off; Chrome logs every failed fetch, so that expected line is not an app error.
+  page.on('console', (m) => { if (m.type() === 'error' && !m.location().url.endsWith('/api/metrics')) errors.push(`console: ${m.text()}`) })
   return errors
 }
 

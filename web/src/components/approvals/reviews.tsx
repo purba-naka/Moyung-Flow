@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, Check, CircleHelp, Info, Play, TriangleAlert, Workflow } from 'lucide-react'
 import { api, type Gate, type Pending } from '@/api'
-import { riskOf, toast, useAction } from '@/lib'
+import { riskOf, toast, useAction, useRun } from '@/lib'
 import { runBlockers, type JobCtx } from '@/route'
 import { confirm } from '@/confirm'
 import { gateReason } from '@/gates'
@@ -168,7 +168,7 @@ export function RunReview({ job, gates, reload, reason, by }: JobCtx & { reason:
   const blockers = runBlockers(gates)
   const n = job.run_requests.length
   const [busy, act] = useAction()
-  const run = () => act(async () => { await api.run(job.id); toast('run dimulai'); reload() })
+  const [runBusy, run] = useRun(job, reload, 'run dimulai')
   const decline = async () => {
     if (!(await confirm({
       title: n > 1 ? `Tolak semua ${n} permintaan run?` : 'Tolak permintaan run ini?',
@@ -200,13 +200,13 @@ export function RunReview({ job, gates, reload, reason, by }: JobCtx & { reason:
         )}
       </div>
       <ActionBar>
-        <Button variant="outline" size="md" className="border-error/50 text-error hover:bg-error/10 hover:text-error" onClick={decline} disabled={busy}>
+        <Button variant="outline" size="md" className="border-error/50 text-error hover:bg-error/10 hover:text-error" onClick={decline} disabled={busy || runBusy}>
           {n > 1 ? `Tolak semua (${n})` : 'Tolak'}
         </Button>
         <span className="flex-1" />
         {blockers.length > 0
           ? <Button variant="blocked" size="md" disabled>Menunggu persetujuan<ArrowRight /></Button>
-          : <Button size="md" onClick={run} disabled={busy || job.running}><Play />{busy ? 'Memulai...' : `Jalankan v${job.spec_version}`}</Button>}
+          : <Button size="md" onClick={run} disabled={busy || runBusy || job.running}><Play />{busy || runBusy ? 'Memulai...' : `Jalankan v${job.spec_version}`}</Button>}
       </ActionBar>
     </div>
   )

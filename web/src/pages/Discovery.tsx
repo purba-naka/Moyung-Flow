@@ -103,7 +103,7 @@ export function DiscoveryPage({ job, reload }: JobCtx) {
                 </Field>
               )}
             >
-              {map && <MapMeta map={map} />}
+              <div className="min-h-[22px]">{map && <MapMeta map={map} />}</div>
             </PageHeader>
             <Tabs value={view} onChange={setView} tabs={[['map', 'Peta'], ['profile', 'Profil'], ['sample', 'Contoh data'], ['propose', 'Usulan dataset']]} />
             <div className="min-h-0 flex-1 overflow-auto px-6 py-5">{body}</div>

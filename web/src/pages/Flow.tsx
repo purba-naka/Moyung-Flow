@@ -1,3 +1,4 @@
+import '@xyflow/react/dist/style.css'
 import {
   Background, BackgroundVariant, MiniMap, Panel, ReactFlow, useReactFlow, type Edge, type Node, type NodeChangeset, type NodeMouseHandler, type Viewport,
 } from '@xyflow/react'
@@ -9,7 +10,7 @@ import { cn } from '@/utils'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Tip } from '@/components/tip'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { go, runBlockers, type JobCtx } from '../route'
 import { FlowNode, NodeActions, type NodeAction } from '../components/FlowNode'
@@ -25,11 +26,13 @@ import { JsonEditor } from '../components/flow/JsonEditor'
 import { RunRequestBanner } from '../components/flow/RunRequestBanner'
 import type { Step } from '../components/NodeForm'
 import { layout } from '../flowLayout'
+import { buildAdjacency, lineageOf } from '../lineage'
 import type { FlowNodeCategory, FlowNodeDensity, FlowNodeType } from '../components/FlowNode'
 import { Callout, Empty, ErrorBox, Loading } from '../ui'
-import { fmtDur, fmtTime, toast, toastError, useAction, useAsync, useKey } from '../lib'
+import { fmtDur, fmtTime, toast, toastError, useAsync, useKey, useRun } from '../lib'
 import { confirm } from '@/confirm'
 
+type PlacedNode = FlowNodeType & { selected: boolean }
 const nodeTypes = { flow: FlowNode }
 const edgeTypes = { labeled: FlowEdge }
 const CAT_COLOR: Record<FlowNodeCategory, string> = {
@@ -87,34 +90,31 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const [live, setLive] = useState<Record<string, { x: number; y: number }>>({})
   const [dims, setDims] = useState<Record<string, { width: number; height: number }>>({})
   // Lineage of the selection: every table upstream and downstream of it. Everything else is dimmed.
-  const lineage = useMemo(() => {
-    if (!selected) return null
-    const edges = laid.edges
-    const walk = (next: (e: Edge) => [string, string]) => {
-      const seen = new Set<string>([selected])
-      const todo = [selected]
-      while (todo.length) {
-        const cur = todo.pop()!
-        for (const e of edges) { const [from, to] = next(e); if (from === cur && !seen.has(to)) { seen.add(to); todo.push(to) } }
-      }
-      return seen
-    }
-    const up = walk((e) => [e.target, e.source])
-    const down = walk((e) => [e.source, e.target])
-    return new Set([...up, ...down])
-  }, [selected, laid.edges])
+  const adjacency = useMemo(() => buildAdjacency(laid.edges), [laid.edges])
+  const lineage = useMemo(() => (selected ? lineageOf(adjacency, selected) : null), [selected, adjacency])
+  // Identity caches: an unchanged node/edge keeps its object, so memoized FlowNode/FlowEdge skip rendering on a click.
+  const [nodeCache] = useState(() => new Map<string, { key: string; src: FlowNodeType; node: PlacedNode }>())
+  const [edgeCache] = useState(() => new Map<string, { key: string; src: Edge; edge: Edge }>())
   const placed = useMemo(
     () => laid.nodes.map((n) => {
       const d = dims[n.id]
-      return {
+      const pos = moved[n.id] ?? n.position
+      const dim = !!lineage && !lineage.has(n.id)
+      const sel = n.id === selected
+      const key = `${pos.x},${pos.y}|${d?.width},${d?.height}|${+dim}|${+sel}`
+      const hit = nodeCache.get(n.id)
+      if (hit && hit.src === n && hit.key === key) return hit.node
+      const node: PlacedNode = {
         ...n,
-        position: moved[n.id] ?? n.position,
-        selected: n.id === selected,
-        data: lineage && !lineage.has(n.id) ? { ...n.data, dim: true } : n.data,
+        position: pos,
+        selected: sel,
+        data: dim ? { ...n.data, dim: true } : n.data,
         ...(d ? { measured: d } : {}),
       }
+      nodeCache.set(n.id, { key, src: n, node })
+      return node
     }),
-    [laid, moved, dims, selected, lineage],
+    [laid, moved, dims, selected, lineage, nodeCache],
   )
   // While dragging only the dragged nodes get new objects, so the memoized FlowNodes of the rest skip rendering.
   const nodes = useMemo(
@@ -125,9 +125,14 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
     () => laid.edges.map((e) => {
       if (!lineage) return e
       const on = lineage.has(e.source) && lineage.has(e.target)
-      return { ...e, className: cn(e.className, on ? 'e-active' : 'e-dim') }
+      const key = on ? 'on' : 'dim'
+      const hit = edgeCache.get(e.id)
+      if (hit && hit.src === e && hit.key === key) return hit.edge
+      const edge = { ...e, className: cn(e.className, on ? 'e-active' : 'e-dim') }
+      edgeCache.set(e.id, { key, src: e, edge })
+      return edge
     }),
-    [laid.edges, lineage],
+    [laid.edges, lineage, edgeCache],
   )
   const onNodesChange = useCallback((changes: NodeChangeset<FlowNodeType & { selected: boolean }>) => {
     const dim = changes.getByType('dimensions').filter((c) => c.dimensions)
@@ -163,17 +168,29 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   }, [job.id])
   useKey('v', validate, !!job.spec_version && !editing)
 
-  const selNode = data.data?.graph.nodes.find((n) => n.id === selected)
-  const selStep = data.data?.steps.find((st) => `step:${st.id}` === selected)
+  // The canvas highlight uses `selected` (first frame); the side panel follows with `inspected` in an interruptible render.
+  const inspected = useDeferredValue(selected)
+  const idx = useMemo(() => {
+    const d = data.data
+    if (!d) return null
+    return {
+      graph: new Map(d.graph.nodes.map((n) => [n.id, n])),
+      step: new Map(d.steps.map((st) => [`step:${st.id}`, st])),
+      catalog: new Map(d.catalog.map((c) => [c.name, c])),
+      view: new Map(laid.nodes.map((n) => [n.id, n])),
+    }
+  }, [data.data, laid.nodes])
+  const selNode = inspected ? idx?.graph.get(inspected) : undefined
+  const selStep = inspected ? idx?.step.get(inspected) : undefined
   const checksOn = useMemo(() => {
     const d = data.data
     if (!selNode || !d?.report) return []
-    const names = d.graph.nodes.filter((n) => n.kind === 'check' && n.data.table === selNode.label).map((n) => n.label)
-    return d.report.checks.filter((c) => names.includes(c.name))
+    const names = new Set(d.graph.nodes.filter((n) => n.kind === 'check' && n.data.table === selNode.label).map((n) => n.label))
+    return d.report.checks.filter((c) => names.has(c.name))
   }, [data.data, selNode])
 
   const suggestionView = useMemo(() => {
-    if (!sug || !data.data || selected !== sug.nodeId) return undefined
+    if (!sug || !data.data || inspected !== sug.nodeId) return undefined
     const built = buildSuggestionPatch(data.data.spec, sug.notice)
     const d = describeNotice(sug.notice)
     return {
@@ -194,14 +211,14 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
       },
       onDismiss: () => setSug(null),
     }
-  }, [sug, data.data, selected, job.id, reload])
+  }, [sug, data.data, inspected, job.id, reload])
 
   const gateKey = runBlockers(allGates).map((g) => g.checkpoint).join('\n')
   const gates = useMemo(() => (gateKey ? gateKey.split('\n') : []), [gateKey])
   const last = job.runs.at(-1)
   const summary = useMemo(() => ({ nodes: laid.nodes, waiting: gates.length, lastStatus: last?.status }), [laid.nodes, gates.length, last?.status])
   const onPaneClick = useCallback(() => { setSelected(null) }, [setSelected])
-  const onViewportChange = useCallback((vp: Viewport) => setLod(vp.zoom < 0.55), [])
+  const onViewportChange = useCallback((vp: Viewport) => { const l = vp.zoom < 0.55; setLod((p) => (p === l ? p : l)) }, [])
   const toggleMinimap = useCallback(() => setMinimap((m) => !m), [])
   const autoLayout = useCallback(() => setMoved({}), [])
   const toggleDensity = useCallback(() => { setDensity((d) => (d === 'compact' ? 'detailed' : 'compact')); setMoved({}) }, [])
@@ -216,8 +233,8 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   }, [job.id, reload])
   const copilotCtx = useMemo(() => ({ job, gates: allGates, reload }), [job, allGates, reload])
   const copilotSel = useMemo(
-    () => (selected && !ctxCleared && selNode ? { id: selected, label: selNode.label, kind: selNode.kind } : null),
-    [selected, ctxCleared, selNode],
+    () => (inspected && !ctxCleared && selNode ? { id: inspected, label: selNode.label, kind: selNode.kind } : null),
+    [inspected, ctxCleared, selNode],
   )
   const clearNode = useCallback(() => setCtxCleared(true), [])
   const selectFromCopilot = useCallback((id: string) => { setSelected(id); setCtxCleared(false); setTab('detail') }, [setSelected])
@@ -288,6 +305,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                   fitView
                   fitViewOptions={FIT_VIEW}
                   minZoom={0.3}
+                  onlyRenderVisibleElements={laid.nodes.length > 150}
                 >
                   <FitOnChange deps={[density, laid.nodes.length, layoutTick, Object.keys(dims).length]} />
                   <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--grid-dot)" />
@@ -311,19 +329,18 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
           >
             {({ close }) => (
             <Inspector
-              key={selected ?? ''}
               onDirtyChange={onDirtyChange}
               tab={tab}
               onTab={setTab}
               extra={<><Tip content={dock === 'left' ? 'Pindahkan panel ke kanan' : 'Pindahkan panel ke kiri'}><Button variant="ghost" size="sm" className="ml-auto" aria-label="Pindahkan panel samping" onClick={toggleDock}>{dock === 'left' ? <PanelRight /> : <PanelLeft />}</Button></Tip><Tip content="Tutup panel samping"><Button variant="ghost" size="icon-sm" className="text-t3" aria-label="Tutup panel samping" onClick={close}>{dock === 'left' ? <PanelLeftClose /> : <PanelRightClose />}</Button></Tip></>}
               node={selNode}
-              view={laid.nodes.find((n) => n.id === selected)}
+              view={inspected ? idx?.view.get(inspected) : undefined}
               report={report}
               lastRun={last}
               validation={validation}
               summary={summary}
               step={selStep}
-              info={data.data?.catalog.find((c) => c.name === selStep?.node)}
+              info={selStep ? idx?.catalog.get(selStep.node) : undefined}
               checksOn={checksOn}
               requests={job.run_requests.length}
               focus={focus}
@@ -342,15 +359,11 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
 }
 
 function RunButton({ job, reload, blockers: gates, shortcut }: { job: JobCtx['job']; reload: () => void; blockers: string[]; shortcut: boolean }) {
-  const [busy, act] = useAction()
+  const [busy, run] = useRun(job, reload)
   const start = useCallback(() => {
     if (!job.spec_version || job.running || busy) return
-    act(async () => {
-      await api.run(job.id)
-      toast(`run v${job.spec_version} dimulai`)
-      reload()
-    })
-  }, [job, busy, act, reload])
+    run()
+  }, [job.spec_version, job.running, busy, run])
   useKey('r', start, shortcut && !!job.spec_version && !gates.length && !job.running)
   const label = `Jalankan${job.spec_version ? ` v${job.spec_version}` : ''}`
   if (gates.length > 0) {

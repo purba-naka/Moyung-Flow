@@ -1,7 +1,8 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import type { ChatMsg, Gate, Job, Proposal, RunReport } from '../../api'
+import { api, resetApiCache, type ChatMsg, type Gate, type Job, type Proposal, type RunReport } from '../../api'
+import { clearAgentProgress, pushAgentEvent } from '../../agentProgress'
 import { mockFetch, type Route } from '../../test/fetchMock'
 import { TooltipProvider } from '../ui/tooltip'
 import { Copilot, type SelectedNode } from './Copilot'
@@ -30,6 +31,7 @@ function setup(over: { job?: Job; gates?: Gate[]; report?: RunReport | null; sel
   const m = mockFetch([
     ...(over.routes ?? []),
     { path: '/api/jobs/rkap/chat', body: over.chat ?? [] },
+    { path: '/api/jobs/rkap/chat/page', body: { messages: over.chat ?? [], total: (over.chat ?? []).length, next_before: null } },
     { path: '/api/jobs/rkap/chat/conversations', body: [] },
   ])
   const reload = vi.fn()
@@ -411,5 +413,47 @@ describe('chat log scrolling and announcements', () => {
     setup({ chat: [{ role: 'assistant', content: 'hai' }] })
     await screen.findByText('hai')
     expect(screen.getByTestId('copilot-log')).not.toHaveAttribute('aria-live')
+  })
+})
+
+describe('wave 3: progress, breaker, paging', () => {
+  it('shows live step progress while busy and keeps one sr-only announcement', async () => {
+    const { user, fn } = setup()
+    const orig = fn.getMockImplementation()!
+    fn.mockImplementation(async (input, init) => (String(input) === '/api/jobs/rkap/chat' && init?.method === 'POST' ? new Promise<Response>(() => {}) : orig(input, init)))
+    await user.type(await screen.findByRole('textbox', { name: 'Pesan untuk co-pilot' }), 'kerjakan{Enter}')
+    await screen.findByTestId('copilot-working')
+    act(() => {
+      pushAgentEvent('rkap', 'agent_step', { agent: 'sub:builder', step: 3, max_steps: 12, tool: 'edit_spec' })
+      pushAgentEvent('rkap', 'agent_text', { agent: 'sub:builder', step: 3, text: 'menyusun filter' })
+    })
+    expect(screen.getByTestId('agent-progress')).toHaveTextContent('builder · Langkah 3/12 · memanggil edit_spec')
+    expect(screen.getByTestId('agent-interim')).toHaveTextContent('menyusun filter')
+    expect(screen.getByTestId('copilot-working')).toHaveAttribute('aria-live', 'off')
+    expect(document.querySelectorAll('[aria-live="polite"]')).toHaveLength(1)
+    act(() => clearAgentProgress())
+  })
+
+  it('disables Send while the breaker is open and says why', async () => {
+    const { user } = setup({ routes: [{ path: '/api/health', body: { ok: true, user: 'u', model: 'm', llm: { state: 'open', failures: 5, threshold: 5, cooldown_s: 30 } } }] })
+    await api.health()
+    try {
+    await user.type(await screen.findByRole('textbox', { name: 'Pesan untuk co-pilot' }), 'halo')
+    expect(screen.getByRole('button', { name: 'Kirim' })).toBeDisabled()
+    expect(screen.getByTestId('llm-open')).toHaveTextContent(/tidak tersedia.*30 d/)
+    } finally { resetApiCache() }
+  })
+
+  it('pages older turns with Tampilkan sebelumnya', async () => {
+    const newest: ChatMsg[] = [{ role: 'user', content: 'baru' }, { role: 'assistant', content: 'jawab baru' }]
+    const { user, calls } = setup({ routes: [
+      { path: /chat\/page\?limit=40&before=2/, body: { messages: [{ role: 'user', content: 'lama' }, { role: 'assistant', content: 'jawab lama' }], total: 4, next_before: null } },
+      { path: '/api/jobs/rkap/chat/page', body: { messages: newest, total: 4, next_before: 2 } },
+    ] })
+    await screen.findByText('jawab baru')
+    await user.click(screen.getByRole('button', { name: 'Tampilkan sebelumnya' }))
+    expect(await screen.findByText('jawab lama')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Tampilkan sebelumnya' })).toBeNull()
+    expect(calls.some((c) => c.url.includes('before=2'))).toBe(true)
   })
 })

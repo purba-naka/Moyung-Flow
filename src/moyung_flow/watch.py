@@ -9,20 +9,34 @@ import hashlib
 import logging
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from moyung_flow.workspace import TABLE_EXTENSIONS, Workspace
 
 log = logging.getLogger("moyung_flow.watch")
 
-LOG_KEEP = 200
+Emit = Callable[..., Any]
+
+LOG_KEEP = 500
+BACKOFF_MAX_S = 600.0
+
+# Test hook: counts file hashes (sha computations).
+sha_count = 0
 
 
 def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def scan_once(ws: Workspace, job_id: str) -> list[dict]:
+def _sha(data: bytes) -> str:
+    global sha_count
+    sha_count += 1
+    return hashlib.sha256(data).hexdigest()
+
+
+def scan_once(ws: Workspace, job_id: str, emit: Emit | None = None) -> list[dict]:
     """Look at the job's watch folder once; return what was picked up. Every file looked at
     goes to the job's scan log, including the ones skipped or refused."""
     meta = ws.read_meta(job_id)
@@ -32,13 +46,22 @@ def scan_once(ws: Workspace, job_id: str) -> list[dict]:
         return []
     allowed = tuple(e.lower() for e in cfg.get("extensions") or TABLE_EXTENSIONS)
     seen = set(cfg.get("seen", []))
+    stats: dict[str, str] = dict(cfg.get("stats") or {})
+    new_stats: dict[str, str] = {}
+    looked = 0
     picked: list[dict] = []
     log: list[dict] = []
     for path in sorted(Path(folder).iterdir()):
         if not path.is_file() or path.name.startswith(("~$", ".")):
             continue
+        st = path.stat()
+        key = f"{st.st_size}:{st.st_mtime_ns}"
+        new_stats[path.name] = key
+        if stats.get(path.name) == key:
+            continue  # same size and mtime as a file already hashed and handled
         data = path.read_bytes()
-        digest = hashlib.sha256(data).hexdigest()
+        digest = _sha(data)
+        looked += 1
         if digest in seen:
             continue
         seen.add(digest)
@@ -90,6 +113,7 @@ def scan_once(ws: Workspace, job_id: str) -> list[dict]:
     def remember(m: dict) -> dict:
         m.setdefault("watch", {})["seen"] = sorted(seen)
         m["watch"]["last_scan"] = _now()
+        m["watch"]["stats"] = new_stats
         m["scan_log"] = (m.get("scan_log", []) + log)[-LOG_KEEP:]
         for entry in log:
             if entry.get("run_requested"):
@@ -102,16 +126,29 @@ def scan_once(ws: Workspace, job_id: str) -> list[dict]:
                 )
         return m
 
-    ws.update_meta(job_id, remember)
+    if log or new_stats != stats or "last_scan" not in cfg:
+        ws.update_meta(job_id, remember)
+    if emit is not None:
+        emit(
+            job_id,
+            "scan",
+            new=len(picked),
+            hashed=looked,
+            files=len(new_stats),
+            **({"changed": ["job", "gates"]} if picked else {}),
+        )
     return picked
 
 
 class Watcher:
-    def __init__(self, ws: Workspace, interval: float = 60.0) -> None:
+    def __init__(self, ws: Workspace, interval: float = 60.0, emit: Emit | None = None) -> None:
         self.ws = ws
         self.interval = interval
+        self.emit = emit
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._fails: dict[str, int] = {}
+        self._skip_until: dict[str, float] = {}
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._loop, daemon=True)
@@ -120,11 +157,23 @@ class Watcher:
     def stop(self) -> None:
         self._stop.set()
 
+    def tick(self, now: float | None = None) -> None:
+        """One pass over all jobs. A job whose scan failed is skipped for interval * 2^fails
+        (capped at BACKOFF_MAX_S); one good scan resets it. Other jobs are unaffected."""
+        now = time.monotonic() if now is None else now
+        for job in self.ws.list():
+            jid = job["id"]
+            if self._skip_until.get(jid, 0.0) > now:
+                continue
+            try:
+                scan_once(self.ws, jid, self.emit)
+                self._fails.pop(jid, None)
+                self._skip_until.pop(jid, None)
+            except Exception:
+                n = self._fails[jid] = self._fails.get(jid, 0) + 1
+                self._skip_until[jid] = now + min(BACKOFF_MAX_S, self.interval * 2**n)
+                log.exception("watch.scan_failed", extra={"job_id": jid})
+
     def _loop(self) -> None:
         while not self._stop.wait(self.interval):
-            for job in self.ws.list():
-                try:
-                    scan_once(self.ws, job["id"])
-                except Exception:
-                    log.exception("watch.scan_failed", extra={"job_id": job["id"]})
-                    continue
+            self.tick()

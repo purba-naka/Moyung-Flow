@@ -47,6 +47,8 @@ Pengaturan dan saat server mulai.
 | `MOYUNG_FLOW_LOG_LEVEL` | level log JSON (`$MOYUNG_FLOW_HOME/logs/server.jsonl` + stderr) | `INFO` |
 | `MOYUNG_FLOW_LLM_TIMEOUT` | batas waktu (detik) per panggilan LLM; 2 retry otomatis, giliran co-pilot maksimal 600 detik | `120` |
 | `MOYUNG_FLOW_LLM_SLOTS` | jumlah giliran co-pilot yang boleh jalan bersamaan (sisanya antre, lalu 503 `busy`) | `4` |
+| `MOYUNG_FLOW_LLM_BREAKER_FAILS` | jumlah kegagalan LLM berturut-turut sebelum circuit breaker terbuka (chat langsung 503 `llm_unavailable`; status di `llm` pada `/api/health`) | `5` |
+| `MOYUNG_FLOW_LLM_BREAKER_COOLDOWN_S` | detik breaker terbuka sebelum satu panggilan percobaan (half-open) | `30` |
 | `MOYUNG_FLOW_MAX_RUNS` | jumlah run pipeline bersamaan di seluruh server; sisanya antre (event `run_queued`) | `2` |
 | `MF_PERF` | `1` menjalankan suite perf `tests/perf` (sama dengan `pytest --perf`) | - |
 

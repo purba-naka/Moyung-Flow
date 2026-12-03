@@ -15,8 +15,10 @@ const BASE: Route[] = [
   { path: '/api/health', body: { ok: true, user: 'budi', model: 'm' } },
   { path: '/api/jobs', body: [{ id: 'rkap', title: 'RKAP' }, { id: 'lain', title: 'Proyek lain' }] },
   { path: '/api/jobs/rkap', body: job() },
+  { path: '/api/jobs/rkap/view', body: { job: job(), gates: [], errors: [], vtoken: 'v1' } },
   { path: '/api/jobs/rkap/gates', body: { gates: [], errors: [] } },
   { path: '/api/jobs/lain', body: job({ id: 'lain', pending: [], run_requests: [] }) },
+  { path: '/api/jobs/lain/view', body: { job: job({ id: 'lain', pending: [], run_requests: [] }), gates: [], errors: [], vtoken: 'v1' } },
   { path: '/api/jobs/lain/gates', body: { gates: [], errors: [] } },
   { path: '/api/jobs/rkap/knowledge', body: { brief: '', glossary: {}, rules: [], target_schema: null, examples: [], qa_log: [] } },
   { path: '/api/jobs/rkap/runs/last', body: { report: null, text: '' } },
@@ -78,7 +80,7 @@ describe('App routing', () => {
   })
 
   it('a failing job load shows a retryable error', async () => {
-    start('#/rusak/runs', [BASE[0], { path: '/api/jobs/rusak', status: 404, body: { detail: 'job rusak not found' } }])
+    start('#/rusak/runs', [BASE[0], { path: '/api/jobs/rusak/view', status: 404, body: { detail: 'job rusak not found' } }])
     const alert = (await screen.findByText('job rusak not found')).closest('[role="alert"]') as HTMLElement
     expect(alert).toHaveTextContent('job rusak not found')
     expect(within(alert).getByRole('button', { name: 'Coba lagi' })).toBeInTheDocument()
@@ -90,7 +92,7 @@ describe('App routing', () => {
     const { fn } = start('#/rkap/runs')
     await screen.findByLabelText('2 menunggu')
     const orig = fn.getMockImplementation()!
-    fn.mockImplementation(async (input, init) => (String(input) === '/api/jobs/rkap' ? new Response(JSON.stringify({ detail: 'server mati' }), { status: 500 }) : orig(input, init)))
+    fn.mockImplementation(async (input, init) => (String(input) === '/api/jobs/rkap/view' ? new Response(JSON.stringify({ detail: 'server mati' }), { status: 500 }) : orig(input, init)))
     act(() => listeners.run_finished())
     const banner = (await screen.findByText('Gagal menyegarkan data.', {}, { timeout: 2000 })).closest('[role="alert"]') as HTMLElement
     expect(banner).toHaveTextContent('server mati')
@@ -101,12 +103,25 @@ describe('App routing', () => {
   })
 
   it('switching to a project that fails to load does not show the previous project', async () => {
-    start('#/rkap/runs', [...BASE, { path: '/api/jobs/rusak', status: 404, body: { detail: 'job rusak not found' } }])
+    start('#/rkap/runs', [...BASE, { path: '/api/jobs/rusak/view', status: 404, body: { detail: 'job rusak not found' } }])
     await screen.findByLabelText('2 menunggu')
     act(() => { location.hash = '#/rusak/runs'; window.dispatchEvent(new HashChangeEvent('hashchange')) })
     expect(await screen.findByText('job rusak not found')).toBeInTheDocument()
     expect(screen.queryByText('Gagal menyegarkan data.')).toBeNull()
     expect(screen.queryByLabelText('2 menunggu')).toBeNull()
+  })
+
+  it('an event whose vtoken we already hold does not reload', async () => {
+    const listeners: Record<string, (e?: unknown) => void> = {}
+    vi.stubGlobal('EventSource', class { url = ''; addEventListener(k: string, fn: () => void) { listeners[k] = fn } close() {} })
+    const { calls } = start('#/rkap/runs')
+    await screen.findByLabelText('2 menunggu')
+    const before = calls.filter((c) => c.url === '/api/jobs/rkap/view').length
+    act(() => listeners.run_finished({ data: JSON.stringify({ vtoken: 'v1' }) }))
+    await new Promise((r) => setTimeout(r, 200))
+    expect(calls.filter((c) => c.url === '/api/jobs/rkap/view').length).toBe(before)
+    act(() => listeners.run_finished({ data: JSON.stringify({ vtoken: 'v2' }) }))
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/jobs/rkap/view').length).toBe(before + 1))
   })
 
   it('server events trigger a debounced reload of the job', async () => {
@@ -120,10 +135,10 @@ describe('App routing', () => {
     const { calls } = start('#/rkap/runs')
     await waitFor(() => expect(tabLink('Eksekusi')).toHaveAttribute('aria-current', 'page'))
     await screen.findByLabelText('2 menunggu')
-    const before = calls.filter((c) => c.url === '/api/jobs/rkap').length
+    const before = calls.filter((c) => c.url === '/api/jobs/rkap/view').length
     act(() => { listeners.run_finished(); listeners.approved() })
-    await waitFor(() => expect(calls.filter((c) => c.url === '/api/jobs/rkap').length).toBe(before + 1))
-    expect(Object.keys(listeners).sort()).toEqual(['agent_turn', 'approved', 'resync', 'run_finished'])
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/jobs/rkap/view').length).toBe(before + 1))
+    expect(Object.keys(listeners).sort()).toEqual(['agent_step', 'agent_text', 'agent_turn', 'approved', 'job_changed', 'resync', 'run_finished', 'spec_saved'])
   })
 })
 

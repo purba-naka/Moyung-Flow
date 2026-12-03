@@ -65,8 +65,22 @@ function rowsOf(n: ApiNode, report: RunReport | null): number | undefined {
   return report.nodes.find((x) => x.id === n.label)?.rows_out
 }
 
-/** Depth = longest path from a source. Columns by depth, rows in graph order. Deterministic. */
+const LAYOUT_MEMO = new WeakMap<FlowGraph, Map<string, { report: RunReport | null; out: ReturnType<typeof computeLayout> }>>()
+
+/** Memoized per (graph, report, loadWaiting, density) object identity, so revisiting a tab skips dagre. */
 export function layout(graph: FlowGraph, report: RunReport | null, loadWaiting: boolean, density: FlowNodeDensity = 'detailed') {
+  let per = LAYOUT_MEMO.get(graph)
+  if (!per) { per = new Map(); LAYOUT_MEMO.set(graph, per) }
+  const k = `${+loadWaiting}|${density}`
+  const hit = per.get(k)
+  if (hit && hit.report === report) return hit.out
+  const out = computeLayout(graph, report, loadWaiting, density)
+  per.set(k, { report, out })
+  return out
+}
+
+/** Depth = longest path from a source. Columns by depth, rows in graph order. Deterministic. */
+function computeLayout(graph: FlowGraph, report: RunReport | null, loadWaiting: boolean, density: FlowNodeDensity) {
   const incoming = new Map<string, string[]>()
   for (const e of graph.edges) incoming.set(e.target, [...(incoming.get(e.target) ?? []), e.source])
   const depth = new Map<string, number>()
@@ -105,14 +119,15 @@ export function layout(graph: FlowGraph, report: RunReport | null, loadWaiting: 
     }
     return { id: n.id, type: 'flow', position: { x: 24 + col * COL_W, y: 48 + row * ROW_H }, data }
   })
+  const byId = new Map(nodes.map((n) => [n.id, n]))
   const used = new Map<string, number>()
   const edges: Edge[] = graph.edges.map((e) => {
-    const target = nodes.find((n) => n.id === e.target)
+    const target = byId.get(e.target)
     const slot = used.get(e.target) ?? 0
     used.set(e.target, slot + 1)
     const blocked = target?.data.status === 'blocked'
     const waiting = target?.data.status === 'waiting'
-    const feeds = nodes.find((n) => n.id === e.source)?.data.rows
+    const feeds = byId.get(e.source)?.data.rows
     return {
       id: e.id,
       source: e.source,

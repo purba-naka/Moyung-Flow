@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react'
 import { Info, ShieldCheck, ShieldOff, TriangleAlert } from 'lucide-react'
 import { SideBar } from '@/components/SideBar'
 import { api } from '../api'
@@ -13,6 +14,8 @@ function Row({ k, v, src = 'env' }: { k: string; v: string; src?: string }) {
     </div>
   )
 }
+
+const Diagnostics = lazy(() => import('../components/diagnostics/Diagnostics'))
 
 export function SettingsPage() {
   const s = useAsync(() => api.settings(), [])
@@ -50,6 +53,7 @@ export function SettingsPage() {
           <h2 className="m-0 mt-8 mb-1 text-sm font-semibold text-t1">Lanjutan</h2>
           <div className="mb-2 text-xs text-t3">Tidak perlu diubah untuk pemakaian biasa.</div>
           <Meta rows={Object.entries(d.workspace).map(([k, v]) => [k, String(v ?? 'mati')])} />
+          <Suspense fallback={null}><Diagnostics /></Suspense>
         </div>
       </div>
       <SideBar id="settings-right" label="batasan agent" side="right" title="Batasan agent" icon={ShieldCheck} defaultWidth="lg">

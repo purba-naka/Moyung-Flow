@@ -127,6 +127,8 @@ export const COPILOT_TEXT = {
   history: 'Riwayat percakapan',
   noHistory: 'Belum ada percakapan sebelumnya.',
   working: 'Co-pilot bekerja…',
+  llmOpen: 'Model sedang tidak tersedia, pengiriman dijeda.',
+  earlier: 'Tampilkan sebelumnya',
   stopped: 'Dihentikan.',
   clearNode: 'Hapus node dari konteks',
   explainPipeline: 'Jelaskan pipeline ini',

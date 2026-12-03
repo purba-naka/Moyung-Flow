@@ -23,6 +23,7 @@ from typing import Any, Literal
 from moyung.tools import JobTools
 
 from moyung_flow import telemetry
+from moyung_flow.breaker import Breaker
 from moyung_flow.proposals import Staged
 from moyung_flow.schema import tool_schema
 
@@ -128,7 +129,11 @@ class Agent:
         max_parallel: int = 4,
         token_budget: int = 400_000,
         cancel: threading.Event | None = None,
+        on_event: Callable[[str, dict], None] | None = None,
+        breaker: Breaker | None = None,
     ) -> None:
+        self.on_event = on_event
+        self.breaker = breaker
         self.tools = tools
         self.model = model
         self._completion = completion
@@ -146,6 +151,13 @@ class Agent:
 
             self._completion = litellm.completion
         return self._completion(**kwargs)
+
+    def _emit(self, kind: str, **data: Any) -> None:
+        if self.on_event is not None:
+            try:
+                self.on_event(kind, data)
+            except Exception:  # noqa: BLE001 - progress events must never break a turn
+                log.warning("agent.emit_failed", extra={"kind": kind})
 
     def _moyung_tools(self, names: tuple[str, ...] | None = None) -> dict[str, Callable]:
         found = {f.__name__: f for f in self.tools.agent_tools()}
@@ -247,33 +259,50 @@ class Agent:
         out = Turn()
         convo = [{"role": "system", "content": system}, *messages]
         schemas = [tool_schema(fn, name) for name, fn in tools.items()]
-        for _ in range(self.max_steps):
+        for step in range(self.max_steps):
             if self.cancel is not None and self.cancel.is_set():
                 out.stopped, out.reply = "cancelled", "dihentikan oleh pengguna"
                 return out
             if out.tokens > self.token_budget:
                 out.stopped, out.reply = "max_steps", "token budget for this turn is used up"
                 return out
+            if self.breaker is not None and not self.breaker.allow():
+                out.stopped = "error"
+                out.reply = (
+                    "LLM sementara dinonaktifkan (circuit breaker terbuka setelah kegagalan "
+                    f"berturut-turut); coba lagi dalam {self.breaker.retry_after()} detik."
+                )
+                return out
+            self._emit("agent_step", agent=tag, step=step + 1, max_steps=self.max_steps)
             t0 = time.perf_counter()
             try:
+                messages_out, tools_out = with_cache_control(self.model, convo, schemas)
                 resp = self._call(
                     model=self.model,
-                    messages=convo,
-                    tools=schemas,
+                    messages=messages_out,
+                    tools=tools_out,
                     timeout=llm_timeout(),
                     num_retries=2,
                 )
             except _Cancelled:
+                if self.breaker is not None:
+                    self.breaker.release()
                 out.stopped, out.reply = "cancelled", "dihentikan oleh pengguna"
                 return out
             except Exception as e:
+                if self.breaker is not None:
+                    self.breaker.failure()
                 log.exception("llm.failed", extra={"model": self.model})
                 telemetry.observe_llm(str(self.model), time.perf_counter() - t0, "error")
                 out.stopped, out.reply = "error", _llm_failure(e)
                 return out
+            if self.breaker is not None:
+                self.breaker.success()
             telemetry.observe_llm(str(self.model), time.perf_counter() - t0, "ok", *_usage(resp))
             out.tokens += _tokens(resp)
             msg = resp.choices[0].message
+            if msg.content:
+                self._emit("agent_text", agent=tag, step=step + 1, text=str(msg.content)[:2000])
             calls = [_normal_call(c) for c in getattr(msg, "tool_calls", None) or []]
             if not calls:
                 out.reply = msg.content or ""
@@ -290,6 +319,7 @@ class Agent:
                 if self.cancel is not None and self.cancel.is_set():
                     out.stopped, out.reply = "cancelled", "dihentikan oleh pengguna"
                     return out
+                self._emit("agent_step", agent=tag, step=step + 1, tool=call.name)
                 result = _invoke(tools, call.name, call.arguments)
                 out.trace.append(
                     {
@@ -411,3 +441,39 @@ def _short(result: dict) -> str:
 
 def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+CACHE_MESSAGES = 2  # rolling breakpoints; with system + last tool this makes 4, the API maximum
+
+
+def _blocks(content: Any) -> list[dict] | None:
+    if isinstance(content, str):
+        return [{"type": "text", "text": content}] if content else None
+    if isinstance(content, list) and content:
+        return [dict(b) for b in content]
+    return None
+
+
+def with_cache_control(model: str, convo: list[dict], schemas: list[dict]) -> tuple[list, list]:
+    """Anthropic prompt caching: breakpoints on the system prompt, the last tool, and the last
+    `CACHE_MESSAGES` user/tool messages (at most 4 in all). Other models get the inputs back
+    untouched. The inputs are never mutated; tool order is the order of `schemas`."""
+    if not str(model).startswith("anthropic/"):
+        return convo, schemas
+    mark = {"type": "ephemeral"}
+    out = list(convo)
+    if out and out[0].get("role") == "system" and (b := _blocks(out[0].get("content"))):
+        b[-1]["cache_control"] = mark
+        out[0] = {**out[0], "content": b}
+    left = CACHE_MESSAGES
+    for i in range(len(out) - 1, 0, -1):
+        if left == 0:
+            break
+        if out[i].get("role") in ("user", "tool") and (b := _blocks(out[i].get("content"))):
+            b[-1]["cache_control"] = mark
+            out[i] = {**out[i], "content": b}
+            left -= 1
+    tools = list(schemas)
+    if tools:
+        tools[-1] = {**tools[-1], "cache_control": mark}
+    return out, tools

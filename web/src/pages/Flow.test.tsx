@@ -55,6 +55,7 @@ function routes(over: { chat?: ChatMsg[]; graph?: FlowGraph; extra?: Route[] } =
     { path: '/api/jobs/rkap/spec', body: SPEC },
     { path: '/api/nodes', body: NODES },
     { path: '/api/jobs/rkap/chat', body: over.chat ?? [] },
+    { path: '/api/jobs/rkap/chat/page', body: { messages: over.chat ?? [], total: (over.chat ?? []).length, next_before: null } },
   ]
 }
 
@@ -276,6 +277,8 @@ describe('FlowPage co-pilot', () => {
       { role: 'assistant', content: '', stopped: 'ask_human' },
       { role: 'assistant', content: '', stopped: 'error' },
     ]
+    const pageRoute = r.find((x) => x.path === '/api/jobs/rkap/chat/page')!
+    pageRoute.body = { messages: chatRoute.body, total: 4, next_before: null }
     await user.type(screen.getByRole('textbox', { name: 'Pesan untuk co-pilot' }), 'buat spec{Enter}')
     expect(await screen.findByText('filter', { selector: 'strong' })).toBeInTheDocument()
     expect(calls.find((c) => c.method === 'POST')).toEqual({ method: 'POST', url: '/api/jobs/rkap/chat', body: { message: 'buat spec', context: { run: 'v3' } } })

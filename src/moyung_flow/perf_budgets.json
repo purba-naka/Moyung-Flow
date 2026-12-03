@@ -1,7 +1,15 @@
 {
   "$comment": "Single source of perf budgets (.performance-optimization/13-continuous.md section 1). Budgets only move tighter; every change appends {date,key,old,new,by} to ratchetLog. ceiling = enforced today, target = asserted by the strict-xfail test of the backlog item.",
   "version": 1,
-  "ratchetLog": [],
+  "ratchetLog": [
+    {"date": "2026-12-03", "key": "bundle.max.fontsBytes", "old": 110000, "new": 88660, "by": "W3-8"},
+    {"date": "2026-12-03", "key": "bundle.max.cssGz", "old": 24000, "new": 18276, "by": "W3-10"},
+    {"date": "2026-12-03", "key": "bundle.max.mainJsGz", "old": 145000, "new": 136342, "by": "W3-10"},
+    {"date": "2026-12-03", "key": "bundle.max.mainJsGz", "old": 136342, "new": 131302, "by": "W3-10 lazy switcher"},
+    {"date": "2026-12-03", "key": "bundle.max.cssGz", "old": 18276, "new": 18358, "by": "W3-19", "loosened": true, "reason": "global prefers-reduced-motion rule (+82 B gz), accessibility"},
+    {"date": "2026-12-03", "key": "bundle.max.mainJsGz", "old": 131302, "new": 132100, "by": "W3-13/16/18", "loosened": true, "reason": "shared api.ts: LLM breaker state, Retry-After, chat/runs paging, agent progress store (+752 B gz); Diagnostics stays lazy"},
+    {"date": "2026-12-03", "key": "bundle.max.cssGz", "old": 18358, "new": 18420, "by": "W3-16", "loosened": true, "reason": "content-visibility rule for long chat items (+52 B gz)"}
+  ],
   "backendCounts": {
     "jobsList.sourceLoadsPerProject": {"ceiling": 1, "target": 0, "item": "W1-4", "test": "test_jobs_list_loads_no_sources"},
     "jobsList.connectsPerProject": {"ceiling": 1, "slack": 2, "item": "W1-4"},
@@ -23,15 +31,14 @@
   "bundle": {
     "maxGrowthPct": 5,
     "max": {
-      "mainJsGz": 145000,
+      "mainJsGz": 132100,
       "flowJsGz": 135000,
-      "cssGz": 24000,
+      "cssGz": 18420,
       "totalJsGz": 335000,
       "largestLazyChunkGz": 15000,
-      "fontsBytes": 110000,
+      "fontsBytes": 88660,
       "nonLatinFontFiles": 0
     },
-    "knownOver": {"fontsBytes": "W3-9", "nonLatinFontFiles": "W3-9"},
     "targets": {"mainJsGz": 120000}
   },
   "timing": {
