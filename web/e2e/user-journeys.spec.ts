@@ -77,7 +77,7 @@ test('Excel analyst: messy workbook with a title row and a Total row is mapped, 
 
   await test.step('looks at the dataset proposal for the workbook', async () => {
     await page.getByRole('tab', { name: 'Usulan dataset' }).click()
-    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByRole('alert').filter({ hasText: /./ })).toHaveCount(0)
   })
 
   await test.step('writes a spec that drops the Total row', async () => {
@@ -147,10 +147,10 @@ test('careful reviewer: failing check holds the output, user relaxes it, re-appr
   await test.step('compares with the earlier run from the history', async () => {
     await tab(page, 'Eksekusi').click()
     await openHistory(page)
-    const history = page.getByRole('listbox', { name: 'Riwayat run' })
-    await expect(history.getByRole('option')).toHaveCount(2)
+    const history = page.getByRole('navigation', { name: 'Riwayat run' })
+    await expect(history.getByRole('button')).toHaveCount(2)
     await expect(kpi(page, 'output ditulis')).toContainText('2 / 2')
-    await history.getByRole('option').nth(1).click()
+    await history.getByRole('button').nth(1).click()
     await expect(page.getByText('ringkasan run lama')).toBeVisible()
     await page.getByRole('button', { name: 'Ke run terakhir' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Run terakhir')
@@ -215,12 +215,12 @@ test('teaching the system: business terms, an agent question and the answer end 
     await page.getByPlaceholder('istilah', { exact: true }).fill('Qty')
     await page.getByPlaceholder('arti', { exact: true }).fill('jumlah barang terjual')
     await page.getByRole('button', { name: 'Simpan', exact: true }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'knowledge tersimpan' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'pengetahuan tersimpan' })).toBeVisible()
     await page.getByRole('button', { name: /^Aturan rules/ }).click()
     await page.getByRole('button', { name: 'Tambah aturan pertama' }).click()
     await page.getByLabel('aturan 1', { exact: true }).fill('Qty nol berarti retur')
     await page.getByRole('button', { name: 'Simpan', exact: true }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'knowledge tersimpan' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'pengetahuan tersimpan' })).toBeVisible()
   })
 
   await test.step('checks what the agent would find for a query', async () => {
@@ -233,7 +233,7 @@ test('teaching the system: business terms, an agent question and the answer end 
   await test.step('lets the co-pilot ask a question and answers it in Persetujuan', async () => {
     await tab(page, 'Alur').click()
     await chat(page, 'tanya satuannya dong')
-    await expect(page.getByText('Agent menunggu jawaban Anda di Persetujuan.')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('link', { name: 'Agent menunggu jawaban Anda · Buka Persetujuan' })).toBeVisible({ timeout: 15_000 })
     await tab(page, 'Persetujuan').click()
     await page.getByRole('option').filter({ hasText: 'Satuan qty?' }).click()
     await page.getByRole('button', { name: 'ton', exact: true }).click()
@@ -287,7 +287,7 @@ test('monthly routine: next month arrives with a new column, user reviews the dr
     await expect.poll(async () => (await getJob(request, id)).runs.length, { timeout: 15_000 }).toBe(2)
     await tab(page, 'Eksekusi').click()
     await openHistory(page)
-    await expect(page.getByRole('listbox', { name: 'Riwayat run' }).getByRole('option')).toHaveCount(2)
+    await expect(page.getByRole('navigation', { name: 'Riwayat run' }).getByRole('button')).toHaveCount(2)
   })
 })
 
@@ -309,7 +309,7 @@ test('hands-off operator: sets a watch folder, drops a file, and runs what the f
 
     await test.step('drops a new file and scans', async () => {
       writeFileSync(join(dir, 'minggu2.csv'), 'Item,Qty\npen,9\nink,4\npad,7\n')
-      await page.getByRole('button', { name: 'Scan sekarang' }).click()
+      await page.getByRole('button', { name: 'Pindai sekarang' }).click()
       const log = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'keterangan' }) })
       await expect(log.getByRole('row').filter({ hasText: 'minggu2.csv' })).toContainText('run diminta')
     })
@@ -365,7 +365,7 @@ test('data engineer: output with a load target is approved, planned as SQL and r
   })
 
   await test.step('records the manual load and sees it in the history', async () => {
-    await page.getByLabel('Baris dimuat').fill('3')
+    await page.getByLabel('Jumlah baris').fill('3')
     await page.getByRole('button', { name: 'Catat' }).click()
     const row = page.getByRole('row').filter({ hasText: 'T_ALL' })
     await expect(row).toContainText('ok')
@@ -381,7 +381,7 @@ test('clumsy newcomer: wrong file types, a bad project name and a typo, and stil
     await page.getByRole('button', { name: 'Proyek baru' }).first().click()
     await page.getByLabel('ID').fill('nama proyek salah!')
     await page.getByRole('button', { name: 'Buat' }).click()
-    await expect(page.getByRole('alert').filter({ hasText: 'bad job id' })).toBeVisible()
+    await expect(page.getByText('Hanya huruf kecil, angka, dan tanda hubung (-)')).toBeVisible()
     await page.getByLabel('ID').fill(id)
     await page.getByRole('button', { name: 'Buat' }).click()
     await expect(page).toHaveURL(new RegExp(`#/${id}/flow$`))

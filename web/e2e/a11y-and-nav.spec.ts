@@ -41,8 +41,8 @@ test('hash deep link survives reload', async ({ page, request }, info) => {
 
 test('unknown job shows an error, not a blank page', async ({ page }) => {
   await page.goto('/#/tidak-ada-job-ini-xyz/flow')
-  await expect(page.getByRole('alert')).toBeVisible()
-  await expect(page.getByRole('alert')).toContainText(/not found|tidak|unknown|no job/i)
+  await expect(page.getByRole('alert').filter({ hasText: /./ })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: /./ })).toContainText(/not found|tidak|unknown|no job/i)
   await expect(page.getByRole('navigation', { name: 'Halaman proyek' })).toBeVisible()
 })
 
@@ -59,10 +59,10 @@ test('no console errors or uncaught exceptions on any page', async ({ page, requ
   for (const [label, tab] of TABS) {
     await goJob(page, id, tab)
     await expect(page.getByRole('link', { name: new RegExp(`^${label}`) })).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByLabel('Memuat')).toHaveCount(0, { timeout: 10_000 })
+    await expect(page.getByRole('status').filter({ hasText: 'Memuat' })).toHaveCount(0, { timeout: 10_000 })
   }
   await page.getByRole('tab', { name: 'Persiapan ML' }).click()
   await expect(page.getByText('Persiapan ML', { exact: true }).last()).toBeVisible()
-  await expect(page.getByLabel('Memuat')).toHaveCount(0, { timeout: 10_000 })
+  await expect(page.getByRole('status').filter({ hasText: 'Memuat' })).toHaveCount(0, { timeout: 10_000 })
   expect(errors).toEqual([])
 })

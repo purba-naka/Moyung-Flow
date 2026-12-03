@@ -8,10 +8,11 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/utils'
 import { api, type ChatContext, type ChatMsg, type ConversationInfo, type Proposal, type RunReport } from '../../api'
 import { COPILOT_TEXT as T } from '../../labels'
-import { fmtTime, toastError, useAsync } from '../../lib'
+import { fmtTime, toastError, useAsync, useNow } from '../../lib'
 import type { JobCtx } from '../../route'
 import { normalizeNotices } from '../../runModel'
 import { Loading } from '../../ui'
+import { OVERLINE } from '../../uiStyle'
 import { Markdown } from '../Markdown'
 import { ProposalCard, RunRequestCard, ValidationCard } from './Cards'
 import { pickSuggestions, type Suggestion } from './suggestions'
@@ -35,21 +36,21 @@ function EmptyState({ suggestions, onPick }: { suggestions: Suggestion[]; onPick
     <div className="flex flex-col gap-4 p-4">
       <div className="flex items-center gap-2.5">
         <span className="grid size-8 flex-none place-items-center rounded-lg bg-agent/15 text-agent"><Sparkles className="size-4" aria-hidden /></span>
-        <h2 className="m-0 text-[15px] font-semibold text-t1">{T.title}</h2>
+        <h2 className="m-0 text-title font-semibold text-t1">{T.title}</h2>
       </div>
-      <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px] text-t1" aria-label="Kemampuan co-pilot">
+      <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-body text-t1" aria-label="Kemampuan co-pilot">
         <li className="flex items-center gap-2"><Check className="size-4 flex-none text-success" aria-hidden />{T.can.join(' · ')}</li>
         <li className="flex items-center gap-2"><X className="size-4 flex-none text-error" aria-hidden /><span className="text-t2">{T.cannot}</span></li>
       </ul>
       <div className="flex flex-col gap-2">
-        <h3 className="m-0 text-[11px] font-semibold tracking-wider text-t2 uppercase">{T.suggestionsHeading}</h3>
+        <h3 className={cn(OVERLINE, 'text-t2')}>{T.suggestionsHeading}</h3>
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {suggestions.map((s) => (
             <li key={s.id}>
               <button
                 type="button"
                 onClick={() => onPick(s)}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-lg border bg-raised/50 px-3 py-2.5 text-left text-[13px] text-t1 transition-colors hover:border-link/50 hover:bg-raised"
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg border bg-raised/50 px-3 py-2.5 text-left text-body text-t1 transition-colors hover:border-link/50 hover:bg-raised"
               >
                 <span className="min-w-0 flex-1">{s.title}</span>
                 <SendHorizontal className="size-3.5 flex-none text-t2" aria-hidden />
@@ -68,7 +69,7 @@ function ContextChips({ job, selected, onClearNode }: { job: JobCtx['job']; sele
   const last = job.runs.at(-1)
   return (
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Konteks percakapan">
-      <span className="inline-flex max-w-full items-center gap-1 rounded-full border bg-raised/60 px-2.5 py-0.5 font-mono text-[11px] text-t1">
+      <span className="inline-flex max-w-full items-center gap-1 rounded-full border bg-raised/60 px-2.5 py-0.5 font-mono text-caption text-t1">
         <span className="truncate">{job.id}</span>
         <span className="text-t2" aria-hidden>·</span>
         <span>{last?.ref ? `run ${last.ref}` : 'belum ada run'}</span>
@@ -104,8 +105,8 @@ function HistoryMenu({ jobId, disabled, onOpen }: { jobId: string; disabled: boo
             {(list.data ?? []).map((c) => (
               <li key={c.id}>
                 <button type="button" onClick={() => { setOpen(false); onOpen(c.id) }} className="flex w-full cursor-pointer flex-col gap-0.5 rounded-md border-0 bg-transparent px-3 py-2 text-left hover:bg-raised">
-                  <span className="truncate text-[13px] text-t1">{c.title}</span>
-                  <span className="font-mono text-[11px] text-t2">{fmtTime(c.at)} · {c.messages} pesan</span>
+                  <span className="truncate text-body text-t1">{c.title}</span>
+                  <span className="font-mono text-caption text-t2">{fmtTime(c.at)} · {c.messages} pesan</span>
                 </button>
               </li>
             ))}
@@ -118,6 +119,34 @@ function HistoryMenu({ jobId, disabled, onOpen }: { jobId: string; disabled: boo
 
 /* ---------------- panel ---------------- */
 
+function Working() {
+  const [start] = useState(() => Date.now())
+  const now = useNow(1000)
+  const s = Math.max(0, Math.floor((now - start) / 1000))
+  return (
+    <div className="self-start rounded-lg bg-raised px-3 py-2 text-body text-t2" role="status">
+      {T.working} <span className="font-mono text-xs text-t3" aria-hidden>{s < 60 ? `${s}d` : `${Math.floor(s / 60)}m ${s % 60}d`}</span>
+    </div>
+  )
+}
+
+/** Follow new messages only while the reader is at the end of the log. */
+const NEAR_BOTTOM_PX = 80
+function isNearBottom(el: HTMLElement) {
+  return el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX
+}
+
+/** Keys that stay put when messages are appended or a local bubble is swapped for the stored one. */
+function msgKeys(msgs: (ChatMsg & { failed?: boolean })[]) {
+  const seen = new Map<string, number>()
+  return msgs.map((m) => {
+    const base = `${m.failed ? 'local' : m.role}:${m.content.slice(0, 64)}`
+    const n = seen.get(base) ?? 0
+    seen.set(base, n + 1)
+    return `${base}#${n}`
+  })
+}
+
 export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode }: Props) {
   const { job, reload } = ctx
   const [convKey, setConvKey] = useState(0)
@@ -129,13 +158,21 @@ export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode
     if (seed && seed.n !== seeded.current) { seeded.current = seed.n; setDraft(seed.text); input.current?.focus() }
   }, [seed])
   const [busy, setBusy] = useState(false)
-  const [local, setLocal] = useState<ChatMsg[]>([])
-  const msgs = [...(log.data ?? []), ...local]
+  const [local, setLocal] = useState<(ChatMsg & { failed?: boolean })[]>([])
+  const msgs: (ChatMsg & { failed?: boolean })[] = [...(log.data ?? []), ...local]
   const scroller = useRef<HTMLDivElement>(null)
+  const follow = useRef(true)
+  const [asked, setAsked] = useState(false)
+  const onScroll = () => {
+    const el = scroller.current
+    if (el) follow.current = isNearBottom(el)
+  }
   useEffect(() => {
     const el = scroller.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (el && follow.current) el.scrollTop = el.scrollHeight
   }, [msgs.length, busy])
+  const keys = msgKeys(msgs)
+  const lastReply = asked && !busy && msgs.at(-1)?.role === 'assistant' ? 'Balasan baru dari co-pilot.' : ''
 
   const notices = useMemo(() => (report ? normalizeNotices(report) : []), [report])
   const suggestions = useMemo(
@@ -155,13 +192,20 @@ export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode
     const message = text.trim()
     if (!message || busy) return
     setDraft('')
+    follow.current = true
+    setAsked(true)
     setLocal([{ role: 'user', content: message }])
     setBusy(true)
+    let ok = false
     try {
       await api.chat(job.id, message, context())
-    } catch (x) { toastError(x) } finally {
+      ok = true
+    } catch (x) {
+      toastError(x)
+      setLocal([{ role: 'user', content: message, failed: true }])
+    } finally {
       setBusy(false)
-      setLocal([])
+      if (ok) setLocal([])
       log.reload()
       reload()
     }
@@ -169,10 +213,10 @@ export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode
   const send = (e: FormEvent) => { e.preventDefault(); void ask(draft) }
   const stop = () => { api.stopChat(job.id).catch(toastError) }
   const fresh = async () => {
-    try { await api.newConversation(job.id); setConvKey((k) => k + 1) } catch (x) { toastError(x) }
+    try { await api.newConversation(job.id); setLocal([]); setAsked(false); setConvKey((k) => k + 1) } catch (x) { toastError(x) }
   }
   const openConversation = async (cid: string) => {
-    try { await api.openConversation(job.id, cid); setConvKey((k) => k + 1) } catch (x) { toastError(x) }
+    try { await api.openConversation(job.id, cid); setLocal([]); setAsked(false); setConvKey((k) => k + 1) } catch (x) { toastError(x) }
   }
 
   const proposals = msgs.flatMap((m) => (m.proposal ? [m.proposal] : []))
@@ -190,39 +234,47 @@ export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode
         <HistoryMenu jobId={job.id} disabled={busy} onOpen={openConversation} />
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4" aria-live="polite" ref={scroller}>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4" ref={scroller} onScroll={onScroll} data-testid="copilot-log">
         {log.loading && !log.data ? <Loading /> : empty ? (
           <div className="-m-4"><EmptyState suggestions={suggestions} onPick={(s) => void ask(s.prompt)} /></div>
         ) : msgs.map((m, i) => (
-          <div key={i} className={cn('flex flex-col gap-1.5', m.role === 'user' ? 'items-end' : 'items-start')}>
-            <div className={cn('max-w-[90%] rounded-lg px-3 py-2 text-[13px] leading-relaxed text-t1', m.role === 'user' ? 'self-end bg-link/15 whitespace-pre-wrap' : 'self-start bg-raised')}>
+          <div key={keys[i]} className={cn('flex flex-col gap-1.5', m.role === 'user' ? 'items-end' : 'items-start')}>
+            <div className={cn('max-w-[90%] rounded-lg px-3 py-2 text-body leading-relaxed text-t1', m.role === 'user' ? 'self-end bg-link/15 whitespace-pre-wrap' : 'self-start bg-raised')}>
               {m.role === 'user' ? m.content : m.content ? <Markdown text={m.content} /> : `(${m.stopped === 'cancelled' ? T.stopped : `berhenti: ${m.stopped ?? 'tanpa teks'}`})`}
             </div>
+            {m.failed && (
+              <div className="flex items-center gap-2 self-end text-xs text-error" role="alert">
+                <CircleAlert className="size-3.5" />Gagal terkirim
+                <Button variant="link" size="sm" className="h-auto p-0" disabled={busy} onClick={() => void ask(m.content)}>Kirim ulang</Button>
+                <Button variant="link" size="sm" className="h-auto p-0" disabled={busy} onClick={() => { setDraft(m.content); setLocal([]); input.current?.focus() }}>Edit</Button>
+              </div>
+            )}
             {m.proposal && <ProposalCard p={m.proposal} ctx={ctx} onNode={onSelectNode} onDone={log.reload} />}
             {m.validation && !m.proposal && <ValidationCard ok={m.validation.ok} text={m.validation.text} onNode={onSelectNode} />}
             {m.run_request && <RunRequestCard req={m.run_request} ctx={ctx} report={report} applied={appliedFor(m.run_request.spec_version)} />}
             {m.trace && m.trace.length > 0 && (
-              <details className="w-full font-mono text-[11px] text-t2">
+              <details className="w-full font-mono text-caption text-t2">
                 <summary className="cursor-pointer select-none hover:text-t1">{m.trace.length} panggilan tool{m.tokens ? `, ${m.tokens.toLocaleString('id-ID')} token` : ''}</summary>
                 <div className="mt-1 flex flex-col gap-0.5 border-l pl-2">
                   {m.trace.map((t, k) => <div key={k} className="truncate"><span className={t.agent.startsWith('sub:') ? 'text-agent' : ''}>{t.agent}</span> · {t.tool} · <span>{t.result.split('\n')[0].slice(0, 80)}</span></div>)}
                 </div>
               </details>
             )}
-            {m.stopped === 'ask_human' && <Badge variant="warning"><Clock />Agent menunggu jawaban Anda di Persetujuan.</Badge>}
-            {m.stopped === 'request_run' && !m.run_request && <Badge variant="agent"><Play />Agent meminta run. Konfirmasi di kanvas Alur.</Badge>}
+            {m.stopped === 'ask_human' && <Badge asChild variant="warning"><a href={`#/${encodeURIComponent(job.id)}/approvals`}><Clock />Agent menunggu jawaban Anda · Buka Persetujuan</a></Badge>}
+            {m.stopped === 'request_run' && !m.run_request && <Badge asChild variant="agent"><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Agent meminta run · Konfirmasi di Alur</a></Badge>}
             {m.stopped === 'error' && <Badge variant="error"><CircleAlert />LLM gagal dipanggil.</Badge>}
           </div>
         ))}
-        {busy && <div className="self-start rounded-lg bg-raised px-3 py-2 text-[13px] text-t2" role="status">{T.working}</div>}
+        {busy && <Working />}
       </div>
+      <div className="sr-only" aria-live="polite">{lastReply}</div>
 
       <form className="flex flex-none flex-col gap-2 border-t p-3" onSubmit={send}>
         <ContextChips job={job} selected={selected} onClearNode={onClearNode} />
         <div className="relative">
           <Textarea
             ref={input}
-            className="min-h-[76px] resize-none pr-11 text-[13px]"
+            className="min-h-[76px] resize-none pr-11 text-body"
             rows={3}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -246,7 +298,7 @@ export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode
             ><SendHorizontal /></Button>
           )}
         </div>
-        <p className="m-0 text-[11px] text-t2">{T.hint}</p>
+        <p className="m-0 text-caption text-t2">{T.hint}</p>
       </form>
     </div>
   )

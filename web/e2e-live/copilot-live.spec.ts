@@ -112,7 +112,7 @@ test('asks the user when told to, and the answer reaches the project knowledge',
   await ask(page, 'Sebelum membuat spec apa pun, gunakan tool ask_human untuk menanyakan satuan Qty kepada saya dengan pilihan "ton" atau "kg". Jangan menebak.')
   const t = await lastTurn(request, id)
   expect(t.stopped).toBe('ask_human')
-  await expect(page.getByText('Agent menunggu jawaban Anda di Persetujuan.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Agent menunggu jawaban Anda · Buka Persetujuan' })).toBeVisible()
   await page.getByRole('link', { name: /Persetujuan/ }).click()
   await page.getByRole('option').first().click()
   await page.getByRole('button', { name: 'kg', exact: true }).click()

@@ -23,6 +23,12 @@ const loadGate = (over: Partial<Gate> = {}): Gate => ({
 })
 const SPEC = { version: 3, text: JSON.stringify({ outputs: { hasil: { input: 'x', load: { table: 'DW.HASIL', mode: 'merge', keys: ['unit'] } }, lain: { input: 'y', load: { table: 'DW.LAIN', mode: 'replace' } }, plain: { input: 'z' } } }) }
 
+async function fillTarget(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(await screen.findByLabelText('Database'), 'DB')
+  await user.type(screen.getByLabelText('Schema'), 'S')
+  await user.type(screen.getByLabelText('Stage'), '@s')
+}
+
 function setup(j = job(), gates: Gate[] = [loadGate()], extra: Route[] = []) {
   const m = mockFetch([...extra, { path: '/api/jobs/rkap/spec', body: SPEC }])
   const reload = vi.fn()
@@ -35,7 +41,8 @@ describe('LoadPage - warehouse', () => {
   it('shows tabs, loading, then the plan form with loadable outputs only', async () => {
     setup()
     expect(screen.getByRole('tab', { name: 'Muat ke warehouse' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByLabelText('Memuat')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Muat data' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Memuat')
     const out = await screen.findByLabelText('Output')
     expect([...(out as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['hasil -> DW.HASIL (merge)', 'lain -> DW.LAIN (replace)'])
     expect(screen.getByText('2/2 terpenuhi')).toBeInTheDocument()
@@ -61,6 +68,7 @@ describe('LoadPage - warehouse', () => {
 
   it('a plan error is shown as an alert', async () => {
     const { user } = setup(job(), [loadGate()], [{ method: 'POST', path: '/api/jobs/rkap/load/plan', status: 400, body: { detail: 'kolom qty tidak ada di target' } }])
+    await fillTarget(user)
     await user.click(await screen.findByRole('button', { name: 'Buat rencana' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('kolom qty tidak ada di target')
   })
@@ -69,6 +77,7 @@ describe('LoadPage - warehouse', () => {
     const { user } = setup(job(), [loadGate()], [{ method: 'POST', path: '/api/jobs/rkap/load/plan', body: { text: 'SQL' } }])
     const writeText = vi.fn(() => Promise.resolve())
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    await fillTarget(user)
     await user.click(await screen.findByRole('button', { name: 'Buat rencana' }))
     await user.click(await screen.findByRole('button', { name: 'Salin SQL' }))
     expect(writeText).toHaveBeenCalledWith('SQL')
@@ -83,9 +92,25 @@ describe('LoadPage - warehouse', () => {
     const { calls } = setup(j, [...gates])
     expect(await screen.findByText(text)).toBeInTheDocument()
     const btn = screen.getByRole('button', { name: 'Buat rencana' })
-    expect(btn).toBeDisabled()
+    expect(btn).toHaveAttribute('aria-disabled', 'true')
+    expect(btn).toBeEnabled()
+    btn.focus()
+    expect(btn).toHaveFocus()
     expect(btn).toHaveAccessibleDescription(/prasyarat di langkah 1/)
     expect(screen.getByText('Terkunci sampai prasyarat terpenuhi.')).toBeInTheDocument()
+    expect(calls.every((c) => c.method === 'GET')).toBe(true)
+  })
+
+  it('database, schema and stage are required before posting', async () => {
+    const { user, calls } = setup()
+    const db = await screen.findByLabelText('Database')
+    expect(db).toBeRequired()
+    await user.click(db)
+    await user.tab()
+    expect(db).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getAllByText('Wajib diisi')).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Buat rencana' }))
+    expect(screen.getAllByText('Wajib diisi')).toHaveLength(3)
     expect(calls.every((c) => c.method === 'GET')).toBe(true)
   })
 
@@ -105,8 +130,11 @@ describe('LoadPage - warehouse', () => {
     const planned = { output: 'hasil', platform: 'snowflake', table: 'DW.HASIL', ref: 'v3' }
     const { user, calls, reload } = setup(job({ planned }), [loadGate()], [{ method: 'POST', path: '/api/jobs/rkap/load/record', body: {} }])
     const catat = await screen.findByRole('button', { name: 'Catat' })
-    expect(catat).toBeDisabled()
-    await user.type(screen.getByRole('spinbutton', { name: 'Baris dimuat' }), '12')
+    await user.click(catat)
+    expect(screen.getByRole('spinbutton', { name: 'Jumlah baris' })).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('Wajib diisi')).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+    await user.type(screen.getByRole('spinbutton', { name: 'Jumlah baris' }), '12')
     await user.type(screen.getByRole('textbox', { name: 'Catatan' }), 'lancar')
     await user.click(catat)
     await waitFor(() => expect(reload).toHaveBeenCalled())
@@ -116,7 +144,7 @@ describe('LoadPage - warehouse', () => {
   it('a failed load can be recorded without rows', async () => {
     const planned = { output: 'hasil', platform: 'snowflake', table: 'DW.HASIL', ref: 'v3' }
     const { user, calls } = setup(job({ planned }), [loadGate()], [{ method: 'POST', path: '/api/jobs/rkap/load/record', body: {} }])
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Hasil load' }), 'failed')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Hasil' }), 'failed')
     expect(screen.getByRole('textbox', { name: 'Catatan' })).toHaveAttribute('placeholder', 'Pesan error dari warehouse')
     await user.click(screen.getByRole('button', { name: 'Catat' }))
     await waitFor(() => expect(calls.find((c) => c.url.endsWith('/load/record'))?.body).toEqual({ output: 'hasil', status: 'failed', rows: 0, note: '' }))
@@ -153,6 +181,13 @@ describe('LoadPage - ML', () => {
     await user.click(screen.getByRole('tab', { name: 'Persiapan ML' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('tabel kosong')
     expect(screen.getByText('spec punya bagian ml')).toBeInTheDocument()
+  })
+
+  it('a failed request shows an error box with retry', async () => {
+    const { user } = setup(job(), [], [{ method: 'POST', path: '/api/jobs/rkap/tools/ml_candidates', status: 500, body: { detail: 'server mati' } }])
+    await user.click(screen.getByRole('tab', { name: 'Persiapan ML' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('server mati')
+    expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeInTheDocument()
   })
 
   it('empty state without files or runs', async () => {

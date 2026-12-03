@@ -13,7 +13,7 @@ test('watch folder: wrong folder errors, scan picks csv, refuses txt, logs drift
     await runAndWait(request, id)
     await goJob(page, id, 'automation')
     await expect(page.getByText('tidak memantau')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Scan sekarang' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Pindai sekarang' })).toBeDisabled()
 
     await page.getByLabel('Folder dipantau').fill(join(dir, 'tidak-ada'))
     await page.getByLabel('Role file').fill('sales')
@@ -27,7 +27,7 @@ test('watch folder: wrong folder errors, scan picks csv, refuses txt, logs drift
 
     writeFileSync(join(dir, 'nov.csv'), 'Item,Qty\npen,9\nink,4\n')
     writeFileSync(join(dir, 'catatan.txt'), 'bukan tabel')
-    await page.getByRole('button', { name: 'Scan sekarang' }).click()
+    await page.getByRole('button', { name: 'Pindai sekarang' }).click()
     const log = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'keterangan' }) })
     const nov = log.getByRole('row').filter({ hasText: 'nov.csv' })
     await expect(nov).toContainText('ok')
@@ -41,7 +41,7 @@ test('watch folder: wrong folder errors, scan picks csv, refuses txt, logs drift
     expect(job.runs).toHaveLength(1)
 
     writeFileSync(join(dir, 'des.csv'), SALES_EXTRA_CSV)
-    await page.getByRole('button', { name: 'Scan sekarang' }).click()
+    await page.getByRole('button', { name: 'Pindai sekarang' }).click()
     const des = log.getByRole('row').filter({ hasText: 'des.csv' })
     await expect(des).toContainText('drift')
     await expect(des).toContainText('Bentuk file berubah (drift)')

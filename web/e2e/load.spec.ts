@@ -39,7 +39,7 @@ test('load plan is refused before before_load approval, then SQL is planned and 
   await expect(sql).toContainText('@st')
   expect((await getJob(request, id)).planned).toMatchObject({ output: 'all_out', table: 'T_ALL', ref: 'v1' })
 
-  await page.getByLabel('Baris dimuat').fill('3')
+  await page.getByLabel('Jumlah baris').fill('3')
   await page.getByLabel('Catatan', { exact: true }).fill('dimuat manual')
   await page.getByRole('button', { name: 'Catat' }).click()
   const hist = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'platform' }) })

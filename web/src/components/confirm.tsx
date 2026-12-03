@@ -25,11 +25,11 @@ export function ConfirmHost() {
               <Icon className="size-5" />
             </AlertDialogMedia>
           )}
-          <AlertDialogTitle className="text-[15px]">{cur?.title}</AlertDialogTitle>
-          {cur?.description && <AlertDialogDescription className="text-[13px] text-t2">{cur.description}</AlertDialogDescription>}
+          <AlertDialogTitle className="text-title">{cur?.title}</AlertDialogTitle>
+          {cur?.description && <AlertDialogDescription className="text-body text-t2">{cur.description}</AlertDialogDescription>}
         </AlertDialogHeader>
         {cur?.details?.length ? (
-          <ul className="m-0 list-disc space-y-1 rounded-md border bg-canvas py-2.5 pr-3 pl-7 text-[13px] text-t2">
+          <ul className="m-0 list-disc space-y-1 rounded-md border bg-canvas py-2.5 pr-3 pl-7 text-body text-t2">
             {cur.details.map((d) => <li key={d}>{d}</li>)}
           </ul>
         ) : null}

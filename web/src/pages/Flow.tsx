@@ -1,17 +1,16 @@
 import {
-  Background, BackgroundVariant, MiniMap, Panel, ReactFlow, useReactFlow, useViewport, type Edge, type NodeChangeset, type NodeMouseHandler,
+  Background, BackgroundVariant, MiniMap, Panel, ReactFlow, useReactFlow, type Edge, type Node, type NodeChangeset, type NodeMouseHandler, type Viewport,
 } from '@xyflow/react'
 import {
-  Braces, CheckCircle2, CircleAlert, Clock, LayoutGrid, Lock, Map as MapIcon, Maximize, Minus, PanelLeft, PanelLeftClose, PanelRight, PanelRightClose, Play, Plus, Rows3, Workflow, Bot,
+  Braces, CheckCircle2, CircleAlert, Clock, Lock, PanelLeft, PanelLeftClose, PanelRight, PanelRightClose, Play, Workflow, Bot,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/utils'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Tip } from '@/components/tip'
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { api, type Job } from '../api'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api } from '../api'
 import { go, runBlockers, type JobCtx } from '../route'
 import { FlowNode, NodeActions, type NodeAction } from '../components/FlowNode'
 import { SideBar } from '../components/SideBar'
@@ -20,6 +19,10 @@ import { buildSuggestionPatch, describeNotice, reportLevel, suggestionLabel, sum
 import { clearSuggestion, peekSuggestion } from '../suggest'
 import { Copilot } from '../components/copilot/Copilot'
 import { Inspector, type InspectorSection, type InspectorTab } from '../components/inspector/Inspector'
+import { CanvasBar } from '../components/flow/CanvasBar'
+import { FIT_VIEW } from '../components/flow/fitView'
+import { JsonEditor } from '../components/flow/JsonEditor'
+import { RunRequestBanner } from '../components/flow/RunRequestBanner'
 import type { Step } from '../components/NodeForm'
 import { layout } from '../flowLayout'
 import type { FlowNodeCategory, FlowNodeDensity, FlowNodeType } from '../components/FlowNode'
@@ -32,6 +35,7 @@ const edgeTypes = { labeled: FlowEdge }
 const CAT_COLOR: Record<FlowNodeCategory, string> = {
   source: '#5b9cff', step: '#a78bfa', check: '#34c797', output: '#2bb3a8', load: '#7fd1ec', ml: '#d9a441',
 }
+const minimapColor = (n: Node) => CAT_COLOR[(n.data as { category?: FlowNodeCategory }).category ?? 'step']
 
 export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const loadGate = allGates.find((g) => g.checkpoint === 'before_load')
@@ -44,7 +48,20 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   useEffect(() => { clearSuggestion() }, [])
   const [selected, setSelectedRaw] = useState<string | null>(() => sug?.nodeId ?? null)
   const [ctxCleared, setCtxCleared] = useState(false)
-  const setSelected = useCallback((id: string | null) => { setSelectedRaw(id); setCtxCleared(false) }, [])
+  const formDirty = useRef(false)
+  const selectedNow = useRef(selected)
+  useEffect(() => { selectedNow.current = selected }, [selected])
+  const onDirtyChange = useCallback((d: boolean) => { formDirty.current = d }, [])
+  const setSelected = useCallback(async (id: string | null) => {
+    if (id === selectedNow.current) return
+    if (formDirty.current && !(await confirm({
+      title: 'Buang perubahan konfigurasi?',
+      description: 'Konfigurasi node ini punya perubahan yang belum disimpan sebagai versi baru.',
+      confirmLabel: 'Buang', tone: 'danger',
+    }))) return
+    formDirty.current = false
+    setSelectedRaw(id); setCtxCleared(false)
+  }, [])
   const [tab, setTab] = useState<InspectorTab>('detail')
   const [focus, setFocus] = useState<{ section: InspectorSection; n: number } | null>(null)
   const [seed, setSeed] = useState<{ text: string; n: number } | null>(null)
@@ -86,18 +103,23 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
     const down = walk((e) => [e.source, e.target])
     return new Set([...up, ...down])
   }, [selected, laid.edges])
-  const nodes = useMemo(
+  const placed = useMemo(
     () => laid.nodes.map((n) => {
       const d = dims[n.id]
       return {
         ...n,
-        position: live[n.id] ?? moved[n.id] ?? n.position,
+        position: moved[n.id] ?? n.position,
         selected: n.id === selected,
         data: lineage && !lineage.has(n.id) ? { ...n.data, dim: true } : n.data,
         ...(d ? { measured: d } : {}),
       }
     }),
-    [laid, moved, live, dims, selected, lineage],
+    [laid, moved, dims, selected, lineage],
+  )
+  // While dragging only the dragged nodes get new objects, so the memoized FlowNodes of the rest skip rendering.
+  const nodes = useMemo(
+    () => (Object.keys(live).length ? placed.map((n) => (live[n.id] ? { ...n, position: live[n.id] } : n)) : placed),
+    [placed, live],
   )
   const edges = useMemo(
     () => laid.edges.map((e) => {
@@ -174,8 +196,35 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
     }
   }, [sug, data.data, selected, job.id, reload])
 
-  const gates = runBlockers(allGates).map((g) => g.checkpoint)
+  const gateKey = runBlockers(allGates).map((g) => g.checkpoint).join('\n')
+  const gates = useMemo(() => (gateKey ? gateKey.split('\n') : []), [gateKey])
   const last = job.runs.at(-1)
+  const summary = useMemo(() => ({ nodes: laid.nodes, waiting: gates.length, lastStatus: last?.status }), [laid.nodes, gates.length, last?.status])
+  const onPaneClick = useCallback(() => { setSelected(null) }, [setSelected])
+  const onViewportChange = useCallback((vp: Viewport) => setLod(vp.zoom < 0.55), [])
+  const toggleMinimap = useCallback(() => setMinimap((m) => !m), [])
+  const autoLayout = useCallback(() => setMoved({}), [])
+  const toggleDensity = useCallback(() => { setDensity((d) => (d === 'compact' ? 'detailed' : 'compact')); setMoved({}) }, [])
+  const toggleDock = useCallback(() => setDock((d) => (d === 'left' ? 'right' : 'left')), [])
+  const onSave = useCallback(async (st: Step, note: string) => {
+    try {
+      const r = await api.patchSpec(job.id, { steps: [st] }, note)
+      toast(String(r.text ?? 'tersimpan').split('\n')[0])
+      reload()
+      return null
+    } catch (e) { return (e as Error).message }
+  }, [job.id, reload])
+  const copilotCtx = useMemo(() => ({ job, gates: allGates, reload }), [job, allGates, reload])
+  const copilotSel = useMemo(
+    () => (selected && !ctxCleared && selNode ? { id: selected, label: selNode.label, kind: selNode.kind } : null),
+    [selected, ctxCleared, selNode],
+  )
+  const clearNode = useCallback(() => setCtxCleared(true), [])
+  const selectFromCopilot = useCallback((id: string) => { setSelected(id); setCtxCleared(false); setTab('detail') }, [setSelected])
+  const report = data.data?.report ?? null
+  const copilot = useMemo(() => (
+    <Copilot ctx={copilotCtx} seed={seed} report={report} selected={copilotSel} onClearNode={clearNode} onSelectNode={selectFromCopilot} />
+  ), [copilotCtx, seed, report, copilotSel, clearNode, selectFromCopilot])
   const lastLevel = last && data.data?.report ? reportLevel(data.data.report) : last ? summaryLevel(last) : { level: 'ok' as const, label: '' }
 
   return (
@@ -209,7 +258,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
           <Callout tone="error" icon={CircleAlert} role="alert" className="mx-6 mt-3">
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 font-semibold text-error">Run terakhir ditolak moyung <span className="font-mono text-[11px] font-normal text-t3">{fmtTime(job.last_run_error.at)}</span></div>
+                <div className="flex items-center gap-2 font-semibold text-error">Run terakhir ditolak moyung <span className="font-mono text-caption font-normal text-t3">{fmtTime(job.last_run_error.at)}</span></div>
                 <pre className="m-0 mt-1 font-mono text-xs whitespace-pre-wrap text-t1">{job.last_run_error.text}</pre>
               </div>
               <Button asChild variant="outline" size="md"><a href={`#/${encodeURIComponent(job.id)}/approvals`}>Buka Persetujuan</a></Button>
@@ -231,25 +280,25 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                   nodeTypes={nodeTypes}
                   edgeTypes={edgeTypes}
                   onNodeClick={onNode}
-                  onPaneClick={() => setSelected(null)}
+                  onPaneClick={onPaneClick}
                   onNodesChange={onNodesChange}
-                  onViewportChange={(vp) => setLod(vp.zoom < 0.55)}
+                  onViewportChange={onViewportChange}
                   nodesConnectable={false}
                   nodesDraggable
                   fitView
-                  fitViewOptions={{ padding: '3%', maxZoom: 1 }}
+                  fitViewOptions={FIT_VIEW}
                   minZoom={0.3}
                 >
                   <FitOnChange deps={[density, laid.nodes.length, layoutTick, Object.keys(dims).length]} />
                   <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--grid-dot)" />
                   {minimap && (
                     <MiniMap position="bottom-left" className="!mb-[68px] !ml-4" pannable zoomable
-                      maskColor="rgb(13 16 20 / 0.7)" nodeColor={(n) => CAT_COLOR[(n.data as { category?: FlowNodeCategory }).category ?? 'step']} nodeBorderRadius={3} />
+                      maskColor="rgb(13 16 20 / 0.7)" nodeColor={minimapColor} nodeBorderRadius={3} />
                   )}
                   <Panel position="bottom-left" className="!m-4">
-                    <CanvasBar minimap={minimap} onMinimap={() => setMinimap((m) => !m)}
-                      dirty={Object.keys(moved).length > 0} onAutoLayout={() => setMoved({})}
-                      density={density} onDensity={() => { setDensity((d) => (d === 'compact' ? 'detailed' : 'compact')); setMoved({}) }} />
+                    <CanvasBar minimap={minimap} onMinimap={toggleMinimap}
+                      dirty={Object.keys(moved).length > 0} onAutoLayout={autoLayout}
+                      density={density} onDensity={toggleDensity} />
                   </Panel>
                 </ReactFlow>
                 </NodeActions.Provider>
@@ -262,39 +311,26 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
           >
             {({ close }) => (
             <Inspector
-              key={`${selected}:${job.spec_version}`}
+              key={selected ?? ''}
+              onDirtyChange={onDirtyChange}
               tab={tab}
               onTab={setTab}
-              extra={<><Tip content={dock === 'left' ? 'Pindahkan panel ke kanan' : 'Pindahkan panel ke kiri'}><Button variant="ghost" size="sm" className="ml-auto" aria-label="Pindahkan panel samping" onClick={() => setDock((d) => (d === 'left' ? 'right' : 'left'))}>{dock === 'left' ? <PanelRight /> : <PanelLeft />}</Button></Tip><Tip content="Tutup panel samping"><Button variant="ghost" size="icon-sm" className="text-t3" aria-label="Tutup panel samping" onClick={close}>{dock === 'left' ? <PanelLeftClose /> : <PanelRightClose />}</Button></Tip></>}
+              extra={<><Tip content={dock === 'left' ? 'Pindahkan panel ke kanan' : 'Pindahkan panel ke kiri'}><Button variant="ghost" size="sm" className="ml-auto" aria-label="Pindahkan panel samping" onClick={toggleDock}>{dock === 'left' ? <PanelRight /> : <PanelLeft />}</Button></Tip><Tip content="Tutup panel samping"><Button variant="ghost" size="icon-sm" className="text-t3" aria-label="Tutup panel samping" onClick={close}>{dock === 'left' ? <PanelLeftClose /> : <PanelRightClose />}</Button></Tip></>}
               node={selNode}
               view={laid.nodes.find((n) => n.id === selected)}
-              report={data.data?.report ?? null}
+              report={report}
               lastRun={last}
               validation={validation}
-              summary={{ nodes: laid.nodes, waiting: gates.length, lastStatus: last?.status }}
+              summary={summary}
               step={selStep}
               info={data.data?.catalog.find((c) => c.name === selStep?.node)}
               checksOn={checksOn}
               requests={job.run_requests.length}
               focus={focus}
-              onClose={() => setSelected(null)}
-              copilot={
-                <Copilot
-                  ctx={{ job, gates: allGates, reload }} seed={seed} report={data.data?.report ?? null}
-                  selected={selected && !ctxCleared && selNode ? { id: selected, label: selNode.label, kind: selNode.kind } : null}
-                  onClearNode={() => setCtxCleared(true)}
-                  onSelectNode={(id) => { setSelected(id); setCtxCleared(false); setTab('detail') }}
-                />
-              }
+              onClose={onPaneClick}
+              copilot={copilot}
               suggestion={suggestionView}
-              onSave={async (st, note) => {
-                try {
-                  const r = await api.patchSpec(job.id, { steps: [st] }, note)
-                  toast(String(r.text ?? 'tersimpan').split('\n')[0])
-                  reload()
-                  return null
-                } catch (e) { return (e as Error).message }
-              }}
+              onSave={onSave}
             />
             )}
           </SideBar>
@@ -336,167 +372,13 @@ function RunButton({ job, reload, blockers: gates, shortcut }: { job: JobCtx['jo
   )
 }
 
-function RunRequestBanner({ job, reload, blockers: gates }: { job: JobCtx['job']; reload: () => void; blockers: string[] }) {
-  const req = job.run_requests.at(-1)!
-  const n = job.run_requests.length
-  const [busy, act] = useAction()
-  const decline = async () => {
-    if (!(await confirm({
-      title: n > 1 ? `Tolak semua ${n} permintaan run?` : 'Tolak permintaan run ini?',
-      description: 'Agent atau folder pantauan perlu meminta lagi kalau Anda berubah pikiran.',
-      confirmLabel: n > 1 ? `Tolak ${n}` : 'Tolak',
-      tone: 'danger',
-    }))) return
-    act(async () => { await api.declineRuns(job.id); toast('permintaan run ditolak'); reload() })
-  }
-  const run = () => act(async () => { await api.run(job.id); toast('run dimulai'); reload() })
-  return (
-    <div className="absolute top-4 right-20 left-6 z-[5] flex items-center gap-3 rounded-lg border border-agent/35 bg-surface p-3 text-[13px] shadow-lg" role="region" aria-label="Permintaan run">
-      <span className="size-2 flex-none rounded-full bg-agent" aria-hidden />
-      <div className="min-w-0 flex-1">
-        <div className="font-semibold">{req.by === 'watch' ? 'Folder pantauan meminta run' : `Agent meminta run${req.spec_version ? ` v${req.spec_version}` : ''}`}</div>
-        <div className="text-t2">{req.reason}</div>
-        {gates.length > 0 && <div className="mt-0.5 flex items-center gap-1 text-xs text-warning"><Clock className="size-3" />Setujui dulu: <span className="font-mono">{gates.join(', ')}</span></div>}
-      </div>
-      <Button variant="destructive" size="md" onClick={decline} disabled={busy}>{n > 1 ? `Tolak semua (${n})` : 'Tolak'}</Button>
-      <Button size="md" className="ml-2" onClick={run} disabled={busy || job.running || gates.length > 0}><Play />{busy ? 'Memulai...' : 'Jalankan'}</Button>
-    </div>
-  )
-}
-
 /** Fit once the canvas has its real size and again when the node geometry changes (density, new graph). */
 function FitOnChange({ deps }: { deps: unknown[] }) {
   const rf = useReactFlow()
   useEffect(() => {
-    const t = window.setTimeout(() => rf.fitView({ padding: '3%', maxZoom: 1, duration: 200 }), 120)
+    const t = window.setTimeout(() => rf.fitView({ ...FIT_VIEW, duration: 200 }), 120)
     return () => window.clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
   return null
-}
-
-function CanvasBar({ minimap, onMinimap, dirty, onAutoLayout, density, onDensity }: { minimap: boolean; onMinimap: () => void; dirty: boolean; onAutoLayout: () => void; density: FlowNodeDensity; onDensity: () => void }) {
-  const rf = useReactFlow()
-  const { zoom } = useViewport()
-  const fit = () => rf.fitView({ padding: '3%', maxZoom: 1, duration: 250 })
-  return (
-    <div className="flex items-center gap-0.5 rounded-lg border bg-surface/90 p-[3px] shadow-xl shadow-black/35 backdrop-blur" role="toolbar" aria-label="Kontrol kanvas">
-      <Tip content="Perkecil" side="top"><Button variant="ghost" size="icon-sm" className="size-7 text-t2" onClick={() => rf.zoomOut({ duration: 150 })} aria-label="Perkecil"><Minus /></Button></Tip>
-      <span className="min-w-[38px] text-center font-mono text-[11px] text-t3" aria-live="polite">{Math.round(zoom * 100)}%</span>
-      <Tip content="Perbesar" side="top"><Button variant="ghost" size="icon-sm" className="size-7 text-t2" onClick={() => rf.zoomIn({ duration: 150 })} aria-label="Perbesar"><Plus /></Button></Tip>
-      <Tip content="Muat semua node di layar" side="top"><Button variant="ghost" size="icon-sm" className="size-7 text-t2" onClick={fit} aria-label="Muat semua"><Maximize /></Button></Tip>
-      <span className="mx-[3px] h-[18px] w-px bg-border" aria-hidden />
-      <Tip content={minimap ? 'Sembunyikan peta mini' : 'Tampilkan peta mini'} side="top">
-        <Button variant="ghost" size="icon-sm" className="size-7 text-t2 aria-pressed:bg-raised aria-pressed:text-t1" onClick={onMinimap} aria-pressed={minimap} aria-label="Peta mini"><MapIcon /></Button>
-      </Tip>
-      <Tip content={density === 'detailed' ? 'Ringkas node (hanya nama dan status)' : 'Tampilkan detail node (baris, kolom, durasi)'} side="top">
-        <Button variant="ghost" size="icon-sm" className="size-7 text-t2 aria-pressed:bg-raised aria-pressed:text-t1" onClick={onDensity} aria-pressed={density === 'detailed'} aria-label="Detail node"><Rows3 /></Button>
-      </Tip>
-      <Tip content={dirty ? 'Kembalikan susunan otomatis' : 'Susunan sudah otomatis. Seret node untuk memindah.'} side="top">
-        <Button variant="ghost" size="sm" className="h-7 text-xs text-t2" onClick={() => { onAutoLayout(); window.setTimeout(fit, 30) }}><LayoutGrid />Rapikan</Button>
-      </Tip>
-    </div>
-  )
-}
-
-function JsonEditor({ job, onClose }: { job: Job; onClose: (saved: boolean) => void }) {
-  const spec = useAsync(() => api.spec(job.id), [job.id])
-  const [text, setText] = useState<string | null>(null)
-  const [note, setNote] = useState('')
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
-  const [busy, act] = useAction()
-  const value = text ?? spec.data?.text ?? ''
-  const dirty = text !== null && text !== (spec.data?.text ?? '')
-  const body = value.trim() || '{"sources": {}, "steps": [], "outputs": {}}'
-  const parseError = useMemo(() => {
-    if (!value.trim()) return null
-    try { JSON.parse(value); return null } catch (e) { return (e as Error).message }
-  }, [value])
-  const lines = value.split('\n').length
-
-  const close = async () => {
-    if (!dirty || await confirm({ title: 'Buang perubahan yang belum disimpan?', description: 'Isi editor akan kembali ke spec yang tersimpan.', confirmLabel: 'Buang', tone: 'danger' })) onClose(false)
-  }
-  const check = () => act(async () => {
-    try { setResult(await api.validate(job.id, body)) } catch (e) { setResult({ ok: false, text: (e as Error).message }) }
-  })
-  const save = () => {
-    if (parseError || busy) return
-    act(async () => {
-      try {
-        const r = await api.saveSpec(job.id, body, note.trim() || 'ubah spec lewat editor JSON')
-        toast(String(r.text ?? 'tersimpan').split('\n')[0])
-        onClose(true)
-      } catch (e) { setResult({ ok: false, text: (e as Error).message }) }
-    })
-  }
-  const format = () => { try { setText(JSON.stringify(JSON.parse(value), null, 2)) } catch (e) { setResult({ ok: false, text: `JSON tidak valid: ${(e as Error).message}` }) } }
-  const onKey = (e: ReactKeyboardEvent) => {
-    const mod = e.ctrlKey || e.metaKey
-    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save() }
-    else if (mod && e.key === 'Enter') { e.preventDefault(); check() }
-    else if (mod && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); format() }
-  }
-
-  return (
-    <Dialog open onOpenChange={(o) => { if (!o) close() }}>
-      <DialogContent
-        showCloseButton={false}
-        onEscapeKeyDown={(e) => { e.preventDefault(); close() }}
-        onPointerDownOutside={(e) => e.preventDefault()}
-        onKeyDown={onKey}
-        className="flex h-[calc(100vh-48px)] w-[calc(100vw-48px)] max-w-none flex-row gap-0 overflow-hidden border-input bg-canvas p-0 sm:max-w-none"
-      >
-        <div className="flex min-w-0 flex-1 flex-col">
-          <DialogHeader className="flex-row items-center gap-2 space-y-0 border-b px-4 py-2.5 text-left">
-            <Braces className="size-4 text-t3" />
-            <DialogTitle className="text-sm font-semibold">Editor JSON spec</DialogTitle>
-            <Badge variant="neutral" className="font-mono">v{spec.data?.version ?? 0}</Badge>
-            {dirty && <Badge variant="warning" dot>belum disimpan</Badge>}
-            {parseError ? <Badge variant="error"><CircleAlert />JSON tidak valid</Badge> : value.trim() ? <Badge variant="success"><CheckCircle2 />JSON valid</Badge> : null}
-            <DialogDescription className="ml-auto text-xs text-t3">Untuk bagian spec yang belum punya form</DialogDescription>
-          </DialogHeader>
-          <div className="relative flex min-h-0 flex-1">
-            <textarea
-              className="flex-1 resize-none border-0 bg-canvas p-4 font-mono text-[12.5px] leading-[1.6] text-t1 outline-none"
-              spellCheck={false}
-              autoFocus
-              value={value}
-              onChange={(e) => setText(e.target.value)}
-              aria-label="Spec JSON"
-              aria-invalid={!!parseError}
-            />
-          </div>
-          {parseError && <div className="border-t border-error/30 bg-error/[0.06] px-4 py-1.5 font-mono text-xs text-error" role="status">{parseError}</div>}
-          <DialogFooter className="flex-row items-center gap-2 border-t bg-surface px-4 py-2.5 sm:justify-start">
-            <Button variant="outline" size="md" onClick={check} disabled={busy}><CheckCircle2 />Validasi <Kbd>Ctrl ↵</Kbd></Button>
-            <Button variant="ghost" size="md" className="text-t2" onClick={format} disabled={!!parseError}>Format <Kbd>Ctrl ⇧ F</Kbd></Button>
-            <input
-              className="h-[30px] w-80 rounded-[4px] border border-input bg-canvas px-2.5 text-xs text-t1 outline-none placeholder:text-t3 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
-              value={note} onChange={(e) => setNote(e.target.value)} placeholder="Catatan versi: apa yang diubah dan kenapa" aria-label="Catatan versi"
-            />
-            <span className="ml-auto font-mono text-[11px] whitespace-nowrap text-t3">{lines} baris</span>
-            <Button variant="ghost" size="md" className="text-t2" onClick={close}>Tutup <Kbd>Esc</Kbd></Button>
-            <Button size="md" onClick={save} disabled={busy || !!parseError}>
-              {busy ? 'Menyimpan...' : `Simpan sebagai v${(spec.data?.version ?? 0) + 1}`} <Kbd>Ctrl S</Kbd>
-            </Button>
-          </DialogFooter>
-        </div>
-        <SideBar id="json-validation" label="hasil validasi" side="right" title="Hasil validasi" icon={CheckCircle2} defaultWidth="lg">
-          <div className="min-h-0 flex-1 overflow-auto p-4">
-            {result ? (
-              <div className={cn('rounded-lg border p-3', result.ok ? 'border-success/35 bg-success/[0.06]' : 'border-error/35 bg-error/[0.06]')} role={result.ok ? undefined : 'alert'}>
-                <div className={cn('mb-2 flex items-center gap-1.5 text-xs font-semibold', result.ok ? 'text-success' : 'text-error')}>
-                  {result.ok ? <CheckCircle2 className="size-3.5" /> : <CircleAlert className="size-3.5" />}{result.ok ? 'Lolos' : 'Ditolak moyung'}
-                </div>
-                <pre className="m-0 font-mono text-xs leading-relaxed whitespace-pre-wrap text-t1">{result.text}</pre>
-              </div>
-            ) : (
-              <p className="m-0 text-xs text-t3">Validasi memeriksa spec terhadap file tanpa menjalankannya. Pesannya langsung dari moyung.</p>
-            )}
-          </div>
-        </SideBar>
-      </DialogContent>
-    </Dialog>
-  )
 }

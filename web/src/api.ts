@@ -27,6 +27,11 @@ export interface Job {
   editor_usage: { saves?: number; sections?: Record<string, number> }
   last_run_error: { at: string; text: string } | null
 }
+/** One row of GET /jobs; detail fields are absent when `error` is set. */
+export interface JobListItem {
+  id: string; title: string; error?: string
+  files?: FileRef[]; spec_version?: number | null; last_run?: RunSummary | null; decisions?: number
+}
 export interface Gate {
   checkpoint: string; mode: string; blocking: boolean; reason: string; ref: string | null
   blocks: 'run' | 'load'; approval: Approval | null
@@ -125,7 +130,7 @@ const j = (id: string) => `/jobs/${encodeURIComponent(id)}`
 
 export const api = {
   health: () => call<{ ok: boolean; user: string; model: string }>('GET', '/health'),
-  jobs: () => call<{ id: string; title: string }[]>('GET', '/jobs'),
+  jobs: () => call<JobListItem[]>('GET', '/jobs'),
   createJob: (id: string, title: string) => call('POST', '/jobs', { id, title }),
   job: (id: string) => call<Job>('GET', j(id)),
   upload: (id: string, file: File, role: string) => {

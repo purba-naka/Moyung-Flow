@@ -73,7 +73,7 @@ const runGate: Gate = { checkpoint: 'after_spec', mode: 'required', blocking: tr
 describe('FlowPage canvas', () => {
   it('loads, then renders a node per table with status and rows', async () => {
     setup()
-    expect(screen.getByLabelText('Memuat')).toBeInTheDocument()
+    expect(screen.getByText('Memuat…')).toBeInTheDocument()
     expect(await screen.findByLabelText('Sumber · csv, rkap, ok, 19 baris')).toBeInTheDocument()
     expect(screen.getByLabelText('Transformasi · filter, clean, ok, 17 baris')).toBeInTheDocument()
     expect(screen.getByLabelText('Validasi, pos, gagal, 2 baris')).toBeInTheDocument()
@@ -223,6 +223,25 @@ describe('FlowPage inspector', () => {
     expect(await screen.findByText('kolom nilai2 tidak ada')).toBeInTheDocument()
   })
 
+  it('unsaved config edits survive a tab switch and ask before switching node', async () => {
+    const { user } = setup()
+    fireEvent.click(await screen.findByLabelText(/clean/))
+    await user.type(await screen.findByLabelText('where *'), '9')
+    await user.click(screen.getByRole('tab', { name: 'Co-pilot' }))
+    await user.click(screen.getByRole('tab', { name: 'Detail' }))
+    expect(screen.getByLabelText('where *')).toHaveValue('nilai > 09')
+
+    fireEvent.click(screen.getByLabelText(/pos/))
+    const dlg = await screen.findByRole('alertdialog', { name: 'Buang perubahan konfigurasi?' })
+    await user.click(within(dlg).getByRole('button', { name: 'Batal' }))
+    expect(screen.getByText('Transformasi · filter')).toBeInTheDocument()
+    expect(screen.getByLabelText('where *')).toHaveValue('nilai > 09')
+
+    fireEvent.click(screen.getByLabelText(/pos/))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Buang' }))
+    expect(await screen.findByText('2 baris negatif')).toBeInTheDocument()
+  })
+
   it('clicking a failed check shows its message; a blocked output shows what holds it', async () => {
     setup()
     fireEvent.click(await screen.findByLabelText(/pos/))
@@ -264,8 +283,8 @@ describe('FlowPage co-pilot', () => {
     expect(screen.getByRole('listitem')).toHaveTextContent('langkah satu')
     expect(screen.getByText(/2 panggilan tool, 1.500 token/)).toBeInTheDocument()
     expect(screen.getByText('sub:builder')).toHaveClass('text-agent')
-    expect(screen.getByText('Agent meminta run. Konfirmasi di kanvas Alur.')).toBeInTheDocument()
-    expect(screen.getByText('Agent menunggu jawaban Anda di Persetujuan.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Agent meminta run · Konfirmasi di Alur' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Agent menunggu jawaban Anda · Buka Persetujuan' })).toBeInTheDocument()
     expect(screen.getByText('LLM gagal dipanggil.')).toBeInTheDocument()
     expect(screen.getByText('(berhenti: ask_human)')).toBeInTheDocument()
     expect(reload).toHaveBeenCalled()

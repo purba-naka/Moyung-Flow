@@ -24,7 +24,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/utils'
 
 const NUM = 'text-right font-mono tabular-nums'
-const OVER = OVERLINE
 
 /** History starts closed when there is little of it: a project with one or two runs has nothing to browse. */
 const HISTORY_OPEN_FROM = 3
@@ -42,16 +41,17 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
     <>
       <SideBar id="runs" label="riwayat run" title="Riwayat run" count={runs.length} railCount={runs.length} icon={History} defaultWidth="sm" defaultOpen={runs.length >= HISTORY_OPEN_FROM}>
         {runs.length === 0 && <p className="m-0 px-4 py-3 text-xs text-t3">Belum ada run.</p>}
-        <div className="flex flex-col gap-1 px-2 pt-2" role="listbox" aria-label="Riwayat run">
+        {runs.length > 0 && (
+        <nav aria-label="Riwayat run">
+          <ul className="m-0 flex list-none flex-col gap-1 px-2 pt-2">
           {runs.map((s, i) => {
             const on = i === 0 ? sel <= 0 : sel === i
             const level = i === 0 && r ? reportLevel(r) : summaryLevel(s)
             return (
+              <li key={runIds[i]}>
               <button
-                key={runIds[i]}
-                role="option"
-                aria-selected={on}
-                aria-current={i === 0 ? 'true' : undefined}
+                type="button"
+                aria-current={on ? 'true' : undefined}
                 onClick={() => setSelId(i === 0 ? null : runIds[i])}
                 className={cn(
                   'relative w-full cursor-pointer rounded-md border border-transparent py-2 pr-2.5 pl-3 text-left transition-colors',
@@ -62,19 +62,22 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
                 <span className="flex items-center gap-2">
                   <span className="truncate font-mono text-xs text-t1">{s.ref ?? ''}</span>
                   {i === 0
-                    ? <Badge variant="info" className="h-[18px] px-1.5 text-[10.5px]">terakhir</Badge>
+                    ? <Badge variant="info" className="h-[18px] px-1.5 text-micro">terakhir</Badge>
                     : <Tip content="Hanya ringkasan; detail lengkap disimpan untuk run terakhir"><FileClock className="size-3.5 text-t3" aria-label="ringkasan" /></Tip>}
-                  <span className="ml-auto font-mono text-[11px] text-t3 tabular-nums">{fmtDur(s.seconds)}</span>
+                  <span className="ml-auto font-mono text-caption text-t3 tabular-nums">{fmtDur(s.seconds)}</span>
                 </span>
-                <RunStatusBadge view={level} className="mt-1 text-[11.5px]" />
-                <span className="mt-0.5 block font-mono text-[11px] text-t3">
+                <RunStatusBadge view={level} className="mt-1 text-caption" />
+                <span className="mt-0.5 block font-mono text-caption text-t3">
                   {fmtTime(s.at)}
                   {s.checks_failed.length > 0 && <span className="text-error"> · {s.checks_failed.length} pemeriksaan gagal</span>}
                 </span>
               </button>
+              </li>
             )
           })}
-        </div>
+          </ul>
+        </nav>
+        )}
         {runs.length > 1 && (
           <p className="m-0 flex gap-1.5 px-4 py-3 text-xs text-t3">
             <FileClock className="mt-px size-3.5 flex-none" />Detail lengkap hanya untuk run terakhir; riwayat menyimpan ringkasan 20 run.
@@ -203,19 +206,20 @@ function FullReport({ r, text, ctx }: { r: RunReport; text: string; ctx: JobCtx 
       {lostOpen && lost.length > 0 && <LostPanel lost={lost} job={job.id} />}
 
       <div className="flex flex-col gap-2.5 px-6 pt-6">
-        <h2 className={OVER}>Eksekusi</h2>
+        <h2 className={OVERLINE}>Eksekusi</h2>
         <ExecutionTable rows={executionRows(r)} total={r.seconds} />
       </div>
 
       <div className="flex flex-col gap-2.5 px-6 pt-6">
-        <h2 className={OVER}>Pemeriksaan</h2>
+        <h2 className={OVERLINE}>Pemeriksaan</h2>
+        {!!spec.error && <p className="m-0 flex items-center gap-1.5 text-xs text-warning" role="status"><TriangleAlert className="size-3.5" />Aturan pemeriksaan tidak bisa dimuat dari spec {r.ref}; kolom aturan dikosongkan.</p>}
         <ChecksTable checks={r.checks} facts={facts} />
       </div>
 
       <div className="flex flex-col gap-2.5 px-6 pt-6 pb-6">
         <button type="button" className="flex w-fit cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-t3 hover:text-t2" aria-expanded={logOpen} onClick={() => setLogOpen((v) => !v)}>
           {logOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-          <h2 className={OVER}>Log mentah</h2>
+          <h2 className={OVERLINE}>Log mentah</h2>
         </button>
         {logOpen && <RunLog text={text} filename={`run-${job.id}-${r.ref ?? 'latest'}.txt`} />}
       </div>
@@ -232,15 +236,15 @@ function LostPanel({ lost, job }: { lost: string[]; job: string }) {
         {groups.map((g) => (
           <div key={g.node}>
             <div className="mb-1 flex items-center gap-2">
-              <code className="rounded bg-raised px-1.5 py-0.5 font-mono text-[11px] text-t2">{g.node}</code>
-              <span className="font-mono text-[11px] text-t3">{g.columns.length} kolom</span>
+              <code className="rounded bg-raised px-1.5 py-0.5 font-mono text-caption text-t2">{g.node}</code>
+              <span className="font-mono text-caption text-t3">{g.columns.length} kolom</span>
               {g.node !== '—' && <a className="ml-auto text-xs" href={`#/${encodeURIComponent(job)}/flow`}>Lihat di Alur</a>}
             </div>
             <ul className="m-0 flex list-none flex-col p-0">
               {g.columns.map((c) => (
-                <li key={c.column} className="flex items-baseline gap-2 border-t border-border/60 py-1 text-[12.5px] first:border-t-0">
+                <li key={c.column} className="flex items-baseline gap-2 border-t border-border/60 py-1 text-body first:border-t-0">
                   <span className="min-w-0 flex-1 break-words text-t1">{c.column}</span>
-                  {c.nonZero != null && <span className="flex-none font-mono text-[11px] text-t3">{fmtNum(c.nonZero)} nilai</span>}
+                  {c.nonZero != null && <span className="flex-none font-mono text-caption text-t3">{fmtNum(c.nonZero)} nilai</span>}
                 </li>
               ))}
             </ul>
@@ -274,7 +278,7 @@ function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; on
         </div>
       </PageHeader>
 
-      <div className="mx-6 mt-5 flex items-start gap-2.5 rounded-lg border border-link/25 bg-link/[0.05] px-3 py-2.5 text-[13px] text-t2">
+      <div className="mx-6 mt-5 flex items-start gap-2.5 rounded-lg border border-link/25 bg-link/[0.05] px-3 py-2.5 text-body text-t2">
         <FileClock className="mt-0.5 size-4 flex-none text-link" />
         Riwayat hanya menyimpan ringkasan: jumlah baris per node dan output, pemeriksaan yang gagal, dan file input. Waktu per node dan laporan lengkap tersedia untuk run terakhir.
       </div>
@@ -291,7 +295,7 @@ function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; on
 
       <div className="grid grid-cols-2 items-start gap-6 px-6 py-6">
         <div className="flex min-w-0 flex-col gap-2.5">
-          <h2 className={OVER}>Baris per node</h2>
+          <h2 className={OVERLINE}>Baris per node</h2>
           {s.nodes?.length ? (
             <div className="overflow-hidden rounded-lg border">
               <Table>
@@ -309,7 +313,7 @@ function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; on
           ) : <p className="m-0 text-xs text-t3">Ringkasan run ini tidak menyimpan baris per node.</p>}
         </div>
         <div className="flex min-w-0 flex-col gap-2.5">
-          <h2 className={OVER}>Output</h2>
+          <h2 className={OVERLINE}>Output</h2>
           <div className="overflow-hidden rounded-lg border">
             <Table>
               <TableHeader><TableRow><TableHead>OUTPUT</TableHead><TableHead className="text-right">BARIS</TableHead></TableRow></TableHeader>
@@ -321,7 +325,7 @@ function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; on
           </div>
           {s.files && Object.keys(s.files).length > 0 && (
             <>
-              <h2 className={cn(OVER, 'mt-3')}>File input</h2>
+              <h2 className={cn(OVERLINE, 'mt-3')}>File input</h2>
               <div className="flex flex-col gap-1">
                 {Object.entries(s.files).map(([role, sha]) => (
                   <div key={role} className="flex items-center gap-2 rounded-md border bg-surface px-3 py-1.5 text-xs">

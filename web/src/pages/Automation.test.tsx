@@ -47,10 +47,27 @@ function setup(j = job(), log: ScanEntry[] = LOG, extra: Route[] = []) {
 const WATCH = { folder: 'D:\\masuk', role: 'rkap.csv', seen: [], extensions: [], last_scan: ago(3) }
 
 describe('AutomationPage', () => {
+  it('a long scan log renders 200 rows until "Tampilkan semua" is pressed', async () => {
+    const many: ScanEntry[] = Array.from({ length: 250 }, (_, i) => ({ at: ago(i + 1), file: `f${i}.csv`, result: 'ok', detail: 'no spec yet' }))
+    const { user } = setup(job({ watch: WATCH }), many)
+    await screen.findByText('f0.csv')
+    expect(screen.queryByText('f200.csv')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Tampilkan semua (250)' }))
+    expect(screen.getByText('f249.csv')).toBeInTheDocument()
+  }, 20_000)
+
+  it('a failing scan log shows a retryable error, not "no scans yet"', async () => {
+    const { calls } = setup(job(), [], [{ path: '/api/jobs/rkap/scan-log', status: 500, body: { detail: 'log rusak' } }])
+    const box = (await screen.findByText('log rusak')).closest('[role="alert"]') as HTMLElement
+    expect(screen.queryByText('Belum ada pemindaian')).toBeNull()
+    await userEvent.click(within(box).getByRole('button', { name: 'Coba lagi' }))
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/jobs/rkap/scan-log')).toHaveLength(2))
+  })
+
   it('without a watch: not watching, scan disabled, empty log', async () => {
     setup(job(), [])
     expect(screen.getByText('tidak memantau')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Scan sekarang' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Pindai sekarang' })).toBeDisabled()
     expect(await screen.findByText('Belum ada pemindaian')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Hentikan pantau' })).toBeNull()
   })
@@ -108,7 +125,7 @@ describe('AutomationPage', () => {
     const sink = vi.fn()
     setToastSink(sink)
     const { user, calls, reload } = setup(job({ watch: WATCH }), LOG, [{ method: 'POST', path: '/api/jobs/rkap/watch/scan', body: { picked } }])
-    await user.click(await screen.findByRole('button', { name: 'Scan sekarang' }))
+    await user.click(await screen.findByRole('button', { name: 'Pindai sekarang' }))
     await waitFor(() => expect(sink).toHaveBeenCalledWith({ text, error: undefined }))
     expect(reload).toHaveBeenCalled()
     await waitFor(() => expect(calls.filter((c) => c.url === '/api/jobs/rkap/scan-log')).toHaveLength(2))

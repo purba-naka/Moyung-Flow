@@ -277,7 +277,26 @@ def create_app(
 
     @app.get("/api/jobs")
     def list_jobs() -> list[dict]:
-        return ws.list()
+        """Each entry carries what the projects table shows, so the page makes one request.
+        A job that fails to load keeps its row with `error` set instead of failing the list."""
+        out = []
+        for entry in ws.list():
+            job_id = entry["id"]
+            try:
+                st = Job.open(job_id, ws.store).state.model_dump(mode="json")
+                meta = ws.read_meta(job_id)
+                blocking = sum(1 for g in host.gates(ws.tools(job_id))["gates"] if g.get("blocking"))
+                runs = st["runs"]
+                out.append({
+                    **entry,
+                    "files": st["files"],
+                    "spec_version": ((st.get("history") or {}).get("versions") or [{}])[-1].get("number"),
+                    "last_run": runs[-1] if runs else None,
+                    "decisions": len(st["hitl"]["pending"]) + len(meta.get("run_requests", [])) + blocking,
+                })
+            except Exception as e:  # noqa: BLE001
+                out.append({**entry, "error": str(e).splitlines()[0] if str(e) else type(e).__name__})
+        return out
 
     @app.post("/api/jobs", status_code=201)
     def create_job(body: NewJob) -> dict:

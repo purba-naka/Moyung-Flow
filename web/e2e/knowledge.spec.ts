@@ -11,18 +11,18 @@ test('glossary, rules and brief edits persist after reload', async ({ page, requ
   await page.getByPlaceholder('arti', { exact: true }).fill('berat muatan dalam ton')
   await expect(page.getByRole('status').filter({ hasText: 'Belum disimpan' })).toBeVisible()
   await page.getByRole('button', { name: 'Simpan', exact: true }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'knowledge tersimpan' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'pengetahuan tersimpan' })).toBeVisible()
 
   await page.getByRole('button', { name: /^Aturan rules/ }).click()
   await page.getByRole('button', { name: 'Tambah aturan pertama' }).click()
   await page.getByLabel('aturan 1', { exact: true }).fill('baris berlabel Total selalu subtotal')
   await page.getByRole('button', { name: 'Simpan', exact: true }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'knowledge tersimpan' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'pengetahuan tersimpan' })).toBeVisible()
 
   await page.getByRole('button', { name: /^Ringkasan job brief/ }).click()
   await page.getByRole('textbox', { name: 'Ringkasan job' }).fill('Laporan produksi bulanan.')
   await page.getByRole('button', { name: 'Simpan', exact: true }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'knowledge tersimpan' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'pengetahuan tersimpan' })).toBeVisible()
 
   await page.reload()
   await expect(page.getByRole('button', { name: /^Istilah bisnis glossary 1/ })).toBeVisible()

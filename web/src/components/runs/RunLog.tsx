@@ -62,7 +62,7 @@ export function RunLog({ text, filename }: { text: string; filename: string }) {
   return (
     <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-canvas">
       <div className="flex items-center gap-1 border-b bg-surface px-2 py-1">
-        <span className="px-1 font-mono text-[11px] text-t3">{filename}</span>
+        <span className="px-1 font-mono text-caption text-t3">{filename}</span>
         <span className="flex-1" />
         <Tip content={wrap ? 'Matikan wrap' : 'Wrap baris panjang'}>
           <Button variant="ghost" size="icon-sm" className="size-7 text-t2 aria-pressed:bg-raised aria-pressed:text-t1" aria-pressed={wrap} aria-label="Wrap text" onClick={() => setWrap((w) => !w)}><WrapText /></Button>

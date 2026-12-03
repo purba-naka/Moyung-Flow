@@ -138,6 +138,44 @@ describe('composer', () => {
     release(new Response(JSON.stringify({ reply: 'dihentikan oleh pengguna', stopped: 'cancelled', trace: [], run_request: null, tokens: 0, proposal: null })))
     expect(await screen.findByRole('button', { name: 'Kirim' })).toBeInTheDocument()
   })
+
+  it('agent stop notices link to where the person must act', async () => {
+    setup({ chat: [
+      { role: 'user', content: 'cek' },
+      { role: 'assistant', content: 'butuh jawaban', stopped: 'ask_human' },
+      { role: 'assistant', content: 'siap run', stopped: 'request_run' },
+    ] })
+    expect(await screen.findByRole('link', { name: 'Agent menunggu jawaban Anda · Buka Persetujuan' })).toHaveAttribute('href', '#/rkap/approvals')
+    expect(screen.getByRole('link', { name: 'Agent meminta run · Konfirmasi di Alur' })).toHaveAttribute('href', '#/rkap/flow')
+  })
+
+  it('while working, the status shows elapsed time', async () => {
+    const { user, fn } = setup()
+    const orig = fn.getMockImplementation()!
+    fn.mockImplementation(async (input, init) => (String(input) === '/api/jobs/rkap/chat' && init?.method === 'POST' ? new Promise<Response>(() => {}) : orig(input, init)))
+    await user.type(await screen.findByRole('textbox', { name: 'Pesan untuk co-pilot' }), 'kerjakan{Enter}')
+    expect(await screen.findByRole('status')).toHaveTextContent(/Co-pilot bekerja… \d+d/)
+  })
+
+  it('a failed send keeps the message with resend and edit, instead of losing it', async () => {
+    const { user, calls } = setup({ routes: [{ method: 'POST', path: '/api/jobs/rkap/chat', status: 500, body: { detail: 'LLM timeout' } }] })
+    const box = await screen.findByRole('textbox', { name: 'Pesan untuk co-pilot' })
+    await user.type(box, 'petakan kolom Qty{Enter}')
+    const alert = (await screen.findByText('Gagal terkirim')).closest('[role="alert"]') as HTMLElement
+    expect(alert).not.toBeNull()
+    expect(screen.getByText('petakan kolom Qty')).toBeInTheDocument()
+    expect(box).toHaveValue('')
+
+    await user.click(within(alert).getByRole('button', { name: 'Kirim ulang' }))
+    await waitFor(() => expect(posts(calls, '/api/jobs/rkap/chat')).toHaveLength(2))
+    expect(posts(calls, '/api/jobs/rkap/chat')[1].body).toMatchObject({ message: 'petakan kolom Qty' })
+
+    const again = await screen.findByText('Gagal terkirim')
+    await user.click(within(again.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: 'Edit' }))
+    expect(box).toHaveValue('petakan kolom Qty')
+    expect(box).toHaveFocus()
+    expect(screen.queryByText('Gagal terkirim')).toBeNull()
+  })
 })
 
 describe('header', () => {
@@ -316,5 +354,62 @@ describe('run request card: only a person starts a run', () => {
     const card = await screen.findByRole('region', { name: 'Co-pilot meminta run' })
     expect(within(card).queryByRole('link', { name: 'Lihat di Eksekusi' })).toBeNull()
     expect(within(card).getByRole('button', { name: 'Run' })).toBeInTheDocument()
+  })
+})
+
+describe('chat log scrolling and announcements', () => {
+  const size = (el: HTMLElement, top: number) => {
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 1000 })
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 200 })
+    el.scrollTop = top
+    el.dispatchEvent(new Event('scroll'))
+  }
+  const history: Route[] = [
+    { path: '/api/jobs/rkap/chat/conversations', body: [{ id: 'c1', title: 'lama', at: '2026-12-01T03:15:00Z', messages: 2 }] },
+    { method: 'POST', path: '/api/jobs/rkap/chat/conversations/c1/open', body: { opened: 'c1' } },
+  ]
+  const reopen = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: 'Riwayat percakapan' }))
+    await user.click(await screen.findByRole('button', { name: /lama/ }))
+  }
+
+  it('does not pull the reader down when they scrolled up to read', async () => {
+    const chat: ChatMsg[] = [{ role: 'user', content: 'halo' }, { role: 'assistant', content: 'hai' }]
+    const { user } = setup({ chat, routes: history })
+    await screen.findByText('hai')
+    const log = screen.getByTestId('copilot-log')
+    size(log, 100)
+    chat.push({ role: 'assistant', content: 'pesan baru' })
+    await reopen(user)
+    await screen.findByText('pesan baru')
+    expect(log.scrollTop).toBe(100)
+  })
+
+  it('follows new messages when the reader is near the bottom', async () => {
+    const chat: ChatMsg[] = [{ role: 'user', content: 'halo' }, { role: 'assistant', content: 'hai' }]
+    const { user } = setup({ chat, routes: history })
+    await screen.findByText('hai')
+    const log = screen.getByTestId('copilot-log')
+    size(log, 750)
+    chat.push({ role: 'assistant', content: 'pesan baru' })
+    await reopen(user)
+    await screen.findByText('pesan baru')
+    expect(log.scrollTop).toBe(1000)
+  })
+
+  it('jumps to the end after the user sends, even when scrolled up', async () => {
+    const { user } = setup({ chat: [{ role: 'assistant', content: 'hai' }], routes: [{ method: 'POST', path: '/api/jobs/rkap/chat', status: 500, body: { detail: 'x' } }] })
+    await screen.findByText('hai')
+    const log = screen.getByTestId('copilot-log')
+    size(log, 0)
+    await user.type(screen.getByRole('textbox', { name: 'Pesan untuk co-pilot' }), 'tanya{Enter}')
+    await screen.findByText('Gagal terkirim')
+    expect(log.scrollTop).toBe(1000)
+  })
+
+  it('the log itself is not a live region', async () => {
+    setup({ chat: [{ role: 'assistant', content: 'hai' }] })
+    await screen.findByText('hai')
+    expect(screen.getByTestId('copilot-log')).not.toHaveAttribute('aria-live')
   })
 })

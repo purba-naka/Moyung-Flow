@@ -1,5 +1,5 @@
 import { PanelLeftClose, PanelRightClose, type LucideIcon } from 'lucide-react'
-import { useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Tip } from '@/components/tip'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils'
@@ -43,11 +43,14 @@ export function SideBar({
 }) {
   const [stored, setStored] = useStoredFlag(`side:${id}`)
   const open = stored ?? defaultOpen
-  const [width, setWidth] = useStoredNumber(`side-w:${id}`, SIDE_PX[defaultWidth])
+  const [storedWidth, setWidth] = useStoredNumber(`side-w:${id}`, SIDE_PX[defaultWidth])
+  const [drag, setDrag] = useState<number | null>(null)
+  const width = drag ?? storedWidth
   const dragging = useRef(false)
   const sign = side === 'left' ? 1 : -1
 
-  const clamp = (v: number) => Math.min(Math.max(MIN_W, Math.round(v)), Math.max(MIN_W, Math.min(MAX_W, window.innerWidth - 360)))
+  const maxW = Math.max(MIN_W, Math.min(MAX_W, window.innerWidth - 360))
+  const clamp = (v: number) => Math.min(Math.max(MIN_W, Math.round(v)), maxW)
   const resize = (v: number) => { setWidth(clamp(v)); onLayout?.() }
   const toggle = (next: boolean) => { setStored(next); onLayout?.() }
 
@@ -56,11 +59,17 @@ export function SideBar({
     const x0 = e.clientX
     const w0 = width
     dragging.current = true
-    const move = (ev: PointerEvent) => resize(w0 + sign * (ev.clientX - x0))
+    const el = e.currentTarget as HTMLElement
+    el.setPointerCapture?.(e.pointerId)
+    let last = w0
+    const move = (ev: PointerEvent) => { last = clamp(w0 + sign * (ev.clientX - x0)); setDrag(last) }
     const up = () => {
       dragging.current = false
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId)
+      setDrag(null)
+      if (last !== w0) resize(last)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -75,16 +84,16 @@ export function SideBar({
     return (
       <aside className={cn('flex w-11 flex-none flex-col items-center gap-2 bg-surface py-3', side === 'left' ? 'border-r' : 'border-l', className)} aria-label={`${label} (tertutup)`}>
         <Tip content={`Buka ${label}`} side={side === 'left' ? 'right' : 'left'}>
-          <Button variant="ghost" size="icon-sm" className="text-t2" aria-label={`Buka ${label}`} onClick={() => toggle(true)}><Icon /></Button>
+          <Button variant="ghost" size="icon-md" className="text-t2" aria-label={`Buka ${label}`} onClick={() => toggle(true)}><Icon /></Button>
         </Tip>
-        {railCount != null && <span className="font-mono text-[11px] text-t3" aria-hidden>{railCount}</span>}
+        {railCount != null && <span className="font-mono text-caption text-t3" aria-hidden>{railCount}</span>}
       </aside>
     )
   }
 
   const CloseIcon = side === 'left' ? PanelLeftClose : PanelRightClose
   const closeButton = (
-    <Button variant="ghost" size="icon-sm" className="text-t3" aria-label={`Tutup ${label}`} onClick={() => toggle(false)}><CloseIcon /></Button>
+    <Button variant="ghost" size="icon-md" className="text-t3" aria-label={`Tutup ${label}`} onClick={() => toggle(false)}><CloseIcon /></Button>
   )
   return (
     <aside
@@ -98,7 +107,7 @@ export function SideBar({
         aria-label={`Ubah lebar ${label}`}
         aria-valuenow={width}
         aria-valuemin={MIN_W}
-        aria-valuemax={MAX_W}
+        aria-valuemax={maxW}
         tabIndex={0}
         title="Seret untuk mengubah lebar; klik dua kali untuk mengembalikan"
         onPointerDown={onPointerDown}

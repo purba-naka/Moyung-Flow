@@ -51,10 +51,10 @@ export function FileItem({ jobId, f, index, on, duplicate, onSelect }: {
         <span className={cn('grid size-8 flex-none place-items-center rounded-md', KIND_TONE[kind] ?? 'bg-raised text-t3')}><Icon className="size-4" /></span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-[13px] font-medium text-t1">{f.filename}</span>
-            {duplicate && <span className="flex-none font-mono text-[10.5px] text-t3">{ref}</span>}
+            <span className="truncate text-body font-medium text-t1">{f.filename}</span>
+            {duplicate && <span className="flex-none font-mono text-micro text-t3">{ref}</span>}
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-t3">
+          <span className="mt-0.5 flex items-center gap-1.5 text-caption text-t3">
             <span className="font-mono uppercase">{kind}</span>
             {stats && <><span aria-hidden>·</span><span className="tabular-nums">{fmtNum(stats.rows)} baris</span><span aria-hidden>·</span><span className="tabular-nums">{stats.columns} kolom</span></>}
             {!stats && !duplicate && <><span aria-hidden>·</span><span className="font-mono">{ref}</span></>}
@@ -93,15 +93,15 @@ export function UploadDialog({ open, onOpenChange, jobId, onDone }: { open: bool
     <Dialog open={open} onOpenChange={(o) => { if (!busy) { if (!o) setError(null); onOpenChange(o) } }}>
       <DialogContent className="border-input bg-surface sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-[15px]">Unggah file sumber</DialogTitle>
-          <DialogDescription className="text-[13px] text-t2">State job menyimpan hash file, bukan isinya.</DialogDescription>
+          <DialogTitle className="text-title">Unggah file sumber</DialogTitle>
+          <DialogDescription className="text-body text-t2">State job menyimpan hash file, bukan isinya.</DialogDescription>
         </DialogHeader>
         <Field label="Role" htmlFor="upload-role" hint="Kosongkan untuk memakai nama file. Role yang sama menggantikan file lama (rebind).">
           <Input id="upload-role" className="font-mono" value={role} onChange={(e) => setRole(e.target.value)} placeholder="dari nama file" />
         </Field>
         <label
           className={cn(
-            'flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-input bg-canvas px-4 py-8 text-center text-[13px] text-t2 transition-colors hover:border-link/60 hover:bg-raised/40 has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/40',
+            'flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-input bg-canvas px-4 py-8 text-center text-body text-t2 transition-colors hover:border-link/60 hover:bg-raised/40 has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/40',
             drag && 'border-link bg-link/[0.06]',
             busy && 'cursor-progress opacity-70',
           )}
@@ -113,12 +113,12 @@ export function UploadDialog({ open, onOpenChange, jobId, onDone }: { open: bool
           <span className="grid size-11 place-items-center rounded-full bg-link/10 text-link"><UploadIcon className="size-5" /></span>
           <span className="font-medium text-t1">{busy ? 'Mengunggah...' : 'Tarik file ke sini atau klik untuk memilih'}</span>
           <span className="flex flex-wrap justify-center gap-1">
-            {ACCEPT.split(',').map((x) => <Badge key={x} variant="neutral" className="font-mono text-[10.5px]">{x}</Badge>)}
+            {ACCEPT.split(',').map((x) => <Badge key={x} variant="neutral" className="font-mono text-micro">{x}</Badge>)}
           </span>
         </label>
         {error && (
           <Callout tone="error" icon={CircleAlert} role="alert">
-            <span className="text-[13px]">{error}</span>
+            <span className="text-body">{error}</span>
           </Callout>
         )}
       </DialogContent>

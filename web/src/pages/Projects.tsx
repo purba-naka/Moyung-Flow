@@ -1,12 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { api } from '../api'
-import { countDecisions, go } from '../route'
+import { api, type JobListItem } from '../api'
+import { go } from '../route'
 import { FolderOpen, Plus } from 'lucide-react'
 import { Empty, ErrorBox, Field, Loading, PageHeader, Status } from '../ui'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { fmtDur, fmtTime, toast, useAction, useAsync } from '../lib'
 import { summaryLevel } from '../runModel'
@@ -36,41 +35,37 @@ export function ProjectsPage() {
   )
 }
 
-function ProjectTable({ jobs }: { jobs: { id: string; title: string }[] }) {
+function ProjectTable({ jobs }: { jobs: JobListItem[] }) {
   return (
     <Table>
       <TableHeader>
         <TableRow><TableHead>Proyek</TableHead><TableHead>Run terakhir</TableHead><TableHead className="text-right">Spec</TableHead><TableHead>Sumber</TableHead><TableHead>Output</TableHead><TableHead>Perlu keputusan</TableHead></TableRow>
       </TableHeader>
-      <TableBody>{jobs.map((j) => <ProjectRow key={j.id} id={j.id} title={j.title} />)}</TableBody>
+      <TableBody>{jobs.map((j) => <ProjectRow key={j.id} j={j} />)}</TableBody>
     </Table>
   )
 }
 
-/** Each row loads its own detail, so one slow job does not hold back the table. */
-function ProjectRow({ id, title }: { id: string; title: string }) {
-  const d = useAsync(async () => {
-    const [job, g] = await Promise.all([api.job(id), api.gates(id)])
-    return { ...job, gates: g.gates }
-  }, [id])
-  const j = d.data
-  const rowCls = 'cursor-pointer text-[13px] hover:bg-raised/60'
+function ProjectRow({ j }: { j: JobListItem }) {
+  const { id, title } = j
+  const rowCls = 'cursor-pointer text-body hover:bg-raised/60'
   const head = (
     <TableCell className="align-top">
       <a className="font-mono text-xs font-medium text-t1 hover:underline" href={`#/${encodeURIComponent(id)}/flow`} onClick={(e) => e.stopPropagation()}>{id}</a>
       <div className="text-xs text-t3">{title}</div>
     </TableCell>
   )
-  if (!j) {
+  if (j.error) {
     return (
       <TableRow className={rowCls} onClick={() => go(id)}>
         {head}
-        <TableCell colSpan={5}>{d.error ? <span className="text-xs text-error">gagal memuat: {String((d.error as Error).message)}</span> : <Skeleton className="h-4" style={{ width: '40%' }} aria-busy="true" />}</TableCell>
+        <TableCell colSpan={5} className="p-0 whitespace-normal"><ErrorBox error={j.error} /></TableCell>
       </TableRow>
     )
   }
-  const last = j.runs.at(-1)
-  const n = countDecisions(j, j.gates)
+  const last = j.last_run
+  const files = j.files ?? []
+  const n = j.decisions ?? 0
   return (
     <TableRow className={rowCls} onClick={() => go(id)}>
       {head}
@@ -80,9 +75,9 @@ function ProjectRow({ id, title }: { id: string; title: string }) {
       </TableCell>
       <TableCell className="text-right align-top">{j.spec_version ? <Badge variant="neutral" className="font-mono tabular-nums">v{j.spec_version}</Badge> : <span className="text-t3">-</span>}</TableCell>
       <TableCell className="align-top">
-        {j.files.length ? (
+        {files.length ? (
           <div className="flex flex-wrap gap-1">
-            {j.files.map((f, i) => <Badge key={f.id} variant="neutral" className="font-mono">F{i + 1} {f.filename}</Badge>)}
+            {files.map((f, i) => <Badge key={f.id} variant="neutral" className="font-mono">F{i + 1} {f.filename}</Badge>)}
           </div>
         ) : <span className="text-t3">belum ada file</span>}
       </TableCell>
@@ -92,13 +87,20 @@ function ProjectRow({ id, title }: { id: string; title: string }) {
   )
 }
 
+const ID_RE = /^[a-z0-9-]+$/
+
 function NewProject({ onDone }: { onDone: (id?: string) => void }) {
   const [id, setId] = useState('')
   const [title, setTitle] = useState('')
   const [err, setErr] = useState('')
+  const [tried, setTried] = useState(false)
   const [busy, act] = useAction()
+  const idErr = !id ? 'Wajib diisi' : !ID_RE.test(id) ? 'Hanya huruf kecil, angka, dan tanda hubung (-)' : ''
+  const shownIdErr = (tried || id) && idErr ? idErr : err
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    setTried(true)
+    if (idErr) return
     act(async () => {
       try {
         await api.createJob(id, title)
@@ -110,16 +112,15 @@ function NewProject({ onDone }: { onDone: (id?: string) => void }) {
     })
   }
   return (
-    <form className="flex flex-wrap items-end gap-4 border-b bg-surface px-6 py-4" onSubmit={submit}>
-      <Field label="ID" htmlFor="np-id" className="w-60">
-        <Input id="np-id" className="font-mono text-xs" autoFocus value={id} onChange={(e) => setId(e.target.value.toLowerCase())} placeholder="rkap-2026" required />
+    <form noValidate className="flex flex-wrap items-start gap-4 border-b bg-surface px-6 py-4" onSubmit={submit}>
+      <Field label="ID" htmlFor="np-id" className="w-60" error={shownIdErr || undefined} hint="huruf kecil, angka, -">
+        <Input id="np-id" className="font-mono text-xs" autoFocus value={id} onChange={(e) => { setId(e.target.value.toLowerCase()); setErr('') }} placeholder="rkap-2026" required pattern="[a-z0-9-]+" aria-invalid={!!shownIdErr || undefined} />
       </Field>
       <Field label="Judul" htmlFor="np-title" className="w-80">
         <Input id="np-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="BALANSITAS 2026" />
       </Field>
       <Button size="md" type="submit" disabled={busy}>Buat</Button>
       <Button size="md" variant="ghost" type="button" onClick={() => onDone()}>Batal</Button>
-      {err && <span className="text-xs text-error" role="alert">{err}</span>}
     </form>
   )
 }

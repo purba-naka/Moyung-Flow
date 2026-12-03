@@ -53,8 +53,8 @@ export function Empty({ title, children, action, icon: Icon, center }: { title: 
   return (
     <div className={cn('flex max-w-md flex-col gap-1.5 px-6 py-8', center && 'mx-auto items-center text-center')}>
       {Icon && <span className="mb-2 grid size-10 place-items-center rounded-xl border bg-raised text-t3"><Icon className="size-5" /></span>}
-      <div className="text-[15px] font-semibold text-t1">{title}</div>
-      {children && <p className="m-0 mb-2 text-[13px] text-t2">{children}</p>}
+      <div className="text-title font-semibold text-t1">{title}</div>
+      {children && <p className="m-0 mb-2 text-body text-t2">{children}</p>}
       {action}
     </div>
   )
@@ -62,7 +62,8 @@ export function Empty({ title, children, action, icon: Icon, center }: { title: 
 
 export function Loading({ lines = 3 }: { lines?: number }) {
   return (
-    <div className="min-w-0 flex-1 px-6 py-4" aria-busy="true" aria-label="Memuat">
+    <div className="min-w-0 flex-1 px-6 py-4" role="status" aria-busy="true">
+      <span className="sr-only">Memuat…</span>
       {Array.from({ length: lines }, (_, i) => <Skeleton key={i} className="my-2.5 h-2.5 bg-raised" style={{ width: `${70 - i * 12}%` }} />)}
     </div>
   )
@@ -97,15 +98,26 @@ export function Tabs<T extends string>({ tabs, value, onChange, className, extra
 export function Toaster() {
   const [msg, setMsg] = useState<ToastMsg | null>(null)
   useEffect(() => { setToastSink(setMsg); return () => setToastSink(null) }, [])
-  if (!msg) return null
-  return msg.error ? (
-    <div role="alert" className="fixed bottom-4 left-1/2 z-50 flex max-h-[40vh] w-max max-w-[min(720px,90vw)] -translate-x-1/2 items-start gap-3 overflow-auto rounded-lg border border-error/60 bg-raised p-3 shadow-xl shadow-black/40">
-      <CircleAlert className="mt-0.5 size-4 text-error" />
-      <pre className="m-0 flex-1 font-mono text-xs whitespace-pre-wrap text-error">{msg.text}</pre>
-      <Button variant="ghost" size="icon-sm" className="size-6 text-t2" onClick={() => setMsg(null)} aria-label="Tutup pesan"><X /></Button>
-    </div>
-  ) : (
-    <div role="status" className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-md bg-t1 px-3.5 py-2 text-xs font-medium text-canvas shadow-lg shadow-black/40">{msg.text}</div>
+  // Live regions stay mounted so screen readers announce text inserted into them; the region
+  // itself is the positioned box, so it is visible (non-zero) exactly when it holds a message.
+  const region = 'fixed bottom-4 left-1/2 z-50 w-max max-w-[min(720px,90vw)] -translate-x-1/2'
+  return (
+    <>
+      <div role="alert" aria-atomic="true" className={region}>
+        {msg?.error && (
+          <div className="flex max-h-[40vh] items-start gap-3 overflow-auto rounded-lg border border-error/60 bg-raised p-3 shadow-xl shadow-black/40">
+            <CircleAlert className="mt-0.5 size-4 text-error" />
+            <pre className="m-0 flex-1 font-mono text-xs whitespace-pre-wrap text-error">{msg.text}</pre>
+            <Button variant="ghost" size="icon-xs" className="text-t2" onClick={() => setMsg(null)} aria-label="Tutup pesan"><X /></Button>
+          </div>
+        )}
+      </div>
+      <div role="status" aria-atomic="true" className={region}>
+        {msg && !msg.error && (
+          <div className="rounded-md bg-t1 px-3.5 py-2 text-xs font-medium text-canvas shadow-lg shadow-black/40">{msg.text}</div>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -131,7 +143,7 @@ export function PageHeader({ title, kicker, description, actions, children, clas
       <div className="min-w-0 flex-1">
         {kicker && <div className="mb-1 font-mono text-xs text-t3">{kicker}</div>}
         <h1 className="m-0 text-xl leading-tight font-semibold text-t1">{title}</h1>
-        {description && <p className="m-0 mt-1 text-[13px] text-t3">{description}</p>}
+        {description && <p className="m-0 mt-1 text-body text-t3">{description}</p>}
         {children}
       </div>
       {actions && <div className="flex flex-none items-center gap-2">{actions}</div>}
@@ -164,7 +176,7 @@ export function PanelHeader({ title, subtitle, count, actions, className }: {
     <div className={cn('flex min-h-12 flex-none items-center gap-2 border-b px-4 py-2.5', className)}>
       <div className="min-w-0 flex-1">
         <h2 className="m-0 truncate text-sm font-semibold text-t1">{title}</h2>
-        {subtitle && <div className="truncate font-mono text-[11px] text-t3">{subtitle}</div>}
+        {subtitle && <div className="truncate font-mono text-caption text-t3">{subtitle}</div>}
       </div>
       {count != null && <span className="font-mono text-xs text-t3 tabular-nums">{count}</span>}
       {actions}
@@ -208,7 +220,7 @@ export function Callout({ tone = 'neutral', icon: Icon, children, className, ...
     agent: 'border-agent/35 bg-agent/[0.07] [&>svg]:text-agent',
   }[tone]
   return (
-    <div className={cn('flex gap-3 rounded-lg border p-3 text-[13px]', cls, className)} {...rest}>
+    <div className={cn('flex gap-3 rounded-lg border p-3 text-body', cls, className)} {...rest}>
       {Icon && <Icon className="mt-0.5 size-4 flex-none" />}
       <div className="min-w-0 flex-1">{children}</div>
     </div>
@@ -220,7 +232,7 @@ export function NativeSelect({ className, ...props }: React.SelectHTMLAttributes
   return (
     <select
       className={cn(
-        'h-8 w-full rounded-[4px] border border-input bg-canvas px-2 text-[13px] text-t1 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40',
+        'h-8 w-full rounded-control border border-input bg-canvas px-2 text-body text-t1 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40',
         className,
       )}
       {...props}

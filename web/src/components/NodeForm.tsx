@@ -1,5 +1,5 @@
-import { useMemo, useState, type KeyboardEvent } from 'react'
-import { CircleAlert, X } from 'lucide-react'
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { CircleAlert, TriangleAlert, X } from 'lucide-react'
 import type { JsonSchema, NodeInfo } from '../api'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -37,16 +37,32 @@ function kindOf(s: JsonSchema): Kind {
 /** A form for one step's config, built from the node's pydantic JSON schema. Fields it cannot
  * draw as a control (objects, lists of objects) are edited as JSON. Saving goes through moyung's
  * edit_spec, so every rule moyung checks still applies. */
-export function NodeForm({ step, info, onSave }: { step: Step; info: NodeInfo; onSave: (s: Step, note: string) => Promise<string | null> }) {
+export function NodeForm({ step, info, onSave, onDirtyChange }: {
+  step: Step; info: NodeInfo; onSave: (s: Step, note: string) => Promise<string | null>; onDirtyChange?: (dirty: boolean) => void
+}) {
   const props = useMemo(() => Object.entries(info.schema.properties ?? {}), [info])
   const required = new Set(info.schema.required ?? [])
+  /** The step the edits started from; differs from `step` when the spec moved on underneath. */
+  const [base, setBase] = useState<Step>(step)
   const [config, setConfig] = useState<Record<string, unknown>>(step.config)
   const [inputs, setInputs] = useState<string[]>(step.inputs)
   const [raw, setRaw] = useState<Record<string, string>>({})
   const [note, setNote] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const dirty = JSON.stringify(config) !== JSON.stringify(step.config) || JSON.stringify(inputs) !== JSON.stringify(step.inputs) || Object.keys(raw).length > 0
+  const dirty = JSON.stringify(config) !== JSON.stringify(base.config) || JSON.stringify(inputs) !== JSON.stringify(base.inputs) || Object.keys(raw).length > 0
+  const reset = (s: Step) => { setBase(s); setConfig(s.config); setInputs(s.inputs); setRaw({}); setErr(null) }
+
+  const sig = (s: Step) => JSON.stringify([s.id, s.node, s.inputs, s.config])
+  const [seen, setSeen] = useState(() => sig(step))
+  if (sig(step) !== seen) {
+    setSeen(sig(step))
+    if (!dirty) reset(step)
+  }
+  const stale = dirty && sig(step) !== sig(base)
+
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
 
   const set = (k: string, v: unknown) => setConfig((c) => {
     const next = { ...c }
@@ -62,8 +78,11 @@ export function NodeForm({ step, info, onSave }: { step: Step; info: NodeInfo; o
       try { merged[k] = JSON.parse(text) } catch { setErr(`${k}: JSON tidak valid`); return }
     }
     setBusy(true)
-    setErr(await onSave({ ...step, inputs, config: merged }, note.trim() || `ubah ${step.node} ${step.id} dari inspector`))
+    const saved = { ...step, inputs, config: merged }
+    const e = await onSave(saved, note.trim() || `ubah ${step.node} ${step.id} dari inspector`)
     setBusy(false)
+    if (e) setErr(e)
+    else { reset(saved); setNote('') }
   }
 
   const fid = (k: string) => `nf-${step.id}-${k}`
@@ -84,8 +103,8 @@ export function NodeForm({ step, info, onSave }: { step: Step; info: NodeInfo; o
           return (
             <div key={name} className="flex items-center gap-2">
               <Checkbox id={id} checked={v === undefined ? Boolean(s.default) : Boolean(v)} onCheckedChange={(c) => set(name, c === true)} />
-              <Label htmlFor={id} className="font-mono text-[13px]">{name}</Label>
-              {s.default !== undefined && <span className="font-mono text-[11px] text-t3">default {String(s.default)}</span>}
+              <Label htmlFor={id} className="font-mono text-body">{name}</Label>
+              {s.default !== undefined && <span className="font-mono text-caption text-t3">default {String(s.default)}</span>}
             </div>
           )
         }
@@ -114,6 +133,12 @@ export function NodeForm({ step, info, onSave }: { step: Step; info: NodeInfo; o
       <Field label="Catatan versi" hint="moyung menyimpan setiap perubahan sebagai versi baru dengan catatan." htmlFor={fid('_note')}>
         <Input id={fid('_note')} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Apa yang diubah dan kenapa" />
       </Field>
+      {stale && (
+        <Callout tone="warning" icon={TriangleAlert} role="status">
+          <div className="text-xs text-t1">Step ini diubah di spec (mis. oleh co-pilot) sejak Anda mulai mengedit. Perubahan Anda masih di sini; menyimpan akan menimpa versi terbaru.</div>
+          <Button variant="outline" size="sm" className="mt-2" onClick={() => reset(step)}>Muat versi terbaru</Button>
+        </Callout>
+      )}
       {err && (
         <Callout tone="error" icon={CircleAlert} role="alert">
           <pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{err}</pre>
@@ -121,7 +146,7 @@ export function NodeForm({ step, info, onSave }: { step: Step; info: NodeInfo; o
       )}
       <div className="flex items-center gap-2">
         <Button size="md" onClick={save} disabled={!dirty || busy}>{busy ? 'Menyimpan...' : 'Simpan versi baru'}</Button>
-        <Button variant="ghost" size="md" className="text-t2" onClick={() => { setConfig(step.config); setInputs(step.inputs); setRaw({}); setErr(null) }} disabled={!dirty}>Batal</Button>
+        <Button variant="ghost" size="md" className="text-t2" onClick={() => reset(step)} disabled={!dirty}>Batal</Button>
       </div>
     </div>
   )
@@ -135,14 +160,14 @@ export function ListInput({ value, onChange, placeholder = 'ketik lalu Enter', i
     if (e.key === 'Backspace' && !draft && value.length) onChange(value.slice(0, -1))
   }
   return (
-    <div className="flex min-h-8 flex-wrap items-center gap-1 rounded-[4px] border border-input bg-canvas px-1.5 py-1 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/40">
+    <div className="flex min-h-8 flex-wrap items-center gap-1 rounded-control border border-input bg-canvas px-1.5 py-1 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/40">
       {value.map((x) => (
         <span key={x} className="inline-flex items-center gap-1 rounded bg-raised py-0.5 pr-0.5 pl-1.5 font-mono text-xs text-t1">
           {x}
           <button type="button" className="inline-flex size-4 items-center justify-center rounded-sm text-t3 hover:bg-canvas hover:text-t1" aria-label={`hapus ${x}`} onClick={() => onChange(value.filter((y) => y !== x))}><X className="size-3" /></button>
         </span>
       ))}
-      <input id={id} className="min-w-20 flex-1 border-0 bg-transparent px-1 font-mono text-[13px] text-t1 outline-none placeholder:text-t3" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={key} onBlur={add} placeholder={value.length ? '' : placeholder} />
+      <input id={id} className="min-w-20 flex-1 border-0 bg-transparent px-1 font-mono text-body text-t1 outline-none placeholder:text-t3" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={key} onBlur={add} placeholder={value.length ? '' : placeholder} />
     </div>
   )
 }

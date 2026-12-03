@@ -29,9 +29,10 @@ describe('ui building blocks', () => {
 
   it('Loading is a busy region with skeleton lines', () => {
     render(<Loading lines={4} />)
-    const el = screen.getByLabelText('Memuat')
+    const el = screen.getByRole('status')
     expect(el).toHaveAttribute('aria-busy', 'true')
-    expect(el.children).toHaveLength(4)
+    expect(el).toHaveTextContent('Memuat…')
+    expect(el.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(4)
   })
 
   it('ErrorBox shows the message in an alert and retries', async () => {
@@ -75,7 +76,8 @@ describe('ui building blocks', () => {
     act(() => toast('rusak', { error: true }))
     expect(screen.getByRole('alert')).toHaveTextContent('rusak')
     await userEvent.click(screen.getByRole('button', { name: 'Tutup pesan' }))
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
   it('Field links its label and shows error over hint', () => {
@@ -148,14 +150,22 @@ describe('side panels look and behave the same on every page', () => {
 
   it.each([['left', 1], ['right', -1]] as const)('a %s SideBar is resized by dragging its edge and by the arrow keys, within limits, and resets on double click', async (side, sign) => {
     const user = userEvent.setup()
-    render(<TooltipProvider><SideBar id={`r-${side}`} label="panel uji" side={side} title="Uji" icon={History} defaultWidth="md"><p>x</p></SideBar></TooltipProvider>)
+    const onLayout = vi.fn()
+    render(<TooltipProvider><SideBar id={`r-${side}`} label="panel uji" side={side} title="Uji" icon={History} defaultWidth="md" onLayout={onLayout}><p>x</p></SideBar></TooltipProvider>)
     const bar = screen.getByRole('complementary')
     const sep = screen.getByRole('separator', { name: 'Ubah lebar panel uji' })
     expect(bar).toHaveStyle({ width: '340px' })
     fireEvent.pointerDown(sep, { clientX: 500 })
+    const storeKey = `mf-num:side-w:r-${side}`
     fireEvent(window, new MouseEvent('pointermove', { clientX: 500 + sign * 60 }))
+    expect(bar).toHaveStyle({ width: '400px' })
+    expect(localStorage.getItem(storeKey)).toBeNull()
+    expect(onLayout).not.toHaveBeenCalled()
     fireEvent(window, new MouseEvent('pointerup'))
     expect(bar).toHaveStyle({ width: '400px' })
+    expect(localStorage.getItem(storeKey)).toBe('400')
+    expect(onLayout).toHaveBeenCalledTimes(1)
+    expect(sep).toHaveAttribute('aria-valuemax', String(Math.min(720, window.innerWidth - 360)))
     sep.focus()
     await user.keyboard(side === 'left' ? '{ArrowRight}' : '{ArrowLeft}')
     expect(bar).toHaveStyle({ width: '420px' })

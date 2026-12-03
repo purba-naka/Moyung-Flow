@@ -1,10 +1,12 @@
+import { cn } from '@/utils'
+import { OVERLINE } from '../../uiStyle'
 import { CircleX, TriangleAlert, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { Notice, RunReport } from '../../api'
 import { describeNotice, noticeNodeId, suggestionLabel } from '../../runModel'
 
 function Chip({ children }: { children: string }) {
-  return <code className="w-fit max-w-full truncate rounded bg-raised px-1.5 py-0.5 font-mono text-[11px] text-t2" title={children}>{children}</code>
+  return <code className="w-fit max-w-full truncate rounded bg-raised px-1.5 py-0.5 font-mono text-caption text-t2" title={children}>{children}</code>
 }
 
 /**
@@ -18,12 +20,12 @@ export function NoticePanel({ notices, issues, onFix }: { notices: Notice[]; iss
     <div className="mx-6 mt-5 flex flex-col gap-3">
       {issues.length > 0 && (
         <section className="rounded-lg border border-error/30 bg-error/5 px-4 py-3" aria-label="Masalah">
-          <h2 className="m-0 mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-error uppercase">
+          <h2 className={cn(OVERLINE, 'mb-2 flex items-center gap-1.5 text-error')}>
             <CircleX className="size-3.5" aria-hidden />Masalah ({issues.length})
           </h2>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {issues.map((i, k) => (
-              <li key={k} className="flex flex-col gap-1 text-[13px] text-t1">
+              <li key={k} className="flex flex-col gap-1 text-body text-t1">
                 {i.where && <Chip>{i.where}</Chip>}
                 <span>{i.message}</span>
               </li>
@@ -33,7 +35,7 @@ export function NoticePanel({ notices, issues, onFix }: { notices: Notice[]; iss
       )}
       {notices.length > 0 && (
         <section className="rounded-lg border border-warning/30 bg-warning/5" aria-label="Peringatan">
-          <h2 className="m-0 flex items-center gap-1.5 border-b border-warning/20 px-4 py-2.5 text-[11px] font-semibold tracking-wider text-warning uppercase">
+          <h2 className={cn(OVERLINE, 'flex items-center gap-1.5 border-b border-warning/20 px-4 py-2.5 text-warning')}>
             <TriangleAlert className="size-3.5" aria-hidden />Peringatan ({notices.length})
           </h2>
           <ul className="m-0 flex list-none flex-col p-0">
@@ -44,7 +46,7 @@ export function NoticePanel({ notices, issues, onFix }: { notices: Notice[]; iss
                 <li key={k} className="flex items-start gap-4 border-t border-warning/15 px-4 py-3 first:border-t-0" title={n.text}>
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     {n.node && <Chip>{n.node}</Chip>}
-                    <div className="text-[13px] font-medium text-t1">{d.title}</div>
+                    <div className="text-body font-medium text-t1">{d.title}</div>
                     {d.impact && <div className="text-xs text-t2">{d.impact}</div>}
                   </div>
                   {fix && noticeNodeId(n) && (

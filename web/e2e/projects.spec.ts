@@ -21,12 +21,12 @@ test('create project via the form navigates to Flow', async ({ page }, info) => 
   await expect(page.getByText('Belum ada pipeline')).toBeVisible()
 })
 
-test('invalid project id shows the server error', async ({ page }) => {
+test('invalid project id is explained before anything is sent', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Proyek baru' }).first().click()
   await page.getByLabel('ID').fill('bad id!')
   await page.getByRole('button', { name: 'Buat' }).click()
-  await expect(page.getByRole('alert').filter({ hasText: 'bad job id' })).toBeVisible()
+  await expect(page.getByText('Hanya huruf kecil, angka, dan tanda hubung (-)')).toBeVisible()
   await expect(page).toHaveURL(/\/$|#$/)
 })
 

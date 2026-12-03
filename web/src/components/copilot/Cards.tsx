@@ -2,6 +2,7 @@ import { CheckCircle2, CircleAlert, CircleX, Clock, FileDiff, Lock, Play, Rotate
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils'
+import { OVERLINE } from '../../uiStyle'
 import { api, type Proposal, type RunReport, type RunRequest } from '../../api'
 import { COPILOT_TEXT as T } from '../../labels'
 import { fmtTime, toast, toastError } from '../../lib'
@@ -10,13 +11,13 @@ import { reportLevel, summaryLevel } from '../../runModel'
 import { RunStatusBadge } from '../runs/RunStatus'
 import { changeDiff, runForRequest, specApproval, validationProblems } from './model'
 
-const BOX = 'w-full rounded-lg border bg-canvas text-[13px]'
+const BOX = 'w-full rounded-lg border bg-canvas text-body'
 
 function CardHead({ icon: Icon, title, right, tone }: { icon: typeof FileDiff; title: string; right?: ReactNode; tone?: 'ok' | 'warn' | 'error' }) {
   return (
     <div className="flex items-center gap-2 border-b px-3 py-2">
       <Icon className={cn('size-3.5 flex-none', tone === 'ok' ? 'text-success' : tone === 'error' ? 'text-error' : tone === 'warn' ? 'text-warning' : 'text-t2')} aria-hidden />
-      <h3 className="m-0 flex-1 text-[11px] font-semibold tracking-wider text-t2 uppercase">{title}</h3>
+      <h3 className={cn(OVERLINE, 'flex-1 text-t2')}>{title}</h3>
       {right}
     </div>
   )
@@ -43,7 +44,7 @@ export function ValidationCard({ ok, text, onNode }: { ok: boolean; text: string
                   className="flex w-full cursor-pointer flex-col gap-0.5 border-0 bg-transparent px-3 py-2 text-left hover:bg-raised/60"
                   aria-label={`Buka node ${p.where}`}
                 >
-                  <code className="w-fit rounded bg-raised px-1.5 py-0.5 font-mono text-[11px] text-t2">{p.where}</code>
+                  <code className="w-fit rounded bg-raised px-1.5 py-0.5 font-mono text-caption text-t2">{p.where}</code>
                   <span className="text-error">{p.message}</span>
                 </button>
               </li>
@@ -95,7 +96,7 @@ export function ProposalCard({ p, ctx, onNode, onDone }: { p: Proposal; ctx: Job
       <CardHead
         icon={FileDiff}
         title={T.proposalTitle}
-        right={<span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', STATUS_TONE[p.status])} data-status={p.status}>{T.proposalStatus[p.status]}{p.status === 'applied' && p.applied_version ? ` v${p.applied_version}` : ''}</span>}
+        right={<span className={cn('rounded-full border px-2 py-0.5 text-caption font-medium', STATUS_TONE[p.status])} data-status={p.status}>{T.proposalStatus[p.status]}{p.status === 'applied' && p.applied_version ? ` v${p.applied_version}` : ''}</span>}
       />
       {p.note && <p className="m-0 border-b px-3 py-2 text-t1">{p.note}</p>}
       <ul className="m-0 flex list-none flex-col p-0">
@@ -106,13 +107,13 @@ export function ProposalCard({ p, ctx, onNode, onDone }: { p: Proposal; ctx: Job
                 type="button"
                 disabled={!c.node_id}
                 onClick={() => c.node_id && onNode(c.node_id)}
-                className="cursor-pointer rounded border-0 bg-raised px-1.5 py-0.5 font-mono text-[11px] text-t1 enabled:hover:bg-overlay disabled:cursor-default"
+                className="cursor-pointer rounded border-0 bg-raised px-1.5 py-0.5 font-mono text-caption text-t1 enabled:hover:bg-overlay disabled:cursor-default"
                 aria-label={`Buka node ${c.name}`}
               >{c.name}</button>
-              <span className="text-[11px] text-t2">{c.section}</span>
-              <span className={cn('ml-auto text-[11px] font-medium', c.change === 'added' ? 'text-success' : c.change === 'removed' ? 'text-error' : 'text-warning')}>{T.change[c.change]}</span>
+              <span className="text-caption text-t2">{c.section}</span>
+              <span className={cn('ml-auto text-caption font-medium', c.change === 'added' ? 'text-success' : c.change === 'removed' ? 'text-error' : 'text-warning')}>{T.change[c.change]}</span>
             </div>
-            <pre className="m-0 max-h-52 overflow-auto bg-surface px-3 py-1.5 font-mono text-[11.5px] leading-snug" aria-label={`Perubahan ${c.name}`}>
+            <pre className="m-0 max-h-52 overflow-auto bg-surface px-3 py-1.5 font-mono text-caption leading-snug" aria-label={`Perubahan ${c.name}`}>
               {changeDiff(c).map((l, i) => (
                 <span key={i} className={cn('block whitespace-pre-wrap', l.kind === 'add' && 'bg-success/10 text-success', l.kind === 'del' && 'bg-error/10 text-error', l.kind === 'same' && 'text-t2')} data-diff={l.kind}>
                   {l.kind === 'add' ? '+ ' : l.kind === 'del' ? '- ' : '  '}{l.text}
@@ -129,7 +130,7 @@ export function ProposalCard({ p, ctx, onNode, onDone }: { p: Proposal; ctx: Job
           <>
             <Button size="md" onClick={() => act('apply')} disabled={busy !== null || !p.validation.ok}>{busy === 'apply' ? 'Menerapkan…' : T.apply}</Button>
             <Button variant="outline" size="md" onClick={() => act('reject')} disabled={busy !== null}>{T.reject}</Button>
-            <span className="text-[11.5px] text-t2">{T.notSavedYet}</span>
+            <span className="text-caption text-t2">{T.notSavedYet}</span>
           </>
         )}
         {p.status === 'applied' && p.applied_version != null && <span className="text-xs text-t1">{T.appliedAs(p.applied_version)}</span>}
@@ -171,20 +172,20 @@ export function RunRequestCard({ req, ctx, applied, report }: { req: RunRequest;
   const stale = req.spec_version != null && job.spec_version !== req.spec_version && !run
   return (
     <section className={BOX} aria-label={T.runRequestTitle}>
-      <CardHead icon={Play} title={T.runRequestTitle} right={req.spec_version != null ? <span className="font-mono text-[11px] text-t2">spec v{req.spec_version}</span> : undefined} />
+      <CardHead icon={Play} title={T.runRequestTitle} right={req.spec_version != null ? <span className="font-mono text-caption text-t2">spec v{req.spec_version}</span> : undefined} />
       <div className="flex flex-col gap-2 px-3 py-2">
         <p className="m-0 text-t1">{req.reason}</p>
         {applied && applied.changes.length > 0 && (
           <div className="text-xs text-t2">
-            {T.runWillTest}: {applied.changes.map((c) => <code key={c.name} className="mr-1 rounded bg-raised px-1 py-0.5 font-mono text-[11px]">{c.name}</code>)}
+            {T.runWillTest}: {applied.changes.map((c) => <code key={c.name} className="mr-1 rounded bg-raised px-1 py-0.5 font-mono text-caption">{c.name}</code>)}
           </div>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2">
         {run && level ? (
           <>
-            <RunStatusBadge view={level} className="text-[12.5px]" />
-            <span className="font-mono text-[11px] text-t2">{run.ref} · {fmtTime(run.at)}</span>
+            <RunStatusBadge view={level} className="text-body" />
+            <span className="font-mono text-caption text-t2">{run.ref} · {fmtTime(run.at)}</span>
             <a className="ml-auto text-xs" href={`#/${encodeURIComponent(job.id)}/runs`}>{T.seeRun}</a>
           </>
         ) : job.running ? (

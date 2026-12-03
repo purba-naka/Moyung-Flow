@@ -52,7 +52,7 @@ export function ExecutionTable({ rows, total }: { rows: ExecRow[]; total: number
               <div>WAKTU</div>
               <div className={cn(TIME_TRACK, 'mt-1 h-4')} aria-hidden>
                 {tk.map((t) => (
-                  <span key={t} className="absolute top-0 -translate-x-1/2 font-mono text-[10px] font-normal tracking-normal text-t3 normal-case tabular-nums" style={{ left: pos(t) }}>
+                  <span key={t} className="absolute top-0 -translate-x-1/2 font-mono text-micro font-normal tracking-normal text-t3 normal-case tabular-nums" style={{ left: pos(t) }}>
                     {ID_TICK.format(t)} s
                   </span>
                 ))}
@@ -73,7 +73,7 @@ export function ExecutionTable({ rows, total }: { rows: ExecRow[]; total: number
                     {r.name}
                   </span>
                 </TableCell>
-                <TableCell><Badge variant={TYPE_VARIANT[r.type]} className="font-mono text-[10.5px]">{r.detail}</Badge></TableCell>
+                <TableCell><Badge variant={TYPE_VARIANT[r.type]} className="font-mono text-micro">{r.detail}</Badge></TableCell>
                 <TableCell className={NUM}>{r.rowsIn == null ? dash : fmtNum(r.rowsIn)}</TableCell>
                 <TableCell className={NUM}>{r.rowsOut == null ? dash : fmtNum(r.rowsOut)}</TableCell>
                 <TableCell className={cn('font-mono text-xs whitespace-normal', r.change === '—' ? 'text-t3' : 'text-t1')}>{r.change}</TableCell>
@@ -89,7 +89,7 @@ export function ExecutionTable({ rows, total }: { rows: ExecRow[]; total: number
           })}
           <TableRow data-row="overhead">
             <TableCell className="font-mono text-xs text-t2">overhead / IO</TableCell>
-            <TableCell><Badge variant="neutral" className="font-mono text-[10.5px]">sisa</Badge></TableCell>
+            <TableCell><Badge variant="neutral" className="font-mono text-micro">sisa</Badge></TableCell>
             <TableCell className={NUM}>{dash}</TableCell>
             <TableCell className={NUM}>{dash}</TableCell>
             <TableCell className="text-xs text-t3 whitespace-normal">

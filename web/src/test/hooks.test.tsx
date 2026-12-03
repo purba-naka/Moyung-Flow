@@ -102,6 +102,17 @@ describe('useAction', () => {
     await act(async () => { release(); await first })
     expect(result.current[0]).toBe(false)
   })
+
+  it('refuses a double submit in the same tick (before re-render)', async () => {
+    const { result } = renderHook(() => useAction())
+    const run = result.current[1]
+    const fn = vi.fn(async () => {})
+    let a!: Promise<boolean>, b!: Promise<boolean>
+    await act(async () => { a = run(fn); b = run(fn); await Promise.all([a, b]) })
+    expect(await a).toBe(true)
+    expect(await b).toBe(false)
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('useDebounced and useNow', () => {

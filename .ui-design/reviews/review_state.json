@@ -1,12 +1,17 @@
 {
-  "review_id": "web_20261130_173301",
+  "review_id": "web_20261203_093548",
   "target": "web/src",
   "focus_areas": ["visual", "usability", "code", "performance"],
-  "context": "Agent workflow tool for building ETL pipelines",
+  "context": "Workspace untuk mengelola data berantakan dan membangun ETL end-to-end dengan AI Agent",
   "platform": "desktop",
   "status": "fixes_applied",
-  "started_at": "2026-11-30T17:33:01+07:00",
-  "issues_found": 25,
-  "severity_counts": { "critical": 2, "major": 8, "minor": 10, "suggestion": 5 },
-  "resolved": { "critical": 2, "major": 8, "minor": 8, "minor_partial": 2, "suggestion": 3 }
+  "started_at": "2026-12-03T09:35:48+07:00",
+  "issues_found": 35,
+  "issues_resolved": 35,
+  "severity_counts": {
+    "critical": 0,
+    "major": 13,
+    "minor": 17,
+    "suggestion": 5
+  }
 }

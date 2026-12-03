@@ -246,3 +246,44 @@ describe('ListInput', () => {
     expect(screen.getByLabelText('daftar')).toHaveAttribute('placeholder', 'ketik lalu Enter')
   })
 })
+
+describe('NodeForm when the spec changes underneath', () => {
+  const NEWER: Step = { ...STEP, config: { ...STEP.config, where: 'nilai > 5' } }
+  function live(onDirtyChange = vi.fn()) {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => null)
+    const view = render(<NodeForm step={STEP} info={INFO} onSave={onSave} onDirtyChange={onDirtyChange} />)
+    const update = (s: Step) => view.rerender(<NodeForm step={s} info={INFO} onSave={onSave} onDirtyChange={onDirtyChange} />)
+    return { user, update, onSave, onDirtyChange, where: () => screen.getByLabelText(/^where/) as HTMLInputElement }
+  }
+
+  it('an untouched form follows the new version', () => {
+    const { update, where } = live()
+    update(NEWER)
+    expect(where()).toHaveValue('nilai > 5')
+    expect(screen.queryByText(/sejak Anda mulai mengedit/)).toBeNull()
+  })
+
+  it('keeps unsaved edits, warns, and can load the newer version on request', async () => {
+    const { user, update, where, onDirtyChange } = live()
+    await user.clear(where()); await user.type(where(), 'nilai > 1')
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true)
+    update(NEWER)
+    expect(where()).toHaveValue('nilai > 1')
+    expect(screen.getByText(/sejak Anda mulai mengedit/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Muat versi terbaru' }))
+    expect(where()).toHaveValue('nilai > 5')
+    expect(screen.queryByText(/sejak Anda mulai mengedit/)).toBeNull()
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('after a successful save the form is clean again, without a stale warning', async () => {
+    const { user, update, where, onSave } = live()
+    await user.clear(where()); await user.type(where(), 'nilai > 1')
+    await user.click(screen.getByRole('button', { name: 'Simpan versi baru' }))
+    expect(onSave).toHaveBeenCalledOnce()
+    update({ ...STEP, config: { ...STEP.config, where: 'nilai > 1' } })
+    expect(screen.getByRole('button', { name: 'Simpan versi baru' })).toBeDisabled()
+    expect(screen.queryByText(/sejak Anda mulai mengedit/)).toBeNull()
+  })
+})

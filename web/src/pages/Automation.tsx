@@ -2,11 +2,11 @@ import {
   ArrowRight, Check, CircleAlert, Clock, FileCheck2, FolderSync, GitCompareArrows, Play, Power, RefreshCw, ShieldCheck,
   Settings2,
 } from 'lucide-react'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '../api'
 import { fmtRel, fmtTime, toast, useAction, useAsync, useNow } from '../lib'
 import type { JobCtx } from '../route'
-import { Callout, Empty, Field, Kpi, KpiStrip, Loading, PageHeader, Section } from '../ui'
+import { Callout, Empty, ErrorBox, Field, Kpi, KpiStrip, Loading, PageHeader, Section } from '../ui'
 import { SideBar } from '@/components/SideBar'
 import { confirm } from '@/confirm'
 import { Tip } from '@/components/tip'
@@ -15,6 +15,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/utils'
+import { TERM } from '../labels'
+import { useRowCap } from '@/components/discovery/cap'
 
 const RULES: [string, string][] = [
   ['File baru', 'add_file dengan role di atas'],
@@ -27,7 +29,7 @@ const RULES: [string, string][] = [
 type Filter = 'all' | 'drift' | 'refused'
 type Entry = Awaited<ReturnType<typeof api.scanLog>>[number]
 
-const code = (s: string) => <code className="rounded-sm bg-raised px-1 py-px font-mono text-[11px] text-t1">{s}</code>
+const code = (s: string) => <code className="rounded-sm bg-raised px-1 py-px font-mono text-caption text-t1">{s}</code>
 
 /**
  * moyung/watch messages are English and technical. Known shapes get an Indonesian sentence with the
@@ -48,14 +50,14 @@ function Detail({ text, runRequested }: { text: string; runRequested?: boolean }
   } else if (rest === 'no spec yet') {
     body = 'File dicatat; belum ada spec untuk dijalankan.'
   } else {
-    body = <span className="font-mono text-[11px]">{rest}</span>
+    body = <span className="font-mono text-caption">{rest}</span>
   }
   return (
-    <Tip content={<span className="font-mono text-[11px]">{text}</span>}>
+    <Tip content={<span className="font-mono text-caption">{text}</span>}>
       <span tabIndex={0} className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-relaxed text-t2">
         {body}
         {replaced && <span className="text-t3">· digantikan file berikutnya di scan ini</span>}
-        {runRequested && <Badge variant="agent" className="h-[18px] px-1.5 text-[10.5px]"><Play />run diminta</Badge>}
+        {runRequested && <Badge variant="agent" className="h-[18px] px-1.5 text-micro"><Play />run diminta</Badge>}
       </span>
     </Tip>
   )
@@ -89,7 +91,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
     if (noneChecked) { setErr('Pilih minimal satu ekstensi.'); return }
     const exts = picked && picked.length < allowed.length ? picked : []
     act(async () => {
-      try { await api.setWatchFull(job.id, folder.trim(), role.trim(), exts); toast('watch folder disimpan'); reload() } catch (x) { setErr((x as Error).message) }
+      try { await api.setWatchFull(job.id, folder.trim(), role.trim(), exts); toast(`${TERM.watchFolder} disimpan`); reload() } catch (x) { setErr((x as Error).message) }
     })
   }
   const scan = () => actScan(async () => {
@@ -107,18 +109,19 @@ export function AutomationPage({ job, reload }: JobCtx) {
     act(async () => { await api.stopWatch(job.id); toast('berhenti memantau'); reload() })
   }
   const roles = [...new Set(job.files.map((f) => f.filename))]
-  const entries = log.data?.entries ?? []
-  const week = entries.filter((e) => (log.data?.now ?? 0) - new Date(e.at).getTime() < 7 * 864e5)
-  const counts: Record<Filter, number> = {
-    all: entries.length, drift: entries.filter((e) => e.result === 'drift').length, refused: entries.filter((e) => e.result === 'refused').length,
-  }
-  const shown = filter === 'all' ? entries : entries.filter((e) => e.result === filter)
+  const entries = useMemo(() => log.data?.entries ?? [], [log.data])
+  const { week, counts } = useMemo(() => ({
+    week: entries.filter((e) => (log.data?.now ?? 0) - new Date(e.at).getTime() < 7 * 864e5),
+    counts: { all: entries.length, drift: entries.filter((e) => e.result === 'drift').length, refused: entries.filter((e) => e.result === 'refused').length } as Record<Filter, number>,
+  }), [entries, log.data?.now])
+  const shown = useMemo(() => filter === 'all' ? entries : entries.filter((e) => e.result === filter), [entries, filter])
+  const { visible, more } = useRowCap(shown)
 
   return (
     <>
       <SideBar id="automation" label="panel konfigurasi" title="Konfigurasi" icon={Settings2} defaultWidth="lg"
         actions={<Badge variant={w ? 'success' : 'neutral'} dot>{w ? 'memantau' : 'tidak memantau'}</Badge>}>
-        <Section title="Trigger">
+        <Section title={TERM.trigger}>
           <form className="flex flex-col gap-4" onSubmit={save}>
             <Field label="Folder dipantau" htmlFor="watch-folder" hint="Hanya dibaca. File di folder ini tidak pernah diubah atau dihapus.">
               <Input id="watch-folder" className="font-mono" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="D:\laporan\masuk" required />
@@ -129,11 +132,11 @@ export function AutomationPage({ job, reload }: JobCtx) {
                 <datalist id="roles">{roles.map((r) => <option key={r} value={r} />)}</datalist>
               </Field>
               <Field className="flex-1" label="Interval" hint="Satu nilai untuk semua job, dari server.">
-                <div className="flex h-8 items-center gap-1.5 font-mono text-[13px] text-t1"><Clock className="size-3.5 text-t3" />{settings.data?.workspace.watch_interval_s ? `${settings.data.workspace.watch_interval_s} detik` : 'mati'}</div>
+                <div className="flex h-8 items-center gap-1.5 font-mono text-body text-t1"><Clock className="size-3.5 text-t3" />{settings.data?.workspace.watch_interval_s ? `${settings.data.workspace.watch_interval_s} detik` : 'mati'}</div>
               </Field>
             </div>
             <Field
-              label={<span className="flex items-center gap-2">Ekstensi yang diterima<span className="font-mono text-[11px] font-normal text-t3">{checked.length}/{allowed.length}</span></span>}
+              label={<span className="flex items-center gap-2">Ekstensi yang diterima<span className="font-mono text-caption font-normal text-t3">{checked.length}/{allowed.length}</span></span>}
               error={noneChecked ? 'Pilih minimal satu ekstensi.' : undefined}
               hint="Semua aktif = semua format tabel moyung."
             >
@@ -173,7 +176,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
           </form>
         </Section>
         <Section title="Aturan" bordered={false}>
-          <dl className="m-0 flex flex-col gap-0.5 text-[13px]">
+          <dl className="m-0 flex flex-col gap-0.5 text-body">
             {RULES.map(([when, then]) => (
               <div key={when} className="flex items-center gap-2 rounded-md px-2 py-1">
                 <dt className="w-[170px] flex-none text-t1">{when}</dt>
@@ -185,7 +188,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
           <div className="mt-2 flex items-start gap-2.5 rounded-md border border-link/25 bg-link/[0.06] px-3 py-2.5">
             <ShieldCheck className="mt-0.5 size-4 flex-none text-link" />
             <div className="min-w-0">
-              <div className="text-[13px] font-medium text-t1">Run otomatis: tidak pernah</div>
+              <div className="text-body font-medium text-t1">Run otomatis: tidak pernah</div>
               <p className="m-0 mt-0.5 text-xs text-t2">Pengaman: folder pantauan hanya membuat permintaan run. Anda yang menekan Jalankan.</p>
             </div>
           </div>
@@ -197,17 +200,17 @@ export function AutomationPage({ job, reload }: JobCtx) {
           title="Aktivitas"
           description="Setiap file yang ditemukan di folder pantauan dan apa yang dilakukan terhadapnya."
           actions={
-            <Tip content={!w ? 'Simpan folder dulu' : `Scan otomatis tiap ${settings.data?.workspace.watch_interval_s ?? '-'} detik`}>
+            <Tip content={!w ? 'Simpan folder dulu' : `Pindai otomatis tiap ${settings.data?.workspace.watch_interval_s ?? '-'} detik`}>
               <span tabIndex={!w ? 0 : undefined}>
                 <Button size="md" variant="outline" onClick={scan} disabled={!w || scanning}>
-                  <RefreshCw className={cn(scanning && 'animate-spin')} />{scanning ? 'Memindai...' : 'Scan sekarang'}
+                  <RefreshCw className={cn(scanning && 'animate-spin')} />{scanning ? 'Memindai...' : TERM.scanNow}
                 </Button>
               </span>
             </Tip>
           }
         />
         <KpiStrip cols={4}>
-          <Kpi icon={Clock} value={w?.last_scan ? fmtRel(w.last_scan, now) : '-'} mono={false} label="scan terakhir" hint={w?.last_scan ? fmtTime(w.last_scan) : undefined} />
+          <Kpi icon={Clock} value={w?.last_scan ? fmtRel(w.last_scan, now) : '-'} mono={false} label="pindai terakhir" hint={w?.last_scan ? fmtTime(w.last_scan) : undefined} />
           <Kpi icon={FileCheck2} value={String(week.filter((e) => e.result !== 'refused').length)} label="file dipungut, 7 hari" />
           <Kpi icon={GitCompareArrows} value={String(week.filter((e) => e.result === 'drift').length)} label="drift, 7 hari"
             tone={week.some((e) => e.result === 'drift') ? 'warning' : 'neutral'} />
@@ -216,7 +219,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
 
         <div className="px-6 pt-6 pb-6">
           <div className="mb-2.5 flex items-center gap-2">
-            <h2 className="m-0 text-[11px] font-semibold tracking-wider text-t3 uppercase">Log pemindaian</h2>
+            <h2 className="m-0 text-caption font-semibold tracking-wider text-t3 uppercase">Log pemindaian</h2>
             <div className="ml-auto inline-flex rounded-md border bg-surface p-0.5" role="group" aria-label="Filter hasil">
               {([['all', 'Semua'], ['drift', 'Drift'], ['refused', 'Ditolak']] as [Filter, string][]).map(([f, label]) => (
                 <button
@@ -225,17 +228,20 @@ export function AutomationPage({ job, reload }: JobCtx) {
                   aria-pressed={filter === f}
                   onClick={() => setFilter(f)}
                   className={cn(
-                    'inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-[4px] px-2 text-xs transition-colors',
+                    'inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-control px-2 text-xs transition-colors',
                     filter === f ? 'bg-raised text-t1' : 'text-t3 hover:text-t2',
                   )}
                 >
-                  {label}<span className="font-mono text-[10.5px] text-t3 tabular-nums">{counts[f]}</span>
+                  {label}<span className="font-mono text-micro text-t3 tabular-nums">{counts[f]}</span>
                 </button>
               ))}
             </div>
           </div>
-          {log.loading && !log.data ? <Loading /> : entries.length === 0 ? (
-            <Empty center icon={FolderSync} title="Belum ada pemindaian">Simpan folder, lalu tekan Scan sekarang atau tunggu interval server.</Empty>
+          {!!log.error && log.data && (
+            <Callout tone="error" role="alert" className="mb-3 py-2 text-xs">Gagal menyegarkan log; yang tampil mungkin sudah usang. <Button variant="link" size="sm" className="h-auto p-0" onClick={log.reload}>Coba lagi</Button></Callout>
+          )}
+          {log.loading && !log.data ? <Loading /> : log.error && !log.data ? <ErrorBox error={log.error} onRetry={log.reload} /> : entries.length === 0 ? (
+            <Empty center icon={FolderSync} title="Belum ada pemindaian">Simpan folder, lalu tekan {TERM.scanNow} atau tunggu interval server.</Empty>
           ) : (
             <div className="overflow-hidden rounded-lg border">
               <Table>
@@ -243,7 +249,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
                   <TableRow className="hover:bg-transparent"><TableHead>waktu</TableHead><TableHead>file</TableHead><TableHead>hasil</TableHead><TableHead>keterangan</TableHead><TableHead /></TableRow>
                 </TableHeader>
                 <TableBody>
-                  {shown.map((e: Entry, i) => (
+                  {visible.map((e: Entry, i) => (
                     <TableRow key={`${e.at}-${e.file}-${i}`}>
                       <TableCell className="align-top">
                         <Tip content={fmtTime(e.at)}><span tabIndex={0} className="font-mono text-xs text-t3">{fmtRel(e.at, now)}</span></Tip>
@@ -265,6 +271,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
                   )}
                 </TableBody>
               </Table>
+              {more}
             </div>
           )}
         </div>

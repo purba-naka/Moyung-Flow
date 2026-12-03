@@ -196,10 +196,10 @@ describe('ProfileTable', () => {
   })
 
   it.each([
-    ['nilai', ['outlier 4 (IQR 1.5)', 'nan/inf 2']],
+    ['nilai', ['pencilan 4 (IQR 1.5)', 'nan/inf 2']],
     ['unit', ['sebagian besar kosong', '2 beda hanya karena spasi/huruf']],
     ['kosong', ['semua kosong']],
-    ['id', ['kandidat key']],
+    ['id', ['kandidat kunci']],
     ['tanggal', ['satu nilai']],
   ])('notes for %s are %j', (name, notes) => {
     render(<ProfileTable p={PROFILE} />)

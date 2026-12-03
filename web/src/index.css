@@ -73,10 +73,18 @@
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
   --radius-xl: calc(var(--radius) + 6px);
+  --radius-control: var(--r-control);
+  --radius-panel: var(--r-panel);
+
+  /* App type scale: text-micro 10.5 · text-caption 11 · text-body 13 · text-title 15 */
+  --text-micro: var(--fs-micro);
+  --text-caption: var(--fs-meta);
+  --text-body: var(--fs-body);
+  --text-title: var(--fs-title);
 }
 
 @layer base {
-  * { @apply border-border outline-ring/50; }
+  * { @apply border-border; }
   /* Lucide icons: 1.5px stroke everywhere; default size can be overridden by size-* utilities. */
   .lucide { stroke-width: 1.5; width: 15px; height: 15px; flex: none; }
   .btn .lucide { width: 14px; height: 14px; }

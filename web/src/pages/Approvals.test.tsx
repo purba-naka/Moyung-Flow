@@ -25,7 +25,8 @@ function setup(j: Job, gates: Gate[] = []) {
 describe('ApprovalsPage', () => {
   it('empty: nothing waiting and no history', () => {
     setup(job(), [gate({ blocking: false })])
-    expect(screen.getByRole('heading', { name: 'Tidak ada yang menunggu' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Tidak ada yang menunggu' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByText('Tidak ada yang menunggu.')).toBeInTheDocument()
     expect(screen.getByText('Belum ada.')).toBeInTheDocument()
   })

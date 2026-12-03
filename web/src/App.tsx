@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from './api'
 import { useAsync } from './lib'
 import { ProjectsPage } from './pages/Projects'
@@ -13,15 +13,16 @@ const LoadPage = lazy(() => import('./pages/Load').then((m) => ({ default: m.Loa
 const RunsPage = lazy(() => import('./pages/Runs').then((m) => ({ default: m.RunsPage })))
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })))
 import { TABS, countDecisions, go, parseHash, type Tab } from './route'
-import { ErrorBoundary, ErrorBox, Loading, Toaster } from './ui'
+import { Callout, ErrorBoundary, ErrorBox, Loading, Toaster } from './ui'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmHost } from '@/components/confirm'
 import {
-  BookOpen, Boxes, Check, ChevronsUpDown, DatabaseZap, FileSearch, FolderSync, History, Search, Settings, ShieldCheck, Workflow,
+  BookOpen, Boxes, Check, ChevronsUpDown, CircleAlert, RotateCw, DatabaseZap, FileSearch, FolderSync, History, Search, Settings, ShieldCheck, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -55,11 +56,11 @@ function Nav({ user, job, tab, pending = 0, settings }: { user?: string; job?: s
     <>
       <header className="flex h-12 flex-none items-center gap-3 bg-canvas px-4">
         <a className="flex items-center gap-2 font-semibold text-t1 no-underline hover:no-underline" href="#" aria-label="Moyung Flow, ke daftar proyek">
-          <span className="grid size-[22px] place-items-center rounded-[5px] bg-primary text-xs text-primary-foreground">M</span>Moyung Flow
+          <span className="grid size-[22px] place-items-center rounded-control bg-primary text-xs text-primary-foreground">M</span>Moyung Flow
         </a>
         <span className="h-5 w-px rotate-[15deg] bg-border" aria-hidden />
         {job ? <ProjectSwitcher current={job} /> : (
-          <a href="#" className="inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2 text-xs font-medium text-t2 no-underline hover:bg-surface hover:text-t1 hover:no-underline aria-[current=page]:text-t1" aria-current={settings ? undefined : 'page'}><Boxes />Proyek</a>
+          <a href="#" className="inline-flex h-[30px] items-center gap-1.5 rounded-control px-2 text-xs font-medium text-t2 no-underline hover:bg-surface hover:text-t1 hover:no-underline aria-[current=page]:text-t1" aria-current={settings ? undefined : 'page'}><Boxes />Proyek</a>
         )}
         <div className="ml-auto flex items-center gap-2">
           {job && (
@@ -75,8 +76,8 @@ function Nav({ user, job, tab, pending = 0, settings }: { user?: string; job?: s
               <KbdGroup>{IS_MAC ? <Kbd>⌘K</Kbd> : <><Kbd>Ctrl</Kbd><Kbd>K</Kbd></>}</KbdGroup>
             </button>
           )}
-          <a href="#/settings" className="inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2 text-xs font-medium text-t2 no-underline hover:bg-surface hover:text-t1 hover:no-underline aria-[current=page]:text-t1" aria-current={settings ? 'page' : undefined}><Settings />Pengaturan</a>
-          {user && <span className="ml-1 grid size-6 place-items-center rounded-full bg-agent/25 text-[11px] font-semibold text-t1" title={`Masuk sebagai ${user}`}>{user.slice(0, 1).toUpperCase()}</span>}
+          <a href="#/settings" className="inline-flex h-[30px] items-center gap-1.5 rounded-control px-2 text-xs font-medium text-t2 no-underline hover:bg-surface hover:text-t1 hover:no-underline aria-[current=page]:text-t1" aria-current={settings ? 'page' : undefined}><Settings />Pengaturan</a>
+          {user && <span className="ml-1 grid size-6 place-items-center rounded-full bg-agent/25 text-caption font-semibold text-t1" role="img" aria-label={`Masuk sebagai ${user}`}>{user.slice(0, 1).toUpperCase()}</span>}
         </div>
       </header>
       {job && (
@@ -86,7 +87,7 @@ function Nav({ user, job, tab, pending = 0, settings }: { user?: string; job?: s
             return (
               <a key={t} href={`#/${encodeURIComponent(job)}/${t}`} className="relative flex items-center gap-1.5 border-b-2 border-transparent px-2 text-xs font-medium text-t3 no-underline transition-colors hover:text-t1 hover:no-underline aria-[current=page]:border-link aria-[current=page]:text-t1 [&[aria-current=page]>svg]:text-link" aria-current={t === tab ? 'page' : undefined}>
                 <Icon />{label}
-                {t === 'approvals' && pending > 0 && <Badge variant="warning" className="h-[18px] px-1.5 font-mono text-[11px]" aria-label={`${pending} menunggu`}>{pending}</Badge>}
+                {t === 'approvals' && pending > 0 && <Badge variant="warning" className="h-[18px] px-1.5 font-mono text-caption" aria-label={`${pending} menunggu`}>{pending}</Badge>}
               </a>
             )
           })}
@@ -108,19 +109,24 @@ function ProjectSwitcher({ current }: { current: string }) {
   const [open, setOpen] = useState(false)
   const jobs = useAsync(() => (open ? api.jobs() : Promise.resolve(null)), [open])
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen((o) => !o) } }
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k') return
+      const t = e.target as HTMLElement | null
+      if (t?.closest?.('input, textarea, [contenteditable]:not([contenteditable="false"])') && !t.closest('[cmdk-root]')) return
+      e.preventDefault()
+      setOpen((o) => !o)
+    }
     const onOpen = () => setOpen(true)
     window.addEventListener('keydown', onKey)
     window.addEventListener('open-switcher', onOpen)
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('open-switcher', onOpen) }
   }, [])
-  const tab = parseHash()
-  const pick = (id: string) => { setOpen(false); go(id, tab.page === 'job' ? tab.tab : 'flow') }
+  const pick = (id: string) => { const r = parseHash(); setOpen(false); go(id, r.page === 'job' ? r.tab : 'flow') }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button className="inline-flex h-[30px] cursor-pointer items-center gap-2 rounded-lg border bg-surface pr-2 pl-[5px] text-xs font-medium text-t1 transition-colors hover:border-input hover:bg-raised data-[state=open]:border-input data-[state=open]:bg-raised [&>svg]:text-t3" aria-label={`Proyek: ${current}. Ganti proyek`}>
-          <span className="grid size-5 flex-none place-items-center rounded-[5px] bg-success/20 text-[11px] font-semibold text-t1">{current.slice(0, 1).toUpperCase()}</span>
+        <button className="inline-flex h-[30px] cursor-pointer items-center gap-2 rounded-lg border bg-surface pr-2 pl-[5px] text-xs font-medium text-t1 transition-colors hover:border-input hover:bg-raised data-[state=open]:border-input data-[state=open]:bg-raised focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none [&>svg]:text-t3" aria-label={`Proyek: ${current}. Ganti proyek`}>
+          <span className="grid size-5 flex-none place-items-center rounded-control bg-success/20 text-caption font-semibold text-t1">{current.slice(0, 1).toUpperCase()}</span>
           <span className="font-mono text-xs">{current}</span>
           <ChevronsUpDown />
         </button>
@@ -129,11 +135,16 @@ function ProjectSwitcher({ current }: { current: string }) {
         <Command label="Ganti proyek" className="bg-transparent">
           <CommandInput placeholder="Cari proyek..." autoFocus />
           <CommandList>
-            <CommandEmpty>{jobs.loading && !jobs.data ? 'Memuat...' : 'Tidak ada proyek yang cocok.'}</CommandEmpty>
+            {jobs.error ? (
+              <div className="flex items-center gap-2 px-3 py-4 text-xs text-error" role="alert">
+                <CircleAlert className="size-3.5 flex-none" /><span className="flex-1">Gagal memuat proyek.</span>
+                <Button variant="outline" size="sm" onClick={jobs.reload}><RotateCw />Coba lagi</Button>
+              </div>
+            ) : <CommandEmpty>{jobs.loading && !jobs.data ? 'Memuat...' : 'Tidak ada proyek yang cocok.'}</CommandEmpty>}
             <CommandGroup heading="Proyek">
               {(jobs.data ?? []).map((j) => (
                 <CommandItem key={j.id} value={`${j.id} ${j.title}`} onSelect={() => pick(j.id)}>
-                  <span className="grid size-5 flex-none place-items-center rounded-[5px] bg-success/20 text-[11px] font-semibold text-t1">{j.id.slice(0, 1).toUpperCase()}</span>
+                  <span className="grid size-5 flex-none place-items-center rounded-control bg-success/20 text-caption font-semibold text-t1">{j.id.slice(0, 1).toUpperCase()}</span>
                   <span className="font-mono text-xs">{j.id}</span>
                   <span className="flex-1 truncate text-xs text-muted-foreground">{j.title}</span>
                   {j.id === current && <Check className="text-link" />}
@@ -167,11 +178,19 @@ function JobShell({ id, tab, user }: { id: string; tab: Tab; user?: string }) {
     return () => { window.clearTimeout(t); es.close() }
   }, [id, reload])
   const refresh = useCallback(() => reload(), [reload])
-  const d = data.data
-  const ctx = d ? { job: d.job, gates: d.gates, reload: refresh } : null
+  const d = data.data?.job.id === id ? data.data : undefined
+  const ctx = useMemo(() => (d ? { job: d.job, gates: d.gates, reload: refresh } : null), [d, refresh])
   return (
     <>
       <Nav user={user} job={id} tab={tab} pending={d ? countDecisions(d.job, d.gates) : 0} />
+      {data.error && d && (
+        <Callout tone="error" icon={CircleAlert} role="alert" className="mx-4 mt-2 flex-none py-2">
+          <div className="flex items-center gap-3 text-xs">
+            <span className="flex-1"><span className="font-semibold text-error">Gagal menyegarkan data.</span> Yang tampil mungkin sudah usang: {String((data.error as Error)?.message ?? data.error)}</span>
+            <Button variant="outline" size="md" onClick={data.reload}><RotateCw />Coba lagi</Button>
+          </div>
+        </Callout>
+      )}
       <div className="flex min-h-0 flex-1">
         {data.error && !d ? <ErrorBox error={data.error} onRetry={data.reload} />
           : !ctx ? <Loading />

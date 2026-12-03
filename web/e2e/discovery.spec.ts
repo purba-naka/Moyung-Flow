@@ -95,7 +95,7 @@ test('BUG-E002 unsupported extension upload is refused', async ({ page, request 
   await createJob(request, id)
   await goJob(page, id, 'discovery')
   await uploadViaUi(page, 'notes.txt', 'hello world\n', 'notes')
-  await expect(page.getByRole('status').or(page.getByRole('alert')).first()).toBeVisible()
+  await expect(page.getByRole('status').or(page.getByRole('alert')).filter({ hasText: /./ }).first()).toBeVisible()
   await expect(page.getByRole('alert').filter({ hasText: /\.txt|extension|ekstensi/i })).toBeVisible({ timeout: 3_000 })
   expect((await getJob(request, id)).files).toHaveLength(0)
 })

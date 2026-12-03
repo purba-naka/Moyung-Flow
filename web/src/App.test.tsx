@@ -38,7 +38,7 @@ describe('App routing', () => {
     start(hash)
     expect(await screen.findByRole('heading', { name: 'Proyek' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Proyek' })).toHaveAttribute('aria-current', 'page')
-    expect(await screen.findByTitle('Masuk sebagai budi')).toHaveTextContent('B')
+    expect(await screen.findByRole('img', { name: 'Masuk sebagai budi' })).toHaveTextContent('B')
   })
 
   it('#/settings shows settings and marks the nav link current', async () => {
@@ -79,9 +79,34 @@ describe('App routing', () => {
 
   it('a failing job load shows a retryable error', async () => {
     start('#/rusak/runs', [BASE[0], { path: '/api/jobs/rusak', status: 404, body: { detail: 'job rusak not found' } }])
-    const alert = await screen.findByRole('alert')
+    const alert = (await screen.findByText('job rusak not found')).closest('[role="alert"]') as HTMLElement
     expect(alert).toHaveTextContent('job rusak not found')
     expect(within(alert).getByRole('button', { name: 'Coba lagi' })).toBeInTheDocument()
+  })
+
+  it('a failed refresh keeps the data but says it may be stale, with retry', async () => {
+    const listeners: Record<string, () => void> = {}
+    vi.stubGlobal('EventSource', class { url = ''; addEventListener(k: string, fn: () => void) { listeners[k] = fn } close() {} })
+    const { fn } = start('#/rkap/runs')
+    await screen.findByLabelText('2 menunggu')
+    const orig = fn.getMockImplementation()!
+    fn.mockImplementation(async (input, init) => (String(input) === '/api/jobs/rkap' ? new Response(JSON.stringify({ detail: 'server mati' }), { status: 500 }) : orig(input, init)))
+    act(() => listeners.run_finished())
+    const banner = (await screen.findByText('Gagal menyegarkan data.', {}, { timeout: 2000 })).closest('[role="alert"]') as HTMLElement
+    expect(banner).toHaveTextContent('server mati')
+    expect(screen.getByLabelText('2 menunggu')).toBeInTheDocument()
+    fn.mockImplementation(orig)
+    await userEvent.click(within(banner).getByRole('button', { name: 'Coba lagi' }))
+    await waitFor(() => expect(screen.queryByText('Gagal menyegarkan data.')).toBeNull())
+  })
+
+  it('switching to a project that fails to load does not show the previous project', async () => {
+    start('#/rkap/runs', [...BASE, { path: '/api/jobs/rusak', status: 404, body: { detail: 'job rusak not found' } }])
+    await screen.findByLabelText('2 menunggu')
+    act(() => { location.hash = '#/rusak/runs'; window.dispatchEvent(new HashChangeEvent('hashchange')) })
+    expect(await screen.findByText('job rusak not found')).toBeInTheDocument()
+    expect(screen.queryByText('Gagal menyegarkan data.')).toBeNull()
+    expect(screen.queryByLabelText('2 menunggu')).toBeNull()
   })
 
   it('server events trigger a debounced reload of the job', async () => {
@@ -111,11 +136,29 @@ describe('project switcher', () => {
     await waitFor(() => expect(location.hash).toBe('#/lain/runs'))
   })
 
+  it('a failing project list says so with retry, not "no match"', async () => {
+    const { user } = start('#/rkap/runs', [{ path: '/api/jobs', status: 500, body: { detail: 'x' } }, ...BASE])
+    await user.click(await screen.findByRole('button', { name: 'Proyek: rkap. Ganti proyek' }))
+    expect(await screen.findByText('Gagal memuat proyek.')).toBeInTheDocument()
+    expect(screen.queryByText('Tidak ada proyek yang cocok.')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeInTheDocument()
+  })
+
   it('Ctrl+K toggles it and "Semua proyek" goes home', async () => {
     const { user } = start('#/rkap/runs')
     await screen.findByRole('button', { name: 'Proyek: rkap. Ganti proyek' })
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
     await user.click(await screen.findByRole('option', { name: /Semua proyek/ }))
     await waitFor(() => expect(location.hash).toBe(''))
+  })
+
+  it('Ctrl+K is ignored while typing in a field', async () => {
+    start('#/rkap/runs')
+    await screen.findByRole('button', { name: 'Proyek: rkap. Ganti proyek' })
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    fireEvent.keyDown(input, { key: 'k', ctrlKey: true })
+    expect(screen.queryByRole('option', { name: /Semua proyek/ })).toBeNull()
+    input.remove()
   })
 })

@@ -151,7 +151,7 @@ ws.append(['Total', None, 250, 270])
 /** The run history starts closed when a project has fewer than 3 runs. */
 export async function openHistory(page: Page) {
   const open = page.getByRole('button', { name: 'Buka riwayat run' })
-  const list = page.getByRole('listbox', { name: 'Riwayat run' })
+  const list = page.getByRole('navigation', { name: 'Riwayat run' })
   await expect(open.or(list)).toBeVisible()
   if (await open.isVisible()) await open.click()
   await expect(list).toBeVisible()

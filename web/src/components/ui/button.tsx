@@ -26,8 +26,8 @@ const buttonVariants = cva(
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
         /* Dense desktop tool: the app's standard control height. */
-        md: "h-[30px] gap-1.5 rounded-[4px] px-3 text-xs has-[>svg]:px-2.5 [&_svg:not([class*='size-'])]:size-3.5",
-        "icon-md": "size-[30px] rounded-[4px] [&_svg:not([class*='size-'])]:size-[15px]",
+        md: "h-[30px] gap-1.5 rounded-control px-3 text-xs has-[>svg]:px-2.5 [&_svg:not([class*='size-'])]:size-3.5",
+        "icon-md": "size-[30px] rounded-control [&_svg:not([class*='size-'])]:size-[15px]",
         lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
         icon: "size-9",
         "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",

@@ -84,7 +84,11 @@ def wait_idle(client):
 def test_job_lifecycle_spec_flow_and_confirmed_run(make):
     c = make()
     job(c)
-    assert c.get("/api/jobs").json() == [{"id": "j1", "title": "Sales"}]
+    listed = c.get("/api/jobs").json()
+    assert [(j["id"], j["title"]) for j in listed] == [("j1", "Sales")]
+    assert listed[0]["last_run"] is None and listed[0]["spec_version"] is None
+    assert [f["filename"] for f in listed[0]["files"]] == ["sales.csv"]
+    assert isinstance(listed[0]["decisions"], int) and "error" not in listed[0]
     assert c.get("/api/jobs/j1/spec").json() == {"version": 0, "text": ""}
     assert c.put("/api/jobs/j1/spec", json={"spec_json": json.dumps(SPEC)}).status_code == 200
 

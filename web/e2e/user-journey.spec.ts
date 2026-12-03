@@ -142,14 +142,14 @@ test('first-time user: create project, explore data, build a pipeline, get block
     await expect(kpi('baris ditulis')).toContainText('1')
     await expect(kpi('pemeriksaan lolos')).toContainText('1 / 1')
     await openHistory(page)
-    await expect(page.getByRole('listbox', { name: 'Riwayat run' }).getByRole('option')).toHaveCount(1)
+    await expect(page.getByRole('navigation', { name: 'Riwayat run' }).getByRole('button')).toHaveCount(1)
   })
 
   await test.step('browses the remaining tabs without hitting a dead end', async () => {
     for (const label of ['Pengetahuan', 'Otomasi', 'Muat & ML']) {
       await nav(page).getByRole('link', { name: new RegExp(`^${label}`) }).click()
       await expect(nav(page).getByRole('link', { name: new RegExp(`^${label}`) })).toHaveAttribute('aria-current', 'page')
-      await expect(page.getByLabel('Memuat')).toHaveCount(0, { timeout: 10_000 })
+      await expect(page.getByRole('status').filter({ hasText: 'Memuat' })).toHaveCount(0, { timeout: 10_000 })
     }
   })
 

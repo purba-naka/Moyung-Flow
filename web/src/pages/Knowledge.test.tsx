@@ -34,7 +34,7 @@ const patches = (calls: { method: string; body: unknown }[]) => calls.filter((c)
 describe('KnowledgePage', () => {
   it('loads, then shows groups with counts and the glossary editor', async () => {
     setup()
-    expect(screen.getByLabelText('Memuat')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Memuat')
     const glossary = await screen.findByRole('button', { name: /Istilah bisnis/ })
     expect(glossary).toHaveAttribute('aria-current', 'true')
     expect(within(glossary).getByText('2')).toBeInTheDocument()
@@ -75,6 +75,18 @@ describe('KnowledgePage', () => {
     expect(screen.getByRole('textbox', { name: 'istilah Amoniak' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Simpan' })).toBeDisabled()
     expect(patches(calls)).toEqual([])
+  })
+
+  it('a deleted row can be restored with Urungkan', async () => {
+    const { user } = setup()
+    await screen.findByRole('textbox', { name: 'istilah Amoniak' })
+    expect(screen.getByRole('heading', { level: 1, name: 'Istilah bisnis' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'hapus Amoniak' }))
+    expect(screen.queryByRole('textbox', { name: 'istilah Amoniak' })).toBeNull()
+    expect(screen.getByText(/istilah "Amoniak" dihapus/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Urungkan' }))
+    expect(screen.getByRole('textbox', { name: 'istilah Amoniak' })).toHaveValue('Amoniak')
+    expect(screen.getByRole('button', { name: 'Simpan' })).toBeDisabled()
   })
 
   it('Ctrl+S saves a dirty editor', async () => {
@@ -170,7 +182,7 @@ describe('KnowledgePage', () => {
     await user.click(cari)
     expect(await screen.findByText('2 hasil diterima agent')).toBeInTheDocument()
     expect(calls.find((c) => c.url.endsWith('lookup_knowledge'))!.body).toEqual({ query: 'amoniak' })
-    expect(screen.getAllByText('glossary')).toHaveLength(2)
+    expect(screen.getAllByText('glossary')).toHaveLength(3)
     expect(screen.getAllByText(/amoniak/i, { selector: 'mark' })).toHaveLength(2)
   })
 

@@ -173,3 +173,15 @@ export const COPILOT_TEXT = {
   approvalDone: 'Disetujui',
   approvalLink: 'Buka Persetujuan',
 } as const
+
+/** One Indonesian word per concept on the data pages (Discovery, Automation, Knowledge, Load). */
+export const TERM = {
+  upload: 'Unggah',
+  watchFolder: 'folder pantauan',
+  knowledge: 'pengetahuan',
+  scanNow: 'Pindai sekarang',
+  trigger: 'Pemicu',
+  keyCandidate: 'kandidat kunci',
+  outlier: 'pencilan',
+  distinct: 'nilai unik',
+}

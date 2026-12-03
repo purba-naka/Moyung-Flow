@@ -1,0 +1,34 @@
+import { Clock, Play } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { confirm } from '@/confirm'
+import { api } from '../../api'
+import { toast, useAction } from '../../lib'
+import type { JobCtx } from '../../route'
+
+export function RunRequestBanner({ job, reload, blockers: gates }: { job: JobCtx['job']; reload: () => void; blockers: string[] }) {
+  const req = job.run_requests.at(-1)!
+  const n = job.run_requests.length
+  const [busy, act] = useAction()
+  const decline = async () => {
+    if (!(await confirm({
+      title: n > 1 ? `Tolak semua ${n} permintaan run?` : 'Tolak permintaan run ini?',
+      description: 'Agent atau folder pantauan perlu meminta lagi kalau Anda berubah pikiran.',
+      confirmLabel: n > 1 ? `Tolak ${n}` : 'Tolak',
+      tone: 'danger',
+    }))) return
+    act(async () => { await api.declineRuns(job.id); toast('permintaan run ditolak'); reload() })
+  }
+  const run = () => act(async () => { await api.run(job.id); toast('run dimulai'); reload() })
+  return (
+    <div className="absolute top-4 right-20 left-6 z-[5] flex items-center gap-3 rounded-lg border border-agent/35 bg-surface p-3 text-body shadow-lg" role="region" aria-label="Permintaan run">
+      <span className="size-2 flex-none rounded-full bg-agent" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold">{req.by === 'watch' ? 'Folder pantauan meminta run' : `Agent meminta run${req.spec_version ? ` v${req.spec_version}` : ''}`}</div>
+        <div className="text-t2">{req.reason}</div>
+        {gates.length > 0 && <div className="mt-0.5 flex items-center gap-1 text-xs text-warning"><Clock className="size-3" />Setujui dulu: <span className="font-mono">{gates.join(', ')}</span></div>}
+      </div>
+      <Button variant="destructive" size="md" onClick={decline} disabled={busy}>{n > 1 ? `Tolak semua (${n})` : 'Tolak'}</Button>
+      <Button size="md" className="ml-2" onClick={run} disabled={busy || job.running || gates.length > 0}><Play />{busy ? 'Memulai...' : 'Jalankan'}</Button>
+    </div>
+  )
+}

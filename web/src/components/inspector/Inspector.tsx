@@ -8,6 +8,7 @@ import type { CheckResult, FlowNode as ApiNode, NodeInfo, RunReport, RunSummary 
 import { fmtDur, fmtNum } from '../../lib'
 import { splitColumn } from '../../nodeSummary'
 import { Callout, Meta, Status, Tabs } from '../../ui'
+import { OVERLINE } from '../../uiStyle'
 import { CATEGORY_LABEL, NodeIcon, STATUS_LABEL } from '../FlowNode'
 import type { FlowNodeCategory, FlowNodeStatus, FlowNodeType } from '../FlowNode'
 import { NodeForm, type Step } from '../NodeForm'
@@ -37,6 +38,8 @@ type Props = {
   info?: NodeInfo
   checksOn: CheckResult[]
   onSave: (s: Step, note: string) => Promise<string | null>
+  /** Reports whether the config form holds unsaved edits. */
+  onDirtyChange?: (dirty: boolean) => void
   onClose: () => void
   copilot: ReactNode
   requests: number
@@ -62,15 +65,17 @@ export function Inspector(p: Props) {
   const { node, view, tab } = p
   const category = view?.data.category ?? 'step'
   const status = view?.data.status ?? 'idle'
+  const [copilotOpened, setCopilotOpened] = useState(tab === 'copilot')
+  if (tab === 'copilot' && !copilotOpened) setCopilotOpened(true)
   return (
     <>
       {node && view ? (
         <div className="flex items-start gap-2.5 border-b px-4 py-3" style={{ ['--accent' as string]: CAT_VAR[category] }}>
           <span className="mt-0.5 grid size-7 flex-none place-items-center rounded-md bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] text-[var(--accent)] ring-1 ring-[color-mix(in_srgb,var(--accent)_30%,transparent)] [&>svg]:size-4"><NodeIcon category={category} subkind={view.data.subkind} /></span>
           <div className="min-w-0 flex-1">
-            <div className="text-[10.5px] font-semibold tracking-[0.06em] text-[var(--accent)] uppercase">{CATEGORY_LABEL[category]} · {node.kind}</div>
-            <div className="font-mono text-[14px] leading-snug font-semibold break-all text-t1">{node.label}</div>
-            <Status s={status} className="mt-0.5 text-[11.5px]">{STATUS_LABEL[status as FlowNodeStatus]}</Status>
+            <div className="text-micro font-semibold tracking-[0.06em] text-[var(--accent)] uppercase">{CATEGORY_LABEL[category]} · {node.kind}</div>
+            <div className="font-mono text-title leading-snug font-semibold break-all text-t1">{node.label}</div>
+            <Status s={status} className="mt-0.5 text-caption">{STATUS_LABEL[status as FlowNodeStatus]}</Status>
           </div>
           <Button variant="ghost" size="icon-sm" className="-mr-1.5 text-t3" aria-label="Batalkan pilihan node" onClick={p.onClose}><X /></Button>
         </div>
@@ -81,11 +86,12 @@ export function Inspector(p: Props) {
         extra={p.extra}
         tabs={[
           ['detail', 'Detail'],
-          ['copilot', <>Co-pilot{p.requests > 0 && <Badge variant="agent" className="h-[18px] px-1.5 font-mono text-[11px]">{p.requests}</Badge>}</>],
+          ['copilot', <>Co-pilot{p.requests > 0 && <Badge variant="agent" className="h-[18px] px-1.5 font-mono text-caption">{p.requests}</Badge>}</>],
         ]}
       />
       <div className="min-h-0 flex-1 overflow-auto">
-        {tab === 'copilot' ? p.copilot : node ? <NodeDetail {...p} node={node} /> : <Overview summary={p.summary} validation={p.validation}><RunSection {...p} /></Overview>}
+        {copilotOpened && <div className="h-full" hidden={tab !== 'copilot'}>{p.copilot}</div>}
+        <div hidden={tab === 'copilot'}>{node ? <NodeDetail {...p} node={node} /> : <Overview summary={p.summary} validation={p.validation}><RunBody report={p.report} lastRun={p.lastRun} /></Overview>}</div>
       </div>
     </>
   )
@@ -104,7 +110,7 @@ function Fold({ id, title, defaultOpen = true, focus, section, wide, children }:
   }, [focus, section])
   return (
     <details ref={ref} open={defaultOpen} data-section={id} className={cn('group self-start rounded-lg border bg-canvas', wide && 'col-span-full')}>
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3.5 py-2.5 text-[11px] font-semibold tracking-wider text-t3 uppercase select-none hover:text-t2 [&::-webkit-details-marker]:hidden">
+      <summary className={cn(OVERLINE, 'flex cursor-pointer list-none items-center gap-1.5 px-3.5 py-2.5 select-none hover:text-t2 [&::-webkit-details-marker]:hidden')}>
         <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
         {title}
       </summary>
@@ -132,7 +138,7 @@ function NodeDetail(p: Props & { node: ApiNode }) {
           {check && <Badge variant={check.passed ? 'success' : 'error'}>{check.passed ? <CheckCircle2 /> : <CircleAlert />}{check.passed ? 'lolos' : `gagal, ${check.bad_rows} baris`}</Badge>}
         </div>
       )}
-      {check?.message && <div className="col-span-full rounded-lg border border-error/30 bg-error/5 px-3.5 py-2.5 text-[13px] text-error">{check.message}</div>}
+      {check?.message && <div className="col-span-full rounded-lg border border-error/30 bg-error/5 px-3.5 py-2.5 text-body text-error">{check.message}</div>}
       {stat && (
         <div className="col-span-full grid grid-cols-2 gap-2 @md:grid-cols-4" role="group" aria-label="Statistik run">
           <Stat label="masuk" value={fmtNum(stat.rows_in)} />
@@ -144,12 +150,12 @@ function NodeDetail(p: Props & { node: ApiNode }) {
       {stat?.note && <div className="col-span-full text-xs text-t2">{stat.note}</div>}
       <Fold id="config" title="Konfigurasi" wide focus={focus} section="config">
         {step && info
-          ? <NodeForm step={step} info={info} onSave={onSave} />
+          ? <NodeForm step={step} info={info} onSave={onSave} onDirtyChange={p.onDirtyChange} />
           : <pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{JSON.stringify(node.data, null, 2)}</pre>}
       </Fold>
-      {node.kind !== 'check' && <SchemaSection {...p} />}
-      {node.kind !== 'check' && <ProfileSection {...p} />}
-      <Fold id="run" title="Run terakhir (pipeline)" wide defaultOpen={false} focus={focus} section="run"><RunBody {...p} /></Fold>
+      {node.kind !== 'check' && <SchemaSection node={node} report={report} />}
+      {node.kind !== 'check' && <ProfileSection node={node} report={report} checksOn={p.checksOn} />}
+      <Fold id="run" title="Run terakhir (pipeline)" wide defaultOpen={false} focus={focus} section="run"><RunBody report={report} lastRun={p.lastRun} /></Fold>
     </CardGrid>
   )
 }
@@ -164,22 +170,22 @@ function SuggestionCard({ title, impact, label, preview, error, onApply, onDismi
   }
   return (
     <section className="col-span-full rounded-lg border border-warning/30 bg-warning/5 px-3.5 py-3" aria-label="Saran dari peringatan">
-      <h3 className="m-0 mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-warning uppercase"><TriangleAlert className="size-3.5" aria-hidden />Saran dari peringatan</h3>
-      <div className="text-[13px] font-medium text-t1">{title}</div>
+      <h3 className={cn(OVERLINE, 'mb-1.5 flex items-center gap-1.5 text-warning')}><TriangleAlert className="size-3.5" aria-hidden />Saran dari peringatan</h3>
+      <div className="text-body font-medium text-t1">{title}</div>
       {impact && <div className="mt-0.5 text-xs text-t2">{impact}</div>}
-      {preview && <pre className="m-0 mt-2 max-h-40 overflow-auto rounded-md border bg-canvas p-2 font-mono text-[11.5px] whitespace-pre-wrap text-t1" aria-label="Perubahan yang diusulkan">{preview}</pre>}
+      {preview && <pre className="m-0 mt-2 max-h-40 overflow-auto rounded-md border bg-canvas p-2 font-mono text-caption whitespace-pre-wrap text-t1" aria-label="Perubahan yang diusulkan">{preview}</pre>}
       {(error || fail) && <div role="alert" className="mt-2 text-xs text-error">{error ?? fail}</div>}
       <div className="mt-2.5 flex items-center gap-2">
         <Button size="md" onClick={apply} disabled={busy || !!error}>{busy ? 'Menyimpan...' : label}</Button>
         <Button variant="ghost" size="md" className="text-t2" onClick={onDismiss}>Abaikan</Button>
-        <span className="ml-auto text-[11px] text-t3">Disimpan sebagai versi spec baru</span>
+        <span className="ml-auto text-caption text-t3">Disimpan sebagai versi spec baru</span>
       </div>
     </section>
   )
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-lg border bg-canvas px-3 py-2"><div className="text-[10.5px] tracking-wider text-t3 uppercase">{label}</div><div className="font-mono text-[15px] font-medium text-t1 tabular-nums">{value}</div></div>
+  return <div className="rounded-lg border bg-canvas px-3 py-2"><div className="text-micro tracking-wider text-t3 uppercase">{label}</div><div className="font-mono text-title font-medium text-t1 tabular-nums">{value}</div></div>
 }
 
 function Overview({ summary, validation, children }: { summary: FlowSummary; validation: Validation; children?: ReactNode }) {
@@ -195,10 +201,10 @@ function Overview({ summary, validation, children }: { summary: FlowSummary; val
       {summary.nodes.length > 0 && (
         <>
           <div className="mt-4 grid w-full grid-cols-2 gap-2 text-left">
-            <div className="rounded-md border bg-canvas px-3 py-2"><b className="block text-base font-semibold text-t1">{summary.nodes.length}</b><span className="text-[11px] text-t3">node</span></div>
-            <div className="rounded-md border bg-canvas px-3 py-2"><b className={cn('block text-base font-semibold', summary.waiting ? 'text-warning' : 'text-t1')}>{summary.waiting}</b><span className="text-[11px] text-t3">persetujuan tertunda</span></div>
-            <div className="rounded-md border bg-canvas px-3 py-2"><b className={cn('block text-base font-semibold', failed ? 'text-error' : 'text-t1')}>{failed}</b><span className="text-[11px] text-t3">gagal / dilewati</span></div>
-            <div className="rounded-md border bg-canvas px-3 py-2"><b className="block text-base font-semibold text-t1">{summary.lastStatus ?? '-'}</b><span className="text-[11px] text-t3">run terakhir</span></div>
+            <div className="rounded-md border bg-canvas px-3 py-2"><b className="block text-base font-semibold text-t1">{summary.nodes.length}</b><span className="text-caption text-t3">node</span></div>
+            <div className="rounded-md border bg-canvas px-3 py-2"><b className={cn('block text-base font-semibold', summary.waiting ? 'text-warning' : 'text-t1')}>{summary.waiting}</b><span className="text-caption text-t3">persetujuan tertunda</span></div>
+            <div className="rounded-md border bg-canvas px-3 py-2"><b className={cn('block text-base font-semibold', failed ? 'text-error' : 'text-t1')}>{failed}</b><span className="text-caption text-t3">gagal / dilewati</span></div>
+            <div className="rounded-md border bg-canvas px-3 py-2"><b className="block text-base font-semibold text-t1">{summary.lastStatus ?? '-'}</b><span className="text-caption text-t3">run terakhir</span></div>
           </div>
           <div className="mt-3 flex flex-wrap justify-center gap-1.5">
             {[...byCat].map(([c, n]) => (
@@ -218,7 +224,7 @@ const splitCol = splitColumn
 
 const PREVIEW_COLS = 8
 
-function SchemaSection({ node, report }: Props & { node: ApiNode }) {
+function SchemaSection({ node, report }: { node: ApiNode; report: RunReport | null }) {
   const [all, setAll] = useState(false)
   const stat = report?.nodes.find((x) => x.id === node.label)
   const schema = stat?.schema_out ?? []
@@ -247,7 +253,7 @@ function SchemaSection({ node, report }: Props & { node: ApiNode }) {
 }
 
 /** Derived only from numbers the run reported: retention, column types, checks reading this table, output file. */
-function ProfileSection({ node, report, checksOn }: Props & { node: ApiNode }) {
+function ProfileSection({ node, report, checksOn }: { node: ApiNode; report: RunReport | null; checksOn: CheckResult[] }) {
   const stat = report?.nodes.find((x) => x.id === node.label)
   const out = report?.outputs.find((o) => o.name === node.label)
   const types = new Map<string, number>()
@@ -273,7 +279,7 @@ function ProfileSection({ node, report, checksOn }: Props & { node: ApiNode }) {
           {checksOn.length > 0 && (
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Pemeriksaan pada tabel ini">
               {checksOn.map((c) => (
-                <li key={c.name} className="flex items-start gap-2 text-[12.5px]">
+                <li key={c.name} className="flex items-start gap-2 text-body">
                   {c.passed ? <CheckCircle2 className="mt-0.5 size-3.5 flex-none text-success" aria-label="lolos" /> : <CircleAlert className="mt-0.5 size-3.5 flex-none text-error" aria-label="gagal" />}
                   <span className="min-w-0"><span className="font-mono text-t1">{c.name}</span> <span className="text-t3">{c.kind}</span>{!c.passed && <span className="block text-error">{c.bad_rows} baris bermasalah{c.message ? `: ${c.message}` : ''}</span>}</span>
                 </li>
@@ -286,11 +292,7 @@ function ProfileSection({ node, report, checksOn }: Props & { node: ApiNode }) {
   )
 }
 
-function RunSection(p: Props) {
-  return <RunBody {...p} />
-}
-
-function RunBody({ report, lastRun }: Props) {
+function RunBody({ report, lastRun }: { report: RunReport | null; lastRun?: RunSummary }) {
   if (!report) return <p className="m-0 text-xs text-t3">Belum ada run.</p>
   return <RunPanel report={report} lastRun={lastRun} />
 }

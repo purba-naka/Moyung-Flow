@@ -1,5 +1,5 @@
 import { SideBar } from '@/components/SideBar'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { api } from '../api'
 import { ProfileTable } from '../components/ProfileTable'
 import { useAsync } from '../lib'
@@ -8,6 +8,7 @@ import { Callout, Empty, ErrorBox, Field, Loading, PageHeader, Section, Tabs } f
 import { FileText, FileUp, Plus, TriangleAlert } from 'lucide-react'
 import { FileItem, UploadDialog } from '@/components/discovery/Files'
 import { MapMeta, MapView } from '@/components/discovery/MapView'
+import { useRowCap } from '@/components/discovery/cap'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -121,35 +122,44 @@ const NUMERIC = /^-?[\d.,]+[kKmM%]?$/
 
 /** Tool text as moyung returns it. A block of `a|b|c` lines becomes a table. */
 function ToolText({ text, labels }: { text: string; labels?: Record<string, string> }) {
-  const lines = text.split('\n')
-  const blocks: { pipe: boolean; lines: string[] }[] = []
-  for (const l of lines) {
-    const pipe = l.includes('|') && !l.startsWith(' ')
-    const last = blocks.at(-1)
-    if (last && last.pipe === pipe) last.lines.push(l)
-    else blocks.push({ pipe, lines: [l] })
-  }
+  const blocks = useMemo(() => {
+    const out: { pipe: boolean; lines: string[] }[] = []
+    for (const l of text.split('\n')) {
+      const pipe = l.includes('|') && !l.startsWith(' ')
+      const last = out.at(-1)
+      if (last && last.pipe === pipe) last.lines.push(l)
+      else out.push({ pipe, lines: [l] })
+    }
+    return out
+  }, [text])
   return (
     <>
-      {blocks.map((b, i) => {
-        if (!(b.pipe && b.lines.length >= 3)) return <pre key={i} className={cn(PRE, 'my-1.5')}>{b.lines.join('\n')}</pre>
-        const { summary, header } = splitSummary(b.lines[0])
-        const heads = header.split('|')
-        const rows = b.lines.slice(1).map((r) => r.split('|'))
-        const numeric = heads.map((_, c) => rows.every((r) => !r[c] || NUMERIC.test(r[c])))
-        const shownSummary = labels ? summary.replace(/^(\S+) (\d+) sheets?\.?$/, '$1 · $2 lembar') : summary
-        return (
-          <div key={i} className="mt-1.5 mb-3.5">
-            {shownSummary && <pre className={cn(PRE, 'mb-1.5')}>{shownSummary}</pre>}
-            <div className="overflow-hidden rounded-lg border">
-              <Table>
-                <TableHeader><TableRow>{heads.map((c, k) => <TableHead key={k} className={numeric[k] ? 'text-right' : undefined}>{labels?.[c] ?? c}</TableHead>)}</TableRow></TableHeader>
-                <TableBody>{rows.map((r, k) => <TableRow key={k}>{r.map((c, m) => <TableCell key={m} className={cn('font-mono text-xs', numeric[m] && 'text-right tabular-nums')}>{c}</TableCell>)}</TableRow>)}</TableBody>
-              </Table>
-            </div>
-          </div>
-        )
-      })}
+      {blocks.map((b, i) => b.pipe && b.lines.length >= 3
+        ? <PipeTable key={i} lines={b.lines} labels={labels} />
+        : <pre key={i} className={cn(PRE, 'my-1.5')}>{b.lines.join('\n')}</pre>)}
     </>
+  )
+}
+
+function PipeTable({ lines, labels }: { lines: string[]; labels?: Record<string, string> }) {
+  const { summary, heads, rows, numeric } = useMemo(() => {
+    const { summary, header } = splitSummary(lines[0])
+    const heads = header.split('|')
+    const rows = lines.slice(1).map((r) => r.split('|'))
+    return { summary, heads, rows, numeric: heads.map((_, c) => rows.every((r) => !r[c] || NUMERIC.test(r[c]))) }
+  }, [lines])
+  const { visible, more } = useRowCap(rows)
+  const shownSummary = labels ? summary.replace(/^(\S+) (\d+) sheets?\.?$/, '$1 · $2 lembar') : summary
+  return (
+    <div className="mt-1.5 mb-3.5">
+      {shownSummary && <pre className={cn(PRE, 'mb-1.5')}>{shownSummary}</pre>}
+      <div className="overflow-hidden rounded-lg border">
+        <Table>
+          <TableHeader><TableRow>{heads.map((c, k) => <TableHead key={k} className={numeric[k] ? 'text-right' : undefined}>{labels?.[c] ?? c}</TableHead>)}</TableRow></TableHeader>
+          <TableBody>{visible.map((r, k) => <TableRow key={k}>{r.map((c, m) => <TableCell key={m} className={cn('font-mono text-xs', numeric[m] && 'text-right tabular-nums')}>{c}</TableCell>)}</TableRow>)}</TableBody>
+        </Table>
+        {more}
+      </div>
+    </div>
   )
 }

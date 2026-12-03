@@ -14,15 +14,15 @@
   --edge-strong: #8590a3;
   --teal: #2bb3a8;
   --primary: #6aa0fb;
-  --primary-fill: #3274f0;
-  --primary-hover: #4583f7;
+  --primary-fill: #2a66d9;
+  --primary-hover: #245bc4;
   --success: #26b58b;
   --warning: #d9a441;
   --error: #ee7077;
   --agent: #a18be8;
   --t1: #e3e7ee;
-  --t2: #9aa3b2;
-  --t3: #939cab;
+  --t2: #b0b8c5;
+  --t3: #8a93a2;
   --on-primary: #fff;
   --grid-dot: #1e2530;
 
@@ -50,7 +50,7 @@
 
   /* Type scale (px): micro labels, body, data, title. */
   --fs-micro: 10.5px;
-  --fs-meta: 11.5px;
+  --fs-meta: 11px;
   --fs-body: 13px;
   --fs-title: 15px;
   --track-label: 0.06em;
@@ -81,7 +81,7 @@
 @layer base {
   * { box-sizing: border-box; }
   html, body, #root { height: 100%; margin: 0; }
-  body { overflow: hidden; font-family: var(--sans); font-size: 13px; line-height: 1.45; color: var(--t1); background: var(--canvas); }
+  body { overflow: hidden; font-family: var(--sans); font-size: var(--fs-body); line-height: 1.45; color: var(--t1); background: var(--canvas); }
   a { color: var(--primary); text-decoration: none; }
   a:hover { text-decoration: underline; }
   :focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }

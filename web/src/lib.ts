@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /** Load data for `deps`; `reload()` fetches again. A late answer for old deps is dropped. */
 /** A true/false the user chose, remembered per browser. `undefined` until they choose, so a page can have its own default. */
@@ -59,11 +59,13 @@ export function toastError(e: unknown) {
 /** Run a mutation once at a time; failures become an error toast. Returns true on success. */
 export function useAction() {
   const [busy, setBusy] = useState(false)
+  const inFlight = useRef(false)
   const run = useCallback(async (fn: () => Promise<unknown>) => {
-    if (busy) return false
+    if (inFlight.current) return false
+    inFlight.current = true
     setBusy(true)
-    try { await fn(); return true } catch (e) { toastError(e); return false } finally { setBusy(false) }
-  }, [busy])
+    try { await fn(); return true } catch (e) { toastError(e); return false } finally { inFlight.current = false; setBusy(false) }
+  }, [])
   return [busy, run] as const
 }
 

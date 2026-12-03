@@ -1,9 +1,12 @@
+import { useMemo } from 'react'
 import type { ColumnProfile, Profile } from '../api'
 import { fmtNum } from '../lib'
 import { Metric as Stat, Metrics } from '../ui'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/utils'
+import { TERM } from '../labels'
+import { useRowCap } from './discovery/cap'
 
 function num(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null
@@ -39,8 +42,8 @@ function TopValues({ c, rows }: { c: ColumnProfile; rows: number }) {
       {c.top.slice(0, 3).map(([v, n]) => (
         <div key={`${v}:${n}`} className="flex items-center gap-2" title={`${v}: ${n} baris`}>
           <Bar pct={n / (rows || 1)} />
-          <span className="max-w-[140px] truncate font-mono text-[11px] text-t2">{v}</span>
-          <span className="font-mono text-[11px] text-t3 tabular-nums">{n}</span>
+          <span className="max-w-[140px] truncate font-mono text-caption text-t2">{v}</span>
+          <span className="font-mono text-caption text-t3 tabular-nums">{n}</span>
         </div>
       ))}
     </div>
@@ -52,32 +55,32 @@ function notes(c: ColumnProfile, rows: number): [string, 'warn' | 'muted'][] {
   const nullPct = rows ? c.null / rows : 0
   if (rows && c.null === rows) out.push(['semua kosong', 'warn'])
   else if (nullPct >= 0.5) out.push(['sebagian besar kosong', 'warn'])
-  if (c.outliers) out.push([`outlier ${c.outliers} (IQR 1.5)`, 'warn'])
+  if (c.outliers) out.push([`${TERM.outlier} ${c.outliers} (IQR 1.5)`, 'warn'])
   if (c.non_finite) out.push([`nan/inf ${c.non_finite}`, 'warn'])
   if (c.distinct_folded != null && c.distinct_folded < c.distinct) out.push([`${c.distinct - c.distinct_folded} beda hanya karena spasi/huruf`, 'warn'])
-  if (c.unique) out.push(['kandidat key', 'muted'])
+  if (c.unique) out.push([TERM.keyCandidate, 'muted'])
   if (rows > 1 && c.distinct === 1) out.push(['satu nilai', 'muted'])
   return out
 }
 
 /** One row per column of moyung's full profile. Only numbers moyung computes are drawn. */
 export function ProfileTable({ p }: { p: Profile }) {
+  const cols = useMemo(() => p.columns.map((c) => ({ c, pct: p.rows ? c.null / p.rows : 0, isNum: num(c.q25) != null, notes: notes(c, p.rows) })), [p])
+  const { visible, more } = useRowCap(cols)
   return (
     <>
       <Metrics className="px-0 pt-1 pb-4">
         <Stat v={fmtNum(p.rows)} l="baris data" />
         <Stat v={String(p.columns.length)} l="kolom" />
         <Stat v={fmtNum(p.duplicate_rows)} l="baris duplikat" warn={p.duplicate_rows > 0} />
-        <Stat v={p.key_candidates.length ? p.key_candidates.slice(0, 2).map((k) => k.join('+')).join(', ') : 'tidak ada'} l="kandidat key" mono />
+        <Stat v={p.key_candidates.length ? p.key_candidates.slice(0, 2).map((k) => k.join('+')).join(', ') : 'tidak ada'} l={TERM.keyCandidate} mono />
       </Metrics>
-      <div className="mt-2 mb-3 font-mono text-[11px] text-t3">{p.label}  |  basis semua baris  |  sha {p.sha256.slice(0, 12)}</div>
+      <div className="mt-2 mb-3 font-mono text-caption text-t3">{p.label}  |  basis semua baris  |  sha {p.sha256.slice(0, 12)}</div>
       <div className="overflow-hidden rounded-lg border">
       <Table>
-        <TableHeader><TableRow><TableHead>kolom</TableHead><TableHead>tipe</TableHead><TableHead>null</TableHead><TableHead className="text-right">distinct</TableHead><TableHead>distribusi</TableHead><TableHead>rentang</TableHead><TableHead>catatan</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>kolom</TableHead><TableHead>tipe</TableHead><TableHead>null</TableHead><TableHead className="text-right">{TERM.distinct}</TableHead><TableHead>distribusi</TableHead><TableHead>rentang</TableHead><TableHead>catatan</TableHead></TableRow></TableHeader>
         <TableBody>
-          {p.columns.map((c) => {
-            const pct = p.rows ? c.null / p.rows : 0
-            const isNum = num(c.q25) != null
+          {visible.map(({ c, pct, isNum, notes: ns }) => {
             const warn = pct >= 0.2
             return (
               <TableRow key={c.name}>
@@ -86,18 +89,18 @@ export function ProfileTable({ p }: { p: Profile }) {
                 <TableCell>
                   <div className="flex items-center gap-2">
                     <Bar pct={pct} warn={warn} />
-                    <span className={cn('font-mono text-[11px] tabular-nums', warn ? 'text-warning' : 'text-t3')}>{Math.round(pct * 100)}%</span>
+                    <span className={cn('font-mono text-caption tabular-nums', warn ? 'text-warning' : 'text-t3')}>{Math.round(pct * 100)}%</span>
                   </div>
                 </TableCell>
                 <TableCell className="text-right font-mono text-xs tabular-nums">{fmtNum(c.distinct)}</TableCell>
                 <TableCell className="w-[220px]">{isNum ? <BoxPlot c={c} /> : <TopValues c={c} rows={p.rows} />}</TableCell>
-                <TableCell className="font-mono text-[11px] text-t2 tabular-nums">
+                <TableCell className="font-mono text-caption text-t2 tabular-nums">
                   {isNum ? `${c.min} .. ${c.max}` : c.min != null ? `${c.min} .. ${c.max}` : c.len_min != null ? `len ${c.len_min}..${c.len_max}` : ''}
                   {isNum && c.mean != null && <div>mean {Number(c.mean.toFixed(4))}</div>}
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap gap-1">
-                    {notes(c, p.rows).map(([t, k]) => <Badge key={t} variant={k === 'warn' ? 'warning' : 'neutral'} className="h-[18px] px-1.5 text-[10.5px]">{t}</Badge>)}
+                    {ns.map(([t, k]) => <Badge key={t} variant={k === 'warn' ? 'warning' : 'neutral'} className="h-[18px] px-1.5 text-micro">{t}</Badge>)}
                   </div>
                 </TableCell>
               </TableRow>
@@ -105,6 +108,7 @@ export function ProfileTable({ p }: { p: Profile }) {
           })}
         </TableBody>
       </Table>
+      {more}
       </div>
       <p className="m-0 mt-2.5 text-xs text-t3">
         Distribusi angka: garis = min..max, kotak = kuartil 25 sampai 75, garis tegak = median. Teks: tiga nilai teratas dan porsinya.
