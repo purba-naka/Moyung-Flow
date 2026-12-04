@@ -14,6 +14,7 @@ dependencies = [
     "orjson>=3.13.0",
     "python-multipart>=0.0.34",
     "sse-starlette>=3.7.1",
+    "tenacity>=9.2.1",
     "uvicorn[standard]>=0.55.0",
 ]
 
