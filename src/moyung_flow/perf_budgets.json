@@ -12,7 +12,11 @@
     {"date": "2026-12-03", "key": "bundle.max.mainJsGz", "old": 132100, "new": 131900, "by": "W4-1/2/3", "reason": "main is 131788 after lazy jobEvents/device modules; Copilot and JsonEditor moved out of the Flow chunk"},
     {"date": "2026-12-04", "key": "backendCounts.run.sourceLoads", "old": 2, "new": 1, "by": "W2-4 (moyung 0967ec7)"},
     {"date": "2026-12-04", "key": "backendCounts.run.connects.2step", "old": 12, "new": 2, "by": "W2-1 (moyung 0967ec7), observed 1"},
-    {"date": "2026-12-04", "key": "backendCounts.validate.connectsPerStep", "old": 3.5, "new": 0.2, "by": "W2-1 (moyung 0967ec7), observed 0 at 2 and 80 steps"}
+    {"date": "2026-12-04", "key": "backendCounts.validate.connectsPerStep", "old": 3.5, "new": 0.2, "by": "W2-1 (moyung 0967ec7), observed 0 at 2 and 80 steps"},
+    {"date": "2026-12-04", "key": "timing.api.validate.2step.ms", "old": 1200, "new": 350, "by": "W2-1; median 107 ms local (3x)"},
+    {"date": "2026-12-04", "key": "timing.api.run.10k.ms", "old": 4000, "new": 1700, "by": "W2-1/W2-4; median 542 ms local (3x)"},
+    {"date": "2026-12-04", "key": "timing.api.gates.ms", "old": 500, "new": 50, "by": "W1-4 cache; median 4 ms local"},
+    {"date": "2026-12-04", "key": "timing.api.lightGet.ms", "old": 100, "new": 40, "by": "median 4 ms local"}
   ],
   "backendCounts": {
     "jobsList.sourceLoadsPerProject": {"ceiling": 1, "target": 0, "item": "W1-4", "test": "test_jobs_list_loads_no_sources"},
@@ -49,10 +53,10 @@
     "api": {
       "jobsList.ratio30to3": {"budget": 9, "warm": 9, "target": 3, "item": "W1-4"},
       "jobsList.30.ms": {"budget": 1000, "target": 300, "item": "W1-4"},
-      "lightGet.ms": {"budget": 100, "target": 20},
-      "gates.ms": {"budget": 500, "target": 20, "item": "W1-4"},
-      "validate.2step.ms": {"budget": 1200, "target": 100, "item": "W2-1"},
-      "run.10k.ms": {"budget": 4000, "target": 600, "item": "W2-1,W2-4"},
+      "lightGet.ms": {"budget": 40, "target": 20},
+      "gates.ms": {"budget": 50, "target": 20, "item": "W1-4"},
+      "validate.2step.ms": {"budget": 350, "target": 100, "item": "W2-1"},
+      "run.10k.ms": {"budget": 1700, "target": 600, "item": "W2-1,W2-4"},
       "sseStorm.newTab.ms": {"budget": null, "target": 100, "xfail": true, "item": "W1-1"},
       "sseStorm.health.ms": {"budget": 200, "target": 20}
     },
