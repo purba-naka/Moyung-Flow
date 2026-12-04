@@ -11,6 +11,7 @@ dependencies = [
     "fastapi>=0.165.0",
     "litellm>=1.111.1",
     "moyung",
+    "orjson>=3.13.0",
     "python-multipart>=0.0.34",
     "sse-starlette>=3.7.1",
     "uvicorn[standard]>=0.55.0",
@@ -34,6 +35,11 @@ dev = [
 
 [project.scripts]
 moyung-flow = "moyung_flow.api:main"
+
+[project.optional-dependencies]
+profile = [
+    "pyinstrument>=5.1.4",
+]
 
 [tool.ruff]
 line-length = 100

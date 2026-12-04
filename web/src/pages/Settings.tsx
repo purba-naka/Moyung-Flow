@@ -2,6 +2,8 @@ import { Suspense, lazy } from 'react'
 import { Info, ShieldCheck, ShieldOff, TriangleAlert } from 'lucide-react'
 import { SideBar } from '@/components/SideBar'
 import { api } from '../api'
+import { detectWeakDevice, type LiteSetting } from '../device'
+import { setLiteSetting, useLiteSetting } from '../deviceTuning'
 import { useAsync } from '../lib'
 import { Callout, ErrorBox, Loading, Meta, PageHeader, Section, Status } from '../ui'
 import { Badge } from '@/components/ui/badge'
@@ -16,6 +18,23 @@ function Row({ k, v, src = 'env' }: { k: string; v: string; src?: string }) {
 }
 
 const Diagnostics = lazy(() => import('../components/diagnostics/Diagnostics'))
+
+function LiteMode() {
+  const v = useLiteSetting()
+  const opts: [LiteSetting, string][] = [['auto', 'Otomatis'], ['on', 'Hidup'], ['off', 'Mati']]
+  return (
+    <div className="border-b py-2.5">
+      <div className="text-xs font-medium text-t2">Mode ringan</div>
+      <div className="mt-1 text-xs text-t3">Untuk laptop 4 inti / 4 GB: tanpa minimap dan animasi garis, node disederhanakan lebih awal, tanpa prefetch. Otomatis: {detectWeakDevice() ? 'perangkat ini terdeteksi terbatas' : 'perangkat ini cukup kuat'}.</div>
+      <div role="radiogroup" aria-label="Mode ringan" className="mt-2 flex gap-1.5">
+        {opts.map(([k, label]) => (
+          <button key={k} type="button" role="radio" aria-checked={v === k} onClick={() => setLiteSetting(k)}
+            className={`rounded-md border px-3 py-1 text-xs ${v === k ? 'border-accent bg-raised text-t1' : 'text-t2'}`}>{label}</button>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 export function SettingsPage() {
   const s = useAsync(() => api.settings(), [])
@@ -52,6 +71,7 @@ export function SettingsPage() {
 
           <h2 className="m-0 mt-8 mb-1 text-sm font-semibold text-t1">Lanjutan</h2>
           <div className="mb-2 text-xs text-t3">Tidak perlu diubah untuk pemakaian biasa.</div>
+          <LiteMode />
           <Meta rows={Object.entries(d.workspace).map(([k, v]) => [k, String(v ?? 'mati')])} />
           <Suspense fallback={null}><Diagnostics /></Suspense>
         </div>

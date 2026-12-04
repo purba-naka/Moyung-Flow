@@ -1,6 +1,5 @@
 import { Activity, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './api'
-import { clearAgentProgress, pushAgentEvent } from './agentProgress'
 import { RunningContext, useAsync, useConnectivityDown } from './lib'
 import { ProjectsPage } from './pages/Projects'
 
@@ -165,24 +164,8 @@ function JobShell({ id, tab, user }: { id: string; tab: Tab; user?: string }) {
   const known = useRef<string | undefined>(undefined)
   useEffect(() => { known.current = data.data?.vtoken }, [data.data])
   useEffect(() => {
-    const es = api.events(id)
-    let t: number | undefined
-    // The event says what the view token is now: if we already hold it, nothing changed for us.
-    const onAny = (ev?: Event) => {
-      let token: string | undefined
-      try { token = JSON.parse((ev as MessageEvent | undefined)?.data ?? '{}').vtoken } catch { /* no hint */ }
-      if (token && token === known.current) return
-      window.clearTimeout(t)
-      t = window.setTimeout(reload, 50)
-    }
-    for (const k of ['run_finished', 'approved', 'agent_turn', 'spec_saved', 'job_changed', 'resync']) es.addEventListener(k, onAny)
-    const onAgent = (kind: 'agent_step' | 'agent_text') => (ev: Event) => {
-      try { pushAgentEvent(id, kind, JSON.parse((ev as MessageEvent).data ?? '{}')) } catch { /* malformed */ }
-    }
-    es.addEventListener('agent_step', onAgent('agent_step'))
-    es.addEventListener('agent_text', onAgent('agent_text'))
-    es.onerror = () => { api.health().catch(() => {}) }
-    return () => { window.clearTimeout(t); es.close(); clearAgentProgress() }
+    const stop = import('./jobEvents').then((m) => m.watchJob(api, id, known, reload))
+    return () => { stop.then((f) => f()) }
   }, [id, reload])
   const [optimistic, setOptimistic] = useState(false)
   const refresh = useCallback(() => reload(), [reload])
@@ -216,6 +199,7 @@ function JobShell({ id, tab, user }: { id: string; tab: Tab; user?: string }) {
 
 function useKeptTabs(id: string, tab: Tab) {
   const [kept, setKept] = useState({ id, tabs: [tab] })
+  
   const next = nextKept(kept, id, tab)
   if (next !== kept) setKept(next)
   return next.tabs

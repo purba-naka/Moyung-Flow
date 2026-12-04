@@ -5,7 +5,8 @@ import { api, resetApiCache, type ChatMsg, type Gate, type Job, type Proposal, t
 import { clearAgentProgress, pushAgentEvent } from '../../agentProgress'
 import { mockFetch, type Route } from '../../test/fetchMock'
 import { TooltipProvider } from '../ui/tooltip'
-import { Copilot, type SelectedNode } from './Copilot'
+import { Copilot } from './Copilot'
+import { setCopilotSelection, type SelectedNode } from '../../selection'
 
 const UNREAD = 'sources.rkap: 243 more filled row(s) lie below the table after 2 empty row(s), such as a grand total; they are not read. A larger end (until_blank_rows(N)) reads them.'
 const TOTAL = "outputs.rkap_long: 70 row(s) with a total label in 'Keterangan'; add a drop_rows step with drop_regex to remove them"
@@ -39,13 +40,14 @@ function setup(over: { job?: Job; gates?: Gate[]; report?: RunReport | null; sel
   const onSelectNode = vi.fn()
   const user = userEvent.setup()
   const j = over.job ?? job()
-  const node = (sel: SelectedNode | null | undefined) => (
+  setCopilotSelection(over.selected ?? null)
+  const node = () => (
     <TooltipProvider>
-      <Copilot ctx={{ job: j, gates: over.gates ?? [], reload }} report={over.report === undefined ? REPORT : over.report} selected={sel ?? null} onClearNode={onClearNode} onSelectNode={onSelectNode} />
+      <Copilot ctx={{ job: j, gates: over.gates ?? [], reload }} report={over.report === undefined ? REPORT : over.report} onClearNode={onClearNode} onSelectNode={onSelectNode} />
     </TooltipProvider>
   )
-  const view = render(node(over.selected))
-  return { user, reload, onClearNode, onSelectNode, ...m, view, rerender: (sel: SelectedNode | null) => view.rerender(node(sel)) }
+  const view = render(node())
+  return { user, reload, onClearNode, onSelectNode, ...m, view, rerender: (sel: SelectedNode | null) => act(() => setCopilotSelection(sel)) }
 }
 const posts = (calls: { method: string; url: string; body: unknown }[], url: string) => calls.filter((c) => c.method === 'POST' && c.url === url)
 

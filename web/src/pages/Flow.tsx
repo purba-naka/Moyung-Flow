@@ -10,7 +10,7 @@ import { cn } from '@/utils'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Tip } from '@/components/tip'
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { go, runBlockers, type JobCtx } from '../route'
 import { FlowNode, NodeActions, type NodeAction } from '../components/FlowNode'
@@ -18,11 +18,12 @@ import { SideBar } from '../components/SideBar'
 import { FlowEdge } from '../components/FlowEdge'
 import { buildSuggestionPatch, describeNotice, reportLevel, suggestionLabel, summaryLevel } from '../runModel'
 import { clearSuggestion, peekSuggestion } from '../suggest'
-import { Copilot } from '../components/copilot/Copilot'
+import { setCopilotSelection } from '../selection'
+import { lodZoom, useLite, virtualizeAbove } from '../deviceTuning'
+
 import { Inspector, type InspectorSection, type InspectorTab } from '../components/inspector/Inspector'
 import { CanvasBar } from '../components/flow/CanvasBar'
 import { FIT_VIEW } from '../components/flow/fitView'
-import { JsonEditor } from '../components/flow/JsonEditor'
 import { RunRequestBanner } from '../components/flow/RunRequestBanner'
 import type { Step } from '../components/NodeForm'
 import { layout } from '../flowLayout'
@@ -33,6 +34,8 @@ import { fmtDur, fmtTime, toast, toastError, useAsync, useKey, useRun } from '..
 import { confirm } from '@/confirm'
 
 type PlacedNode = FlowNodeType & { selected: boolean }
+const Copilot = lazy(() => import('../components/copilot/Copilot').then((m) => ({ default: m.Copilot })))
+const JsonEditor = lazy(() => import('../components/flow/JsonEditor').then((m) => ({ default: m.JsonEditor })))
 const nodeTypes = { flow: FlowNode }
 const edgeTypes = { labeled: FlowEdge }
 const CAT_COLOR: Record<FlowNodeCategory, string> = {
@@ -85,6 +88,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const [dock, setDock] = useState<'left' | 'right'>(() => (localStorage.getItem('flow-side-dock') === 'left' ? 'left' : 'right'))
   useEffect(() => { localStorage.setItem('flow-side-dock', dock) }, [dock])
   const [layoutTick, setLayoutTick] = useState(0)
+  const lite = useLite()
   const [minimap, setMinimap] = useState(false)
   const [lod, setLod] = useState(false)
   const [live, setLive] = useState<Record<string, { x: number; y: number }>>({})
@@ -122,7 +126,8 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
     [placed, live],
   )
   const edges = useMemo(
-    () => laid.edges.map((e) => {
+    () => laid.edges.map((raw) => {
+      const e = lite && raw.animated ? { ...raw, animated: false } : raw
       if (!lineage) return e
       const on = lineage.has(e.source) && lineage.has(e.target)
       const key = on ? 'on' : 'dim'
@@ -132,7 +137,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
       edgeCache.set(e.id, { key, src: e, edge })
       return edge
     }),
-    [laid.edges, lineage, edgeCache],
+    [laid.edges, lineage, edgeCache, lite],
   )
   const onNodesChange = useCallback((changes: NodeChangeset<FlowNodeType & { selected: boolean }>) => {
     const dim = changes.getByType('dimensions').filter((c) => c.dimensions)
@@ -218,7 +223,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const last = job.runs.at(-1)
   const summary = useMemo(() => ({ nodes: laid.nodes, waiting: gates.length, lastStatus: last?.status }), [laid.nodes, gates.length, last?.status])
   const onPaneClick = useCallback(() => { setSelected(null) }, [setSelected])
-  const onViewportChange = useCallback((vp: Viewport) => { const l = vp.zoom < 0.55; setLod((p) => (p === l ? p : l)) }, [])
+  const onViewportChange = useCallback((vp: Viewport) => { const l = vp.zoom < lodZoom(lite); setLod((p) => (p === l ? p : l)) }, [lite])
   const toggleMinimap = useCallback(() => setMinimap((m) => !m), [])
   const autoLayout = useCallback(() => setMoved({}), [])
   const toggleDensity = useCallback(() => { setDensity((d) => (d === 'compact' ? 'detailed' : 'compact')); setMoved({}) }, [])
@@ -240,8 +245,9 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const selectFromCopilot = useCallback((id: string) => { setSelected(id); setCtxCleared(false); setTab('detail') }, [setSelected])
   const report = data.data?.report ?? null
   const copilot = useMemo(() => (
-    <Copilot ctx={copilotCtx} seed={seed} report={report} selected={copilotSel} onClearNode={clearNode} onSelectNode={selectFromCopilot} />
-  ), [copilotCtx, seed, report, copilotSel, clearNode, selectFromCopilot])
+    <Suspense fallback={<Loading />}><Copilot ctx={copilotCtx} seed={seed} report={report} onClearNode={clearNode} onSelectNode={selectFromCopilot} /></Suspense>
+  ), [copilotCtx, seed, report, clearNode, selectFromCopilot])
+  useEffect(() => { setCopilotSelection(copilotSel); return () => setCopilotSelection(null) }, [copilotSel])
   const lastLevel = last && data.data?.report ? reportLevel(data.data.report) : last ? summaryLevel(last) : { level: 'ok' as const, label: '' }
 
   return (
@@ -305,11 +311,11 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                   fitView
                   fitViewOptions={FIT_VIEW}
                   minZoom={0.3}
-                  onlyRenderVisibleElements={laid.nodes.length > 150}
+                  onlyRenderVisibleElements={laid.nodes.length > virtualizeAbove(lite)}
                 >
                   <FitOnChange deps={[density, laid.nodes.length, layoutTick, Object.keys(dims).length]} />
                   <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--grid-dot)" />
-                  {minimap && (
+                  {minimap && !lite && (
                     <MiniMap position="bottom-left" className="!mb-[68px] !ml-4" pannable zoomable
                       maskColor="rgb(13 16 20 / 0.7)" nodeColor={minimapColor} nodeBorderRadius={3} />
                   )}
@@ -353,7 +359,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
           </SideBar>
         </div>
       </div>
-      {editing && <JsonEditor job={job} onClose={(saved) => { setEditing(false); if (saved) reload() }} />}
+      {editing && <Suspense fallback={null}><JsonEditor job={job} onClose={(saved) => { setEditing(false); if (saved) reload() }} /></Suspense>}
     </>
   )
 }

@@ -21,7 +21,7 @@ from typing import Annotated, Any
 
 from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import Response
 from moyung.engine import PipelineError
 from moyung.pipeline import SpecError, dump_spec, parse_spec
 from moyung.state import Job
@@ -36,6 +36,8 @@ from moyung_flow.breaker import Breaker
 from moyung_flow.cache import _stat
 from moyung_flow.config import config_problems, effective_model, key_is_set, load_env, web_dist
 from moyung_flow.graph import flow_graph
+from moyung_flow.gzip_api import ApiGZip
+from moyung_flow.jsonfast import FastJSONResponse as JSONResponse
 from moyung_flow.runner import Runner
 from moyung_flow.spa_static import SpaStatic
 from moyung_flow.watch import Watcher, scan_once
@@ -216,7 +218,8 @@ def create_app(
         if watcher:
             watcher.stop()
 
-    app = FastAPI(title="Moyung Flow", lifespan=lifespan)
+    app = FastAPI(title="Moyung Flow", lifespan=lifespan, default_response_class=JSONResponse)
+    app.add_middleware(ApiGZip)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173"],
@@ -915,4 +918,4 @@ def main() -> None:
         print(f"PERINGATAN: {problem}")
     if not web_dist():
         print("web/dist not found: build it with `cd web && npm ci && npm run build`")
-    uvicorn.run(app, host="127.0.0.1", port=port)
+    uvicorn.run(app, host="127.0.0.1", port=port, timeout_keep_alive=60)

@@ -39,6 +39,10 @@ _START = time.time()
 SLOW_MS = float(os.environ.get("MOYUNG_FLOW_SLOW_MS", "500"))
 
 
+SLO_FILE_MAX_BYTES = 2_000_000
+SLO_FLUSH_S = 60.0
+
+
 def metrics_enabled() -> bool:
     return os.environ.get("MOYUNG_FLOW_METRICS", "0").lower() in ("1", "true", "yes", "on")
 
@@ -174,6 +178,7 @@ class Registry:
         self.minutes: dict[str, deque] = {
             s: deque(maxlen=7 * 1440) for s in SLOS
         }  # [minute, good, total]
+        self._synced: dict[tuple[str, int], tuple[int, int]] = {}
 
     def inc(self, name: str, v: float = 1, **labels: Any) -> None:
         with self.lock:
@@ -210,6 +215,88 @@ class Registry:
                 dq[-1][2] += 1
             else:
                 dq.append([minute, int(good), 1])
+
+    # ---- persistence (12 §6.1) -------------------------------------------
+    def load_slo(self, path: Path, now: float | None = None) -> int:
+        """Reload minute buckets of the last 7 days. Later lines win; minutes already in
+        memory are kept. Returns the number of buckets loaded."""
+        lo = int((now or time.time()) // 60) - 7 * 1440
+        found: dict[tuple[str, int], tuple[int, int]] = {}
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return 0
+        for line in lines:
+            try:
+                d = json.loads(line)
+                slo, m, g, t = d["slo"], int(d["m"]), int(d["g"]), int(d["t"])
+            except (ValueError, KeyError, TypeError):
+                continue  # a torn or foreign line must not stop the reload
+            if slo in self.minutes and m >= lo:
+                found[(slo, m)] = (g, t)
+        loaded = 0
+        with self.lock:
+            for slo in self.minutes:
+                have = {b[0] for b in self.minutes[slo]}
+                merged = [
+                    [m, g, t] for (s_, m), (g, t) in found.items() if s_ == slo and m not in have
+                ]
+                loaded += len(merged)
+                self.minutes[slo] = deque(
+                    sorted([*merged, *map(list, self.minutes[slo])]), maxlen=7 * 1440
+                )
+            for (slo, m), (g, t) in found.items():
+                self._synced[(slo, m)] = (g, t)
+        return loaded
+
+    def flush_slo(self, path: Path, max_bytes: int = SLO_FILE_MAX_BYTES) -> int:
+        """Append buckets that changed since the last flush; compact when the file grows past
+        `max_bytes`. Returns the number of lines written."""
+        with self.lock:
+            rows = [
+                (slo, b[0], b[1], b[2])
+                for slo, dq in self.minutes.items()
+                for b in dq
+                if self._synced.get((slo, b[0])) != (b[1], b[2])
+            ]
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if rows:
+                with path.open("a", encoding="utf-8") as f:
+                    for slo, m, g, t in rows:
+                        f.write(json.dumps({"slo": slo, "m": m, "g": g, "t": t}) + "\n")
+            if path.exists() and path.stat().st_size > max_bytes:
+                self._compact_slo(path, max_bytes)
+        except OSError:
+            log.warning("slo.persist_failed")
+            return 0
+        with self.lock:
+            for slo, m, g, t in rows:
+                self._synced[(slo, m)] = (g, t)
+        return len(rows)
+
+    def _compact_slo(self, path: Path, max_bytes: int) -> None:
+        """Rewrite with one line per live bucket, newest first, up to half of `max_bytes`
+        (older minutes are dropped from the file; memory keeps its own 7-day window)."""
+        with self.lock:
+            rows = sorted(
+                ((b[0], slo, b[1], b[2]) for slo, dq in self.minutes.items() for b in dq),
+                reverse=True,
+            )
+            lines, size = [], 0
+            for m, slo, g, t in rows:
+                line = json.dumps({"slo": slo, "m": m, "g": g, "t": t})
+                if size + len(line) + 1 > max_bytes // 2:
+                    break
+                lines.append(line)
+                size += len(line) + 1
+            lines.reverse()
+            self._synced = {
+                (slo, b[0]): (b[1], b[2]) for slo, dq in self.minutes.items() for b in dq
+            }
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+        tmp.replace(path)
 
     # ---- error budget ----------------------------------------------------
     def budget(self, slo: str, window_s: float, now: float | None = None) -> dict[str, Any]:
@@ -701,6 +788,38 @@ def prometheus_text() -> str:
 
 
 # --------------------------------------------------------------------------- install
+def _persist_slo(app: Any, path: Path) -> None:
+    """Reload buckets now; flush every SLO_FLUSH_S and at shutdown via the app lifespan.
+    MOYUNG_FLOW_SLO_PERSIST=0 turns it off."""
+    if os.environ.get("MOYUNG_FLOW_SLO_PERSIST", "1").lower() in ("0", "false", "no", "off"):
+        return
+    from contextlib import asynccontextmanager
+
+    n = REG.load_slo(path)
+    if n:
+        log.info("slo.reloaded", extra={"buckets": n})
+    inner = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def lifespan(a: Any):
+        stop = threading.Event()
+
+        def loop() -> None:
+            while not stop.wait(SLO_FLUSH_S):
+                REG.flush_slo(path)
+
+        t = threading.Thread(target=loop, name="slo-flush", daemon=True)
+        t.start()
+        try:
+            async with inner(a) as state:
+                yield state
+        finally:
+            stop.set()
+            REG.flush_slo(path)
+
+    app.router.lifespan_context = lifespan
+
+
 def install(app: Any, home: Path | str, metrics: bool | None = None) -> None:
     """Attach logging, middleware and (if enabled) /api/metrics to a FastAPI app.
 
@@ -712,6 +831,12 @@ def install(app: Any, home: Path | str, metrics: bool | None = None) -> None:
 
     setup_logging(home)
     app.add_middleware(TimingMiddleware, fastapi_app=app)
+    _persist_slo(app, Path(home) / "logs" / "slo.jsonl")
+    from moyung_flow import profiling
+
+    profiling.install_profiling(app, home)
+    if metrics_enabled() if metrics is None else metrics:
+        profiling.install_counter_hooks()
     if not (metrics_enabled() if metrics is None else metrics):
         return
 

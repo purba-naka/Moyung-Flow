@@ -11,12 +11,14 @@ sub-agent. Rules the code enforces, not the prompt:
 
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import os
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -71,6 +73,34 @@ SUBAGENT_TOOLS: dict[str, tuple[str, ...]] = {
     ),
     "loader": ("get_spec", "last_run", "verify_run", "plan_load", "lookup_knowledge"),
 }
+# Read-only tools that never touch the staged spec; safe to run side by side (W4-5).
+PARALLEL_SAFE = frozenset(
+    {
+        "spawn_subagent",
+        "list_files",
+        "workbook_map",
+        "sheet_regions",
+        "render_range",
+        "profile_region",
+        "find_text",
+        "compare_sheets",
+        "formula_lineage",
+        "propose_datasets",
+        "node_catalog",
+        "lookup_knowledge",
+    }
+)
+
+
+def parallel_tools() -> bool:
+    return os.environ.get("MOYUNG_FLOW_PARALLEL_TOOLS", "1").lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+    )
+
+
 NEVER_FOR_MODELS = frozenset({"run_pipeline"})
 STOP_TOOLS = frozenset({"ask_human", "request_run"})
 
@@ -84,6 +114,8 @@ workbook, draft checks for many tables) call spawn_subagent with one role and a 
 Changes to the spec are proposals: edit_spec and save_spec do not save anything. The person
 sees the difference and applies or rejects it, so validate your proposal with validate_spec,
 then say in one or two lines what you propose and why.
+When several lookups or sub-agents are independent, request them in one reply (parallel
+tool calls); they run at the same time.
 Answer in the person's language. Report numbers from tools, never guesses."""
 
 SUB_PROMPT = """You are a {role} sub-agent of Moyung Flow. Do only this task, with only your
@@ -142,6 +174,8 @@ class Agent:
         self.token_budget = token_budget
         self.cancel = cancel
         self._spawned = 0
+        self._spawn_lock = threading.Lock()
+        self._tool_lock = threading.RLock()
         self._staged: Staged | None = None
         self._deadline = time.monotonic() + TURN_DEADLINE_S
 
@@ -187,9 +221,10 @@ class Agent:
             Returns its summary. Use for broad or parallel work, not for one tool call."""
             if role not in SUBAGENT_TOOLS:
                 return {"error": f"unknown role {role!r}; use one of {', '.join(SUBAGENT_TOOLS)}"}
-            if self._spawned >= self.max_parallel:
-                return {"error": f"at most {self.max_parallel} sub-agents per turn"}
-            self._spawned += 1
+            with self._spawn_lock:
+                if self._spawned >= self.max_parallel:
+                    return {"error": f"at most {self.max_parallel} sub-agents per turn"}
+                self._spawned += 1
             sub = self._loop(
                 SUB_PROMPT.format(role=role, task=task),
                 [{"role": "user", "content": task}],
@@ -253,6 +288,42 @@ class Agent:
         result.validation = self._staged.validation
         return result
 
+    def _cancelled(self) -> bool:
+        return self.cancel is not None and self.cancel.is_set()
+
+    def _run_calls(
+        self, tools: dict[str, Callable], calls: list[ToolCall], tag: str, step: int
+    ) -> list[dict] | None:
+        """Results in tool_call order, or None when cancelled. With parallel tools on, read-only
+        tools and spawn_subagent run on a pool while the others run here, in order, under
+        `_tool_lock` (sub-agents may call them at the same time)."""
+        par = parallel_tools()
+        safe = [par and c.name in PARALLEL_SAFE for c in calls]
+        results: list[dict | None] = [None] * len(calls)
+        futures: dict[int, Any] = {}
+        pool = ThreadPoolExecutor(max_workers=len(calls)) if sum(safe) > 1 else None
+        try:
+            for i, call in enumerate(calls):
+                if self._cancelled():
+                    return None
+                self._emit("agent_step", agent=tag, step=step + 1, tool=call.name)
+                if pool is not None and safe[i]:
+                    ctx = contextvars.copy_context()
+                    futures[i] = pool.submit(ctx.run, _invoke, tools, call.name, call.arguments)
+                elif par and not safe[i]:
+                    with self._tool_lock:
+                        results[i] = _invoke(tools, call.name, call.arguments)
+                else:
+                    results[i] = _invoke(tools, call.name, call.arguments)
+            for i, fut in futures.items():
+                results[i] = fut.result()
+        finally:
+            if pool is not None:
+                pool.shutdown(wait=True)
+        if self._cancelled() and futures:
+            return None
+        return results  # type: ignore[return-value]
+
     def _loop(
         self, system: str, messages: list[dict], tools: dict[str, Callable], tag: str
     ) -> Turn:
@@ -315,12 +386,11 @@ class Agent:
                 }
             )
             stop = None
-            for call in calls:
-                if self.cancel is not None and self.cancel.is_set():
-                    out.stopped, out.reply = "cancelled", "dihentikan oleh pengguna"
-                    return out
-                self._emit("agent_step", agent=tag, step=step + 1, tool=call.name)
-                result = _invoke(tools, call.name, call.arguments)
+            results = self._run_calls(tools, calls, tag, step)
+            if results is None:
+                out.stopped, out.reply = "cancelled", "dihentikan oleh pengguna"
+                return out
+            for call, result in zip(calls, results, strict=True):
                 out.trace.append(
                     {
                         "agent": tag,

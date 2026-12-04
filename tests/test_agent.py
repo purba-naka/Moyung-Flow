@@ -316,3 +316,132 @@ def test_llm_failure_hints_at_config_and_never_echoes_the_key(tools, monkeypatch
     assert turn.stopped == "error"
     assert "sk-test-0123456789" not in turn.reply and "<key>" in turn.reply
     assert "MOYUNG_FLOW_MODEL" in turn.reply and "Pengaturan" in turn.reply
+
+
+# ---- W4-5: parallel sub-agents and read-only tools -------------------------------------
+import threading
+import time
+
+
+class Probe:
+    """Counts concurrent entries into a tool body; `fn` is the plain function to register."""
+
+    def __init__(self, delay):
+        self.delay, self.active, self.peak, self.lock = delay, 0, 0, threading.Lock()
+
+        def probe(x: str = "") -> dict:
+            """probe"""
+            with self.lock:
+                self.active += 1
+                self.peak = max(self.peak, self.active)
+            time.sleep(self.delay)
+            with self.lock:
+                self.active -= 1
+            return {"text": "done"}
+
+        self.fn = probe
+
+
+class Fake(Agent):
+    def _moyung_tools(self, names=None):
+        if names is None:
+            return super()._moyung_tools(names)
+        return {"save_spec": self.mut.fn, "list_files": self.read.fn}
+
+
+def fake_llm(sub_calls):
+    def completion(**kw):
+        system = str(kw["messages"][0]["content"])
+        n = len(kw["messages"])
+        if "sub-agent of Moyung Flow" in system:
+            return reply(calls=sub_calls()) if n == 2 else reply("sub done")
+        if n == 2:
+            return reply(
+                calls=[
+                    call("spawn_subagent", {"role": "loader", "task": f"t{i}"}, f"c{i}")
+                    for i in range(2)
+                ]
+            )
+        return reply("all done")
+
+    return completion
+
+
+def test_two_subagents_run_concurrently(tools):
+    agent = Fake(tools, "m", fake_llm(lambda: [call("list_files", {}, "s1")]))
+    agent.read, agent.mut = Probe(0.8), Probe(0)
+    t0 = time.perf_counter()
+    turn = agent.turn([], "go")
+    wall = time.perf_counter() - t0
+    assert agent.read.peak == 2
+    assert wall < 1.5  # sequential would be >= 1.6 s of tool time alone
+    assert turn.reply == "all done"
+    spawned = [t for t in turn.trace if t["agent"] == "orchestrator"]
+    assert [t["tool"] for t in spawned] == ["spawn_subagent", "spawn_subagent"]
+
+
+def test_mutating_tools_never_overlap_across_subagents(tools):
+    agent = Fake(tools, "m", fake_llm(lambda: [call("save_spec", {}, "s1")]))
+    agent.read, agent.mut = Probe(0), Probe(0.2)
+    agent.turn([], "go")
+    assert agent.mut.peak == 1
+
+
+def test_parallel_flag_off_runs_sequentially(tools, monkeypatch):
+    monkeypatch.setenv("MOYUNG_FLOW_PARALLEL_TOOLS", "0")
+    agent = Fake(tools, "m", fake_llm(lambda: [call("list_files", {}, "s1")]))
+    agent.read, agent.mut = Probe(0.3), Probe(0)
+    agent.turn([], "go")
+    assert agent.read.peak == 1
+
+
+def test_results_keep_tool_call_order(tools):
+    seen = []
+
+    def completion(**kw):
+        seen.append(kw["messages"])
+        if len(seen) == 1:
+            return reply(
+                calls=[
+                    call("list_files", {"x": "slow"}, "a"),
+                    call("list_files", {"x": "fast"}, "b"),
+                ]
+            )
+        return reply("ok")
+
+    def read(x: str = "") -> dict:
+        """r"""
+        time.sleep(0.4 if x == "slow" else 0)
+        return {"text": x}
+
+    class A(Fake):
+        def _orchestrator_tools(self, rr):
+            return {"list_files": read}
+
+    A(tools, "m", completion).turn([], "go")
+    tool_msgs = [m for m in seen[1] if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in tool_msgs] == ["a", "b"]
+    assert "slow" in tool_msgs[0]["content"]
+
+
+def test_cancel_during_parallel_calls_stops_turn(tools):
+    cancel = threading.Event()
+    agent = Fake(tools, "m", fake_llm(lambda: [call("list_files", {}, "s1")]), cancel=cancel)
+    agent.read, agent.mut = Probe(0.5), Probe(0)
+    threading.Timer(0.2, cancel.set).start()
+    turn = agent.turn([], "go")
+    assert turn.stopped == "cancelled"
+
+
+def test_subagent_events_stay_tagged(tools):
+    events = []
+    agent = Fake(
+        tools,
+        "m",
+        fake_llm(lambda: [call("list_files", {}, "s1")]),
+        on_event=lambda k, d: events.append((k, d.get("agent"))),
+    )
+    agent.read, agent.mut = Probe(0), Probe(0)
+    agent.turn([], "go")
+    assert ("agent_step", "sub:loader") in events
+    assert ("agent_step", "orchestrator") in events

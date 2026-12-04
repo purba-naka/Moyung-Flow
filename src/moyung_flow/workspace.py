@@ -8,7 +8,6 @@ root/jobs/<id>/flow.json      app data moyung does not keep (chat, run requests,
 
 from __future__ import annotations
 
-import json
 import re
 import threading
 import uuid
@@ -18,6 +17,7 @@ from typing import Any
 from moyung.state import FileStore, Job, StateError
 from moyung.tools import JobTools
 
+from moyung_flow import jsonfast
 from moyung_flow.cache import DisplayCache
 
 JOB_ID = re.compile(r"[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?")
@@ -116,12 +116,12 @@ class Workspace:
         path = self.job_dir(job_id) / "flow.json"
         if not path.exists():
             return {"chat": [], "run_requests": []}
-        return json.loads(path.read_text(encoding="utf-8"))
+        return jsonfast.loads(path.read_bytes())
 
     def write_meta(self, job_id: str, meta: dict[str, Any]) -> None:
         path = self.job_dir(job_id) / "flow.json"
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.write_text(jsonfast.dumps_indented(meta), encoding="utf-8")
         tmp.replace(path)
 
     def update_meta(self, job_id: str, fn: Any) -> dict[str, Any]:

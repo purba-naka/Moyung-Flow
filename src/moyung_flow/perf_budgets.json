@@ -8,7 +8,8 @@
     {"date": "2026-12-03", "key": "bundle.max.mainJsGz", "old": 136342, "new": 131302, "by": "W3-10 lazy switcher"},
     {"date": "2026-12-03", "key": "bundle.max.cssGz", "old": 18276, "new": 18358, "by": "W3-19", "loosened": true, "reason": "global prefers-reduced-motion rule (+82 B gz), accessibility"},
     {"date": "2026-12-03", "key": "bundle.max.mainJsGz", "old": 131302, "new": 132100, "by": "W3-13/16/18", "loosened": true, "reason": "shared api.ts: LLM breaker state, Retry-After, chat/runs paging, agent progress store (+752 B gz); Diagnostics stays lazy"},
-    {"date": "2026-12-03", "key": "bundle.max.cssGz", "old": 18358, "new": 18420, "by": "W3-16", "loosened": true, "reason": "content-visibility rule for long chat items (+52 B gz)"}
+    {"date": "2026-12-03", "key": "bundle.max.cssGz", "old": 18358, "new": 18420, "by": "W3-16", "loosened": true, "reason": "content-visibility rule for long chat items (+52 B gz)"},
+    {"date": "2026-12-03", "key": "bundle.max.mainJsGz", "old": 132100, "new": 131900, "by": "W4-1/2/3", "reason": "main is 131788 after lazy jobEvents/device modules; Copilot and JsonEditor moved out of the Flow chunk"}
   ],
   "backendCounts": {
     "jobsList.sourceLoadsPerProject": {"ceiling": 1, "target": 0, "item": "W1-4", "test": "test_jobs_list_loads_no_sources"},
@@ -31,7 +32,7 @@
   "bundle": {
     "maxGrowthPct": 5,
     "max": {
-      "mainJsGz": 132100,
+      "mainJsGz": 131900,
       "flowJsGz": 135000,
       "cssGz": 18420,
       "totalJsGz": 335000,

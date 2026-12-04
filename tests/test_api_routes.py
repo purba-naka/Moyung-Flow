@@ -507,10 +507,12 @@ def test_main_serves_on_localhost_with_port_from_env(monkeypatch, tmp_path):
     seen = {}
     monkeypatch.setenv("PORT", "8123")
     monkeypatch.setenv("MOYUNG_FLOW_HOME", str(tmp_path))
-    monkeypatch.setattr(uvicorn, "run", lambda app, host, port: seen.update(host=host, port=port))
+    monkeypatch.setattr(
+        uvicorn, "run", lambda app, host, port, **kw: seen.update(host=host, port=port, **kw)
+    )
     monkeypatch.setattr(api, "load_env", lambda: None)
     api.main()
-    assert seen == {"host": "127.0.0.1", "port": 8123}
+    assert seen == {"host": "127.0.0.1", "port": 8123, "timeout_keep_alive": 60}
 
 
 def test_package_hello():

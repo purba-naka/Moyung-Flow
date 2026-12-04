@@ -50,6 +50,11 @@ Pengaturan dan saat server mulai.
 | `MOYUNG_FLOW_LLM_BREAKER_FAILS` | jumlah kegagalan LLM berturut-turut sebelum circuit breaker terbuka (chat langsung 503 `llm_unavailable`; status di `llm` pada `/api/health`) | `5` |
 | `MOYUNG_FLOW_LLM_BREAKER_COOLDOWN_S` | detik breaker terbuka sebelum satu panggilan percobaan (half-open) | `30` |
 | `MOYUNG_FLOW_MAX_RUNS` | jumlah run pipeline bersamaan di seluruh server; sisanya antre (event `run_queued`) | `2` |
+| `MOYUNG_FLOW_PARALLEL_TOOLS` | `1`: tool call read-only dan `spawn_subagent` dalam satu balasan LLM berjalan bersamaan (tool yang mengubah spec tetap serial, hasil kembali sesuai urutan); `0` mematikan | `1` |
+| `MOYUNG_FLOW_ORJSON` | `0` mematikan encoder/decoder orjson untuk respons API dan `flow.json` (kembali ke `json` standar) | `1` |
+| `MOYUNG_FLOW_SLO_PERSIST` | `0` mematikan penyimpanan bucket SLO per menit ke `$MOYUNG_FLOW_HOME/logs/slo.jsonl` (dimuat ulang saat start, ditulis tiap 60 detik dan saat shutdown, ukuran dibatasi 2 MB) | `1` |
+| `MOYUNG_FLOW_PROFILE` | `1`: `?_profile=1` pada request non-SSE mengembalikan laporan HTML pyinstrument; `sample:0.02`: profil 2 % request, simpan yang > 200 ms. Butuh extra: `uv sync --extra profile` | mati |
+| `MOYUNG_FLOW_PROFILE_DIR` | folder hasil profil mode `sample` | `$MOYUNG_FLOW_HOME/profiles` |
 | `MF_PERF` | `1` menjalankan suite perf `tests/perf` (sama dengan `pytest --perf`) | - |
 
 Data tersimpan permanen di `MOYUNG_FLOW_HOME`, jadi restart tidak menghapus apa pun.

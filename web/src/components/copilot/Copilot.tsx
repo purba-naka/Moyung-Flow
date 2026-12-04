@@ -18,14 +18,14 @@ import { Markdown } from '../Markdown'
 import { ProposalCard, RunRequestCard, ValidationCard } from './Cards'
 import { pickSuggestions, type Suggestion } from './suggestions'
 
-export type SelectedNode = { id: string; label: string; kind: string }
+import { useCopilotSelection, type SelectedNode } from '../../selection'
+export type { SelectedNode }
 
 type Props = {
   ctx: JobCtx
   seed?: { text: string; n: number } | null
   /** Report of the last run (for suggestions and for the status shown on run request cards). */
   report: RunReport | null
-  selected: SelectedNode | null
   onClearNode: () => void
   onSelectNode: (id: string) => void
 }
@@ -156,7 +156,8 @@ function msgKeys(msgs: (ChatMsg & { failed?: boolean })[]) {
 /** Newest turns shown first; older ones come in pages of this size. */
 const CHAT_PAGE = 40
 
-export function Copilot({ ctx, seed, report, selected, onClearNode, onSelectNode }: Props) {
+export function Copilot({ ctx, seed, report, onClearNode, onSelectNode }: Props) {
+  const selected = useCopilotSelection()
   const { job, reload } = ctx
   const [convKey, setConvKey] = useState(0)
   const log = useAsync(async () => {
