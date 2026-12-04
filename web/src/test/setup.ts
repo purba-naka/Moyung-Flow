@@ -32,3 +32,6 @@ if (!globalThis.matchMedia) {
   })) as unknown as typeof matchMedia
 }
 Element.prototype.scrollIntoView ??= function scrollIntoView() {}
+
+// Lite mode follows the CPU count; pin it so tests do not depend on the machine (CI runners have 2-4 cores).
+Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8, configurable: true })

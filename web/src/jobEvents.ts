@@ -12,13 +12,16 @@ import { manageStream } from './useStreamLifecycle'
 /** Subscribes a job view to its SSE stream (closed in hidden tabs after 60 s, resynced on return). Returns the unsubscribe. */
 export function watchJob(api: typeof Api, id: string, known: { current: string | undefined }, reload: () => void): () => void {
   let t: number | undefined
-  // The event says what the view token is now: if we already hold it, nothing changed for us.
+  let latest: string | undefined
+  // A new stream replays the retained history, each event with the token of its own time. Only the newest event
+  // says what the view is now, so decide once the burst is over: if we already hold that token, nothing changed.
+  const fire = () => { if (latest && latest === known.current) return; reload() }
   const onAny = (ev?: Event) => {
     let token: string | undefined
     try { token = JSON.parse((ev as MessageEvent | undefined)?.data ?? '{}').vtoken } catch { /* no hint */ }
-    if (token && token === known.current) return
+    latest = token
     window.clearTimeout(t)
-    t = window.setTimeout(reload, 50)
+    t = window.setTimeout(fire, 50)
   }
   const onAgent = (kind: 'agent_step' | 'agent_text') => (ev: Event) => {
     try { pushAgentEvent(id, kind, JSON.parse((ev as MessageEvent).data ?? '{}')) } catch { /* malformed */ }
