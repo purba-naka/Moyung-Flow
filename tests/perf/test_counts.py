@@ -82,14 +82,10 @@ def test_run_source_loads_ceiling(client, counts, budgets):
     with counts.window() as w:
         assert client.post("/api/jobs/r/runs").status_code == 202
         wait_idle(client, "r")
-    # today: 2 loads (rebind + engine), 10 connects for a 2-step spec
+    # since moyung 0967ec7 (W2-1/W2-4): 1 load, 1 connect for a 2-step spec
     assert w["source_load"] <= loads and w["duckdb_connect"] <= conns, dict(w)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="W2-4 (plan P2, 01 #4): run loads its source once (rebind result reused by engine)",
-)
 def test_run_loads_source_once(client, counts):
     make_project(client, "r")
     with counts.window() as w:
@@ -119,13 +115,6 @@ def test_validate_connections_per_step_ceiling(client, counts, budgets):
     assert per_step <= budgets["backendCounts"]["validate.connectsPerStep"]["ceiling"], (c2, c12)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "W2-1 (plan P3, 01 #2, upstream moyung): reuse parser connection; "
-        "connects independent of step count"
-    ),
-)
 def test_validate_connections_constant_in_steps(client, counts):
     c2, c12 = (
         _validate_connects(client, counts, "v2", 2),

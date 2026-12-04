@@ -9,16 +9,19 @@
     {"date": "2026-12-03", "key": "bundle.max.cssGz", "old": 18276, "new": 18358, "by": "W3-19", "loosened": true, "reason": "global prefers-reduced-motion rule (+82 B gz), accessibility"},
     {"date": "2026-12-03", "key": "bundle.max.mainJsGz", "old": 131302, "new": 132100, "by": "W3-13/16/18", "loosened": true, "reason": "shared api.ts: LLM breaker state, Retry-After, chat/runs paging, agent progress store (+752 B gz); Diagnostics stays lazy"},
     {"date": "2026-12-03", "key": "bundle.max.cssGz", "old": 18358, "new": 18420, "by": "W3-16", "loosened": true, "reason": "content-visibility rule for long chat items (+52 B gz)"},
-    {"date": "2026-12-03", "key": "bundle.max.mainJsGz", "old": 132100, "new": 131900, "by": "W4-1/2/3", "reason": "main is 131788 after lazy jobEvents/device modules; Copilot and JsonEditor moved out of the Flow chunk"}
+    {"date": "2026-12-03", "key": "bundle.max.mainJsGz", "old": 132100, "new": 131900, "by": "W4-1/2/3", "reason": "main is 131788 after lazy jobEvents/device modules; Copilot and JsonEditor moved out of the Flow chunk"},
+    {"date": "2026-12-04", "key": "backendCounts.run.sourceLoads", "old": 2, "new": 1, "by": "W2-4 (moyung 0967ec7)"},
+    {"date": "2026-12-04", "key": "backendCounts.run.connects.2step", "old": 12, "new": 2, "by": "W2-1 (moyung 0967ec7), observed 1"},
+    {"date": "2026-12-04", "key": "backendCounts.validate.connectsPerStep", "old": 3.5, "new": 0.2, "by": "W2-1 (moyung 0967ec7), observed 0 at 2 and 80 steps"}
   ],
   "backendCounts": {
     "jobsList.sourceLoadsPerProject": {"ceiling": 1, "target": 0, "item": "W1-4", "test": "test_jobs_list_loads_no_sources"},
     "jobsList.connectsPerProject": {"ceiling": 1, "slack": 2, "item": "W1-4"},
     "gates.repeat.sourceLoads": {"ceiling": 1, "target": 0, "item": "W1-4", "test": "test_gates_repeat_is_cached"},
     "gates.repeat.connects": {"ceiling": 2, "target": 0, "item": "W1-4"},
-    "run.sourceLoads": {"ceiling": 2, "target": 1, "item": "W2-4", "test": "test_run_loads_source_once"},
-    "run.connects.2step": {"ceiling": 12, "item": "W2-1"},
-    "validate.connectsPerStep": {"ceiling": 3.5, "target": "c(12) <= c(2)+2", "item": "W2-1", "test": "test_validate_connections_constant_in_steps"},
+    "run.sourceLoads": {"ceiling": 1, "target": 1, "item": "W2-4", "test": "test_run_loads_source_once"},
+    "run.connects.2step": {"ceiling": 2, "item": "W2-1"},
+    "validate.connectsPerStep": {"ceiling": 0.2, "target": "c(12) <= c(2)+2", "item": "W2-1", "test": "test_validate_connections_constant_in_steps"},
     "profile.repeat.sourceLoads": {"ceiling": 1, "target": 0, "item": "W1-6", "test": "test_profile_repeat_loads_nothing"}
   },
   "frontendCounts": {

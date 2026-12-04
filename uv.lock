@@ -1270,7 +1270,7 @@ wheels = [
 [[package]]
 name = "moyung"
 version = "0.1.0"
-source = { git = "https://github.com/purba-naka/Moyung-ETL.git#7b377228537f041c4aab20548672c0e38e31e50b" }
+source = { git = "https://github.com/purba-naka/Moyung-ETL.git#0967ec7ac94c8a5f990cb4c76db28642c577ec3c" }
 dependencies = [
     { name = "duckdb" },
     { name = "openpyxl" },
