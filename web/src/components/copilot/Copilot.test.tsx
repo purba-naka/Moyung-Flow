@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { api, resetApiCache, type ChatMsg, type Gate, type Job, type Proposal, type RunReport } from '../../api'
-import { clearAgentProgress, pushAgentEvent } from '../../agentProgress'
+import { clearAgentProgress, pushAgentDelta, pushAgentEvent } from '../../agentProgress'
 import { mockFetch, type Route } from '../../test/fetchMock'
 import { TooltipProvider } from '../ui/tooltip'
 import { Copilot } from './Copilot'
@@ -434,6 +434,29 @@ describe('wave 3: progress, breaker, paging', () => {
     expect(screen.getByTestId('copilot-working')).toHaveAttribute('aria-live', 'off')
     expect(document.querySelectorAll('[aria-live="polite"]')).toHaveLength(1)
     act(() => clearAgentProgress())
+  })
+
+  it('streams deltas into the live bubble: append by offset, ignore duplicates, reset, no live region', async () => {
+    const { user, fn } = setup()
+    const orig = fn.getMockImplementation()!
+    fn.mockImplementation(async (input, init) => (String(input) === '/api/jobs/rkap/chat' && init?.method === 'POST' ? new Promise<Response>(() => {}) : orig(input, init)))
+    await user.type(await screen.findByRole('textbox', { name: 'Pesan untuk co-pilot' }), 'tulis{Enter}')
+    await screen.findByTestId('copilot-working')
+    act(() => { pushAgentEvent('rkap', 'agent_step', { agent: 'sub:builder', step: 1, max_steps: 5 }) })
+    act(() => { pushAgentDelta('rkap', { agent: 'sub:builder', step: 1, text: 'Halo ', offset: 0 }); pushAgentDelta('rkap', { agent: 'sub:builder', step: 1, text: 'dunia', offset: 5 }) })
+    await waitFor(() => expect(screen.getByTestId('agent-stream')).toHaveTextContent('Halo dunia'))
+    act(() => { pushAgentDelta('rkap', { agent: 'sub:builder', step: 1, text: 'dunia', offset: 5 }) })
+    await new Promise((r) => requestAnimationFrame(() => r(null)))
+    expect(screen.getByTestId('agent-stream')).toHaveTextContent(/^Halo dunia$/)
+    expect(screen.getByTestId('agent-progress')).toHaveTextContent('builder')
+    expect(screen.getByTestId('copilot-working')).toHaveAttribute('aria-live', 'off')
+    expect(document.querySelectorAll('[aria-live="polite"]')).toHaveLength(1)
+    act(() => { pushAgentDelta('rkap', { agent: 'sub:builder', step: 1, reset: true, offset: 0 }) })
+    await waitFor(() => expect(screen.queryByTestId('agent-stream')).toBeNull())
+    act(() => { pushAgentDelta('rkap', { agent: 'sub:builder', step: 1, text: 'Ulang', offset: 0 }) })
+    await waitFor(() => expect(screen.getByTestId('agent-stream')).toHaveTextContent(/^Ulang$/))
+    act(() => clearAgentProgress())
+    await waitFor(() => expect(screen.queryByTestId('agent-stream')).toBeNull())
   })
 
   it('disables Send while the breaker is open and says why', async () => {

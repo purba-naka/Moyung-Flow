@@ -6,7 +6,7 @@ import { KEEP_TABS, keep } from './keepTabs'
 export const LITE_KEEP_TABS = 1
 /** Tabs to keep mounted: 1 in lite mode. */
 keep.max = isLite() ? LITE_KEEP_TABS : KEEP_TABS
-import { clearAgentProgress, pushAgentEvent } from './agentProgress'
+import { clearAgentProgress, pushAgentDelta, pushAgentEvent } from './agentProgress'
 import { manageStream } from './useStreamLifecycle'
 
 /** Subscribes a job view to its SSE stream (closed in hidden tabs after 60 s, resynced on return). Returns the unsubscribe. */
@@ -27,6 +27,8 @@ export function watchJob(api: typeof Api, id: string, known: { current: string |
     for (const k of ['run_finished', 'approved', 'agent_turn', 'spec_saved', 'job_changed', 'resync']) es.addEventListener(k, onAny)
     es.addEventListener('agent_step', onAgent('agent_step'))
     es.addEventListener('agent_text', onAgent('agent_text'))
+    // Live tokens only feed the bubble: no reload hint, never touches `known`.
+    es.addEventListener('agent_delta', (ev) => { try { pushAgentDelta(id, JSON.parse((ev as MessageEvent).data ?? '{}')) } catch { /* malformed */ } })
     es.onerror = () => { api.health().catch(() => {}) }
   }, () => { window.clearTimeout(t); t = window.setTimeout(reload, 0) })
   return () => { window.clearTimeout(t); stop(); clearAgentProgress() }

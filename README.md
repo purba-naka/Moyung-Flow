@@ -51,6 +51,7 @@ Pengaturan dan saat server mulai.
 | `MOYUNG_FLOW_LLM_BREAKER_COOLDOWN_S` | detik breaker terbuka sebelum satu panggilan percobaan (half-open) | `30` |
 | `MOYUNG_FLOW_MAX_RUNS` | jumlah run pipeline bersamaan di seluruh server; sisanya antre (event `run_queued`) | `2` |
 | `MOYUNG_FLOW_PARALLEL_TOOLS` | `1`: tool call read-only dan `spawn_subagent` dalam satu balasan LLM berjalan bersamaan (tool yang mengubah spec tetap serial, hasil kembali sesuai urutan); `0` mematikan | `1` |
+| `MOYUNG_FLOW_STREAM` | `1`: balasan teks orchestrator di-stream (`agent_delta`, efemeral, digabung ~80 ms) sehingga teks muncul sebelum giliran selesai; gagal di tengah stream jatuh kembali ke panggilan biasa; `0` mematikan | `1` |
 | `MOYUNG_FLOW_ORJSON` | `0` mematikan encoder/decoder orjson untuk respons API dan `flow.json` (kembali ke `json` standar) | `1` |
 | `MOYUNG_FLOW_SLO_PERSIST` | `0` mematikan penyimpanan bucket SLO per menit ke `$MOYUNG_FLOW_HOME/logs/slo.jsonl` (dimuat ulang saat start, ditulis tiap 60 detik dan saat shutdown, ukuran dibatasi 2 MB) | `1` |
 | `MOYUNG_FLOW_PROFILE` | `1`: `?_profile=1` pada request non-SSE mengembalikan laporan HTML pyinstrument; `sample:0.02`: profil 2 % request, simpan yang > 200 ms. Butuh extra: `uv sync --extra profile` | mati |

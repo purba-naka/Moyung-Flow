@@ -131,7 +131,7 @@ function Working({ job }: { job: string }) {
         {p ? <span data-testid="agent-progress">{progressLine(p)}</span> : T.working}{' '}
         <span className="font-mono text-xs text-t3" aria-hidden>{s < 60 ? `${s}d` : `${Math.floor(s / 60)}m ${s % 60}d`}</span>
       </div>
-      {p?.text && <div className="line-clamp-3 text-xs text-t3" data-testid="agent-interim">{p.text}</div>}
+      {p?.stream ? <div className="max-h-40 overflow-y-auto whitespace-pre-wrap text-xs text-t3" data-testid="agent-stream">{p.stream}</div> : p?.text && <div className="line-clamp-3 text-xs text-t3" data-testid="agent-interim">{p.text}</div>}
     </div>
   )
 }

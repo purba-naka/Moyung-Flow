@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import bisect
+import collections
 import logging
 import os
 import threading
@@ -18,6 +19,7 @@ from moyung_flow.workspace import Workspace
 log = logging.getLogger("moyung_flow.runner")
 
 LOG_KEEP = 500
+EPHEMERAL_KEEP = 200
 
 
 def max_runs() -> int:
@@ -37,6 +39,8 @@ class Runner:
         self._lock = threading.Lock()
         self._events: dict[str, list[dict]] = {}
         self._next_seq: dict[str, int] = {}
+        self._eph: dict[str, collections.deque] = {}
+        self._eph_seq: dict[str, int] = {}
         self._cond = threading.Condition()
         self._waiters: dict[str, set[tuple[asyncio.AbstractEventLoop, asyncio.Event]]] = {}
         self._run_slots = threading.BoundedSemaphore(max_runs())
@@ -67,6 +71,32 @@ class Runner:
             except RuntimeError:  # loop already closed
                 self.unsubscribe(job_id, loop, ev)
 
+    def emit_ephemeral(self, job_id: str, kind: str, **data: Any) -> None:
+        """Live-only event (token deltas): kept in a small separate ring, never in the replay
+        log, so it cannot evict real events and is not replayed after a reconnect."""
+        with self._cond:
+            n = self._eph_seq.get(job_id, 0)
+            self._eph_seq[job_id] = n + 1
+            self._eph.setdefault(job_id, collections.deque(maxlen=EPHEMERAL_KEEP)).append(
+                {"eseq": n, "kind": kind, "at": time.time(), **data}
+            )
+            waiters = list(self._waiters.get(job_id, ()))
+        for loop, ev in waiters:
+            try:
+                loop.call_soon_threadsafe(ev.set)
+            except RuntimeError:
+                self.unsubscribe(job_id, loop, ev)
+
+    def ephemeral_after(self, job_id: str, eseq: int) -> tuple[list[dict], int]:
+        """(live events with eseq > `eseq`, new cursor). Start from `ephemeral_cursor`."""
+        with self._cond:
+            batch = [e for e in self._eph.get(job_id, ()) if e["eseq"] > eseq]
+            return batch, (batch[-1]["eseq"] if batch else eseq)
+
+    def ephemeral_cursor(self, job_id: str) -> int:
+        with self._cond:
+            return self._eph_seq.get(job_id, 0) - 1
+
     def subscribe(self, job_id: str, loop: asyncio.AbstractEventLoop, ev: asyncio.Event) -> None:
         with self._cond:
             self._waiters.setdefault(job_id, set()).add((loop, ev))
@@ -94,6 +124,8 @@ class Runner:
         with self._cond:
             self._events.pop(job_id, None)
             self._next_seq.pop(job_id, None)
+            self._eph.pop(job_id, None)
+            self._eph_seq.pop(job_id, None)
             waiters = list(self._waiters.pop(job_id, ()))
         for loop, ev in waiters:
             try:

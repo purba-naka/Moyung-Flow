@@ -20,6 +20,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any, Literal
 
 from moyung.tools import JobTools
@@ -100,6 +101,13 @@ def parallel_tools() -> bool:
         "off",
     )
 
+
+def stream_enabled() -> bool:
+    return os.environ.get("MOYUNG_FLOW_STREAM", "1").lower() not in ("0", "false", "no", "off")
+
+
+DELTA_FLUSH_S = 0.08
+DELTA_FLUSH_CHARS = 50
 
 NEVER_FOR_MODELS = frozenset({"run_pipeline"})
 STOP_TOOLS = frozenset({"ask_human", "request_run"})
@@ -238,7 +246,75 @@ class Agent:
         tools["spawn_subagent"] = spawn_subagent
         return tools
 
-    def _call(self, **kwargs: Any) -> Any:
+    def _stream(self, kwargs: dict, tag: str, step: int) -> Any:
+        """Streamed completion folded into the same response shape as a non-streamed one.
+        Text goes out as coalesced ephemeral `agent_delta` events (`offset` = chars so far);
+        tool_call deltas are accumulated by index. Any failure falls back to one plain call,
+        after a `reset` marker if text was already shown. A provider that ignores `stream`
+        and returns a full response is used as is."""
+        sent = 0
+        pending: list[str] = []
+        last = time.monotonic()
+
+        def flush(force: bool = False) -> None:
+            nonlocal sent, last
+            text = "".join(pending)
+            if not text or not (
+                force or len(text) >= DELTA_FLUSH_CHARS or time.monotonic() - last >= DELTA_FLUSH_S
+            ):
+                return
+            pending.clear()
+            self._emit("agent_delta", agent=tag, step=step, text=text, offset=sent)
+            sent += len(text)
+            last = time.monotonic()
+
+        content: list[str] = []
+        calls: dict[int, dict[str, str]] = {}
+        usage: Any = None
+        try:
+            resp = self.completion(**kwargs, stream=True, stream_options={"include_usage": True})
+            if hasattr(resp, "choices"):
+                return resp
+            for chunk in resp:
+                if self._cancelled():
+                    raise _Cancelled
+                if getattr(chunk, "usage", None):
+                    usage = chunk.usage
+                for ch in getattr(chunk, "choices", None) or []:
+                    d = getattr(ch, "delta", None)
+                    if d is None:
+                        continue
+                    if getattr(d, "content", None):
+                        content.append(d.content)
+                        pending.append(d.content)
+                    for tc in getattr(d, "tool_calls", None) or []:
+                        slot = calls.setdefault(
+                            int(getattr(tc, "index", None) or 0),
+                            {"id": "", "name": "", "arguments": ""},
+                        )
+                        fn = getattr(tc, "function", None)
+                        slot["id"] = getattr(tc, "id", None) or slot["id"]
+                        slot["name"] += getattr(fn, "name", None) or ""
+                        slot["arguments"] += getattr(fn, "arguments", None) or ""
+                flush()
+            flush(True)
+        except _Cancelled:
+            raise
+        except Exception:  # noqa: BLE001 - fall back to a plain call
+            log.warning("llm.stream_failed", extra={"model": self.model})
+            if sent or pending or content:
+                self._emit("agent_delta", agent=tag, step=step, reset=True, offset=0)
+            return self.completion(**kwargs)
+        tool_calls = [
+            SimpleNamespace(
+                id=c["id"], function=SimpleNamespace(name=c["name"], arguments=c["arguments"])
+            )
+            for _, c in sorted(calls.items())
+        ]
+        msg = SimpleNamespace(content="".join(content), tool_calls=tool_calls)
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg)], usage=usage)
+
+    def _call(self, _stream: tuple[str, int] | None = None, **kwargs: Any) -> Any:
         """Run one completion on a helper thread so Stop and the turn deadline are seen within
         CANCEL_POLL_S. An abandoned call finishes into the void; its timeout bounds it."""
         box: dict[str, Any] = {}
@@ -246,7 +322,10 @@ class Agent:
 
         def work() -> None:
             try:
-                box["resp"] = self.completion(**kwargs)
+                if _stream is not None:
+                    box["resp"] = self._stream(kwargs, *_stream)
+                else:
+                    box["resp"] = self.completion(**kwargs)
             except BaseException as e:  # noqa: BLE001
                 box["err"] = e
             finally:
@@ -349,6 +428,7 @@ class Agent:
             try:
                 messages_out, tools_out = with_cache_control(self.model, convo, schemas)
                 resp = self._call(
+                    _stream=(tag, step + 1) if tag == "orchestrator" and stream_enabled() else None,
                     model=self.model,
                     messages=messages_out,
                     tools=tools_out,

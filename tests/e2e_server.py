@@ -8,6 +8,7 @@ The fake model reads the last user message:
 - contains "minta run": calls list_files, then request_run, then stops.
 - contains "tanya": calls ask_human (clarify) and stops.
 - contains "sub-agent": spawns an explorer sub-agent that calls list_files.
+- contains "alirkan": answers "Jawaban mengalir pelan" as a slow token stream when stream=True.
 - otherwise: calls job_summary, then answers with markdown that quotes the result.
 """
 
@@ -16,6 +17,7 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
+import time
 from types import SimpleNamespace as NS
 
 import uvicorn
@@ -33,10 +35,21 @@ def _reply(text: str = "", calls: list | None = None) -> NS:
     )
 
 
+STREAM_WORDS = ["Jawaban ", "mengalir ", "pelan ", "sekali ", "ke ", "layar."]
+
+
+def _slow_stream():
+    for w in STREAM_WORDS:
+        time.sleep(0.5)
+        yield NS(choices=[NS(delta=NS(content=w, tool_calls=None))], usage=None)
+
+
 def fake_completion(**kw) -> NS:
     msgs = kw["messages"]
     users = [m for m in msgs if m["role"] == "user"]
     last_user = users[-1]["content"].lower() if users else ""
+    if "alirkan" in last_user:
+        return _slow_stream() if kw.get("stream") else _reply("".join(STREAM_WORDS))
     tool_msgs = [m for m in msgs if m["role"] == "tool"]
     after_user = msgs[max(i for i, m in enumerate(msgs) if m["role"] == "user") :]
     done = [m for m in after_user if m["role"] == "tool"]

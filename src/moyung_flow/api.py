@@ -652,7 +652,9 @@ def create_app(
                 model,
                 completion,
                 cancel=cancel,
-                on_event=lambda kind, data: runner.emit(job_id, kind, **data),
+                on_event=lambda kind, data: (
+                    runner.emit_ephemeral if kind == "agent_delta" else runner.emit
+                )(job_id, kind, **data),
                 breaker=breaker,
             )
             turn = agent.turn(history[-30:], body.message, context)
@@ -874,9 +876,13 @@ def create_app(
             loop = asyncio.get_running_loop()
             ev = asyncio.Event()
             runner.subscribe(job_id, loop, ev)
+            eseq = runner.ephemeral_cursor(job_id)
             try:
                 while True:
                     ev.clear()
+                    live, eseq = runner.ephemeral_after(job_id, eseq)
+                    for e in live:
+                        yield {"event": e["kind"], "data": json.dumps(e)}
                     batch, gap = runner.snapshot_after(job_id, seq)
                     if gap:
                         yield {
@@ -888,7 +894,7 @@ def create_app(
                         seq = e["seq"]
                         telemetry.observe_sse_lag(max(0.0, now - e["at"]))
                         yield {"event": e["kind"], "id": str(seq), "data": json.dumps(e)}
-                    if not batch:
+                    if not batch and not live:
                         try:
                             await asyncio.wait_for(ev.wait(), 15)
                         except TimeoutError:
