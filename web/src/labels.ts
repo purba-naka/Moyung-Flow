@@ -121,6 +121,8 @@ export const COPILOT_TEXT = {
   suggestionsHeading: 'Coba tanyakan',
   placeholder: 'Tanya atau minta perubahan…',
   hint: 'Enter kirim · Shift+Enter baris baru',
+  planFirst: 'Rencana dulu',
+  planFirstTip: 'Sebelum membangun pipeline, co-pilot menunjukkan rencana singkat dan menunggu Anda menjawab "Lanjut". Permintaan kecil tetap langsung dikerjakan.',
   send: 'Kirim',
   stop: 'Berhenti',
   newConversation: 'Percakapan baru',

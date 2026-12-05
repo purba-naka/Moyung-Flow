@@ -248,8 +248,8 @@ export const api = {
   runsPage: (id: string, limit = 50, before?: number) =>
     call<RunsPage>('GET', `${j(id)}/runs?limit=${limit}${before == null ? '' : `&before=${before}`}`),
   chatLog: (id: string) => call<ChatMsg[]>('GET', `${j(id)}/chat`),
-  chat: (id: string, message: string, context?: ChatContext) =>
-    call<{ reply: string; stopped: string; trace: TraceItem[]; run_request: RunRequest | null; tokens: number; proposal: Proposal | null }>('POST', `${j(id)}/chat`, { message, context }),
+  chat: (id: string, message: string, context?: ChatContext, planFirst?: boolean) =>
+    call<{ reply: string; stopped: string; trace: TraceItem[]; run_request: RunRequest | null; tokens: number; proposal: Proposal | null }>('POST', `${j(id)}/chat`, { message, context, ...(planFirst === undefined ? {} : { plan_first: planFirst }) }),
   stopChat: (id: string) => call<{ stopped: boolean }>('POST', `${j(id)}/chat/stop`),
   applyProposal: (id: string, pid: string) => call<ToolResult & { version: number }>('POST', `${j(id)}/proposals/${pid}/apply`),
   rejectProposal: (id: string, pid: string) => call<{ status: string }>('POST', `${j(id)}/proposals/${pid}/reject`),

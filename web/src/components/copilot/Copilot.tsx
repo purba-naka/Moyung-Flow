@@ -4,12 +4,13 @@ import { progressLine, useAgentProgress } from '../../agentProgress'
 import { Tip } from '@/components/tip'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/utils'
 import { api, llmStatus, type ChatContext, type ChatMsg, type ConversationInfo, type Proposal, type RunReport } from '../../api'
 import { COPILOT_TEXT as T } from '../../labels'
-import { fmtTime, toastError, useAsync, useNow } from '../../lib'
+import { fmtTime, toastError, useAsync, useNow, useStoredFlag } from '../../lib'
 import type { JobCtx } from '../../route'
 import { normalizeNotices } from '../../runModel'
 import { Loading } from '../../ui'
@@ -209,6 +210,7 @@ export function Copilot({ ctx, seed, report, onClearNode, onSelectNode }: Props)
     [job.spec_version, job.files.length, report, notices, selected],
   )
 
+  const [planFirst, setPlanFirst] = useStoredFlag('copilot-plan-first')
   const context = (): ChatContext => ({
     ...(job.runs.at(-1)?.ref ? { run: job.runs.at(-1)!.ref! } : {}),
     ...(selected ? { node_id: selected.id, node_label: selected.label, node_kind: selected.kind } : {}),
@@ -224,7 +226,7 @@ export function Copilot({ ctx, seed, report, onClearNode, onSelectNode }: Props)
     setBusy(true)
     let ok = false
     try {
-      await api.chat(job.id, message, context())
+      await api.chat(job.id, message, context(), planFirst)
       ok = true
     } catch (x) {
       toastError(x)
@@ -330,7 +332,16 @@ export function Copilot({ ctx, seed, report, onClearNode, onSelectNode }: Props)
           )}
         </div>
         {llmOpen && <p className="m-0 text-caption text-warning" role="status" data-testid="llm-open">{T.llmOpen}{llm?.retryAfter ? ` Coba lagi dalam ${llm.retryAfter} d.` : llm?.cooldown_s ? ` Coba lagi sekitar ${llm.cooldown_s} d.` : ''}</p>}
-        <p className="m-0 text-caption text-t2">{T.hint}</p>
+        <div className="flex items-center justify-between gap-2">
+          <Tip content={T.planFirstTip}>
+            <label className="flex cursor-pointer items-center gap-1.5 text-caption text-t2">
+              <Checkbox checked={planFirst ?? false} onCheckedChange={(v) => setPlanFirst(v === true)} disabled={busy} aria-describedby="copilot-plan-first-tip" />
+              {T.planFirst}
+            </label>
+          </Tip>
+          <span id="copilot-plan-first-tip" className="sr-only">{T.planFirstTip}</span>
+          <p className="m-0 text-caption text-t2">{T.hint}</p>
+        </div>
       </form>
     </div>
   )

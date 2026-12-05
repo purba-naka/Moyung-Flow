@@ -76,6 +76,23 @@ describe('empty state', () => {
     expect((req.body as { message: string }).message).toContain('5 kolom angka sumber')
   })
 
+  it('"Rencana dulu" is sent only once chosen, and remembered', async () => {
+    localStorage.removeItem('mf-flag:copilot-plan-first')
+    const ok = { reply: 'ok', stopped: 'answer', trace: [], run_request: null, tokens: 1, proposal: null }
+    const { user, calls } = setup({ routes: [{ method: 'POST', path: '/api/jobs/rkap/chat', body: ok }] })
+    const box = await screen.findByRole('checkbox', { name: 'Rencana dulu' })
+    expect(box).not.toBeChecked()
+    await user.type(screen.getByLabelText('Pesan untuk co-pilot'), 'satu{Enter}')
+    await waitFor(() => expect(posts(calls, '/api/jobs/rkap/chat')).toHaveLength(1))
+    expect(posts(calls, '/api/jobs/rkap/chat')[0].body).not.toHaveProperty('plan_first')
+    await user.click(box)
+    await user.type(screen.getByLabelText('Pesan untuk co-pilot'), 'dua{Enter}')
+    await waitFor(() => expect(posts(calls, '/api/jobs/rkap/chat')).toHaveLength(2))
+    expect(posts(calls, '/api/jobs/rkap/chat')[1].body).toMatchObject({ message: 'dua', plan_first: true })
+    expect(localStorage.getItem('mf-flag:copilot-plan-first')).toBe('1')
+    localStorage.removeItem('mf-flag:copilot-plan-first')
+  })
+
   it('a project without a spec offers to build one from its files', async () => {
     setup({ job: job({ spec_version: null, runs: [] }), report: null })
     expect(await screen.findByRole('button', { name: 'Buat pipeline dari file ini' })).toBeInTheDocument()
