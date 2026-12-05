@@ -275,6 +275,46 @@ def test_history_and_system_prompt_are_passed_through(tools):
     assert sent["messages"][1:] == [*history, {"role": "user", "content": "new"}]
 
 
+def test_brief_puts_files_columns_and_step_types_up_front(tools, monkeypatch):
+    monkeypatch.setenv("MOYUNG_FLOW_BRIEF", "1")
+    script = Script(reply("now"))
+    Agent(tools, "m", script).turn([], "new")
+    user = script.sent[0]["messages"][-1]["content"]
+    assert user.startswith("[Job brief]") and user.endswith("[/Job brief]\n\nnew")
+    assert "Qty" in user and "step types:" in user and "filter" in user
+
+
+def test_a_failing_lookup_is_left_out_of_the_brief(tools, monkeypatch):
+    monkeypatch.setenv("MOYUNG_FLOW_BRIEF", "1")
+
+    def boom(*a, **k):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(tools, "workbook_map", boom)
+    script = Script(reply("now"))
+    assert Agent(tools, "m", script).turn([], "new").reply == "now"
+    assert "step types:" in script.sent[0]["messages"][-1]["content"]
+
+
+def test_near_the_step_limit_the_model_is_told_to_wrap_up_once(tools):
+    loop = Script(*[reply(calls=[call("list_files", {}, f"c{i}")]) for i in range(5)])
+    Agent(tools, "m", loop, max_steps=5).turn([], "x")
+    msgs = loop.sent[-1]["messages"]
+    wraps = [i for i, m in enumerate(msgs) if "close to its" in str(m.get("content"))]
+    assert len(wraps) == 1
+    assert sum(m["role"] == "assistant" for m in msgs[: wraps[0]]) == 2
+
+
+def test_a_valid_proposal_survives_the_step_limit_with_a_useful_reply(tools):
+    save = call("save_spec", {"spec_json": json.dumps(SPEC), "note": "n"}, "s")
+    loop = Script(
+        reply(calls=[save]), *[reply(calls=[call("list_files", {}, f"c{i}")]) for i in range(3)]
+    )
+    turn = Agent(tools, "m", loop, max_steps=3).turn([], "x")
+    assert turn.stopped == "max_steps" and turn.proposal
+    assert "lolos validasi" in turn.reply and "Apply" in turn.reply
+
+
 def test_max_steps_reports_no_reply(tools):
     loop = Script(*[reply(calls=[call("list_files", {}, f"c{i}")]) for i in range(2)])
     turn = Agent(tools, "m", loop, max_steps=2).turn([], "x")
@@ -445,3 +485,15 @@ def test_subagent_events_stay_tagged(tools):
     agent.turn([], "go")
     assert ("agent_step", "sub:loader") in events
     assert ("agent_step", "orchestrator") in events
+
+
+def test_main_sheets_put_the_same_shape_group_first():
+    from moyung_flow.agent import _main_sheets
+
+    m = (
+        "F1 5 sheets. id|name|used|cells|regions|formula%|role\n"
+        "F1.S1|Notes|A1:C4|68|1|0|source\n"
+        "F1.S2|Big|A1:Z900|20.5k|1|0|source\n"
+        "F1.S3|2026-01-02|A1:AA555|13.2k|1|0|source|+2 same shape: F1.S3..F1.S5, name_regex x\n"
+    )
+    assert _main_sheets(m, "F1") == ["2026-01-02", "Big", "Notes"]

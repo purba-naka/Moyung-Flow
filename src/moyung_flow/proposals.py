@@ -81,7 +81,7 @@ class Staged:
         self.validation = {"ok": bool(check.get("ok")), "text": str(check.get("text", ""))}
         if not check.get("ok"):
             why = str(check.get("text") or check.get("error") or "")
-            return {"saved": False, "proposed": False, "text": "not proposed\n" + why}
+            return {"saved": False, "proposed": False, "text": "not proposed\n" + _tail(why)}
         self.working = text
         if note.strip():
             self.notes.append(note.strip())
@@ -90,7 +90,7 @@ class Staged:
             "proposed": True,
             "text": (
                 "proposed, NOT saved: the person decides with Apply or Reject. get_spec and "
-                "validate_spec now show your proposal.\n" + str(check.get("text", ""))
+                "validate_spec now show your proposal.\n" + _tail(str(check.get("text", "")))
             ),
         }
 
@@ -155,6 +155,31 @@ class Staged:
             "changes": spec_changes(self.before, self.working),
             "validation": self.validation or {"ok": True, "text": ""},
         }
+
+
+VALIDATE_TABLES = 4
+
+
+def _tail(report: str) -> str:
+    """Every problem line, but only the last few table listings: the model needs what is wrong
+    and the columns of what it just built, not every table of a long pipeline again."""
+    lines = report.splitlines()
+    tables = [i for i, ln in enumerate(lines) if _is_table(ln)]
+    cut = len(tables) - VALIDATE_TABLES
+    if cut <= 0:
+        return report
+    hidden = set(tables[:cut])
+    out = [ln for i, ln in enumerate(lines) if i not in hidden]
+    out.insert(1, f"  ({cut} earlier tables not shown)")
+    return "\n".join(out)
+
+
+def _is_table(line: str) -> bool:
+    """`  name: col, col` (a table and its columns), not `  steps.x: problem`."""
+    if not line.startswith("  ") or line.startswith("   "):
+        return False
+    name, sep, _ = line.strip().partition(": ")
+    return bool(sep) and "." not in name and " " not in name
 
 
 _NOTE = (

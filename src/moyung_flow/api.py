@@ -104,6 +104,7 @@ class Answer(BaseModel):
 class Chat(BaseModel):
     message: str
     context: dict[str, str] | None = None
+    plan_first: bool | None = None
 
 
 def _context_line(job_id: str, version: int | None, ctx: dict[str, str] | None) -> str:
@@ -237,6 +238,24 @@ def create_app(
             return ws.tools(job_id)
         except WorkspaceError as e:
             raise HTTPException(404, str(e)) from None
+
+    warm_slot = threading.Semaphore(1)
+
+    def _warm_brief(job_id: str, file_id: str) -> None:
+        """Build the co-pilot's brief for a new workbook in the background, so its first turn
+        reads the map, regions and profiles from cache (a 160-sheet xlsx costs ~10s cold, <1s
+        warm). Best effort; never fails an upload."""
+        if not file_id.lower().endswith((".xlsx", ".xlsm", ".xls")):
+            return
+
+        def work() -> None:
+            with warm_slot:
+                try:
+                    Agent(ws.tools(job_id), model)._brief()
+                except Exception:  # noqa: BLE001
+                    telemetry.log.warning("upload.warm_failed", extra={"job_id": job_id})
+
+        threading.Thread(target=work, daemon=True, name="warm-map").start()
 
     def ok(result: dict) -> dict:
         if "error" in result:
@@ -485,9 +504,11 @@ def create_app(
         except UploadError as e:
             raise HTTPException(422, str(e)) from None
         try:
-            return ok(t.add_file(file_id, file.filename or file_id, role))
+            result = ok(t.add_file(file_id, file.filename or file_id, role))
         finally:
             changed(job_id)
+        _warm_brief(job_id, file_id)
+        return result
 
     @app.get("/api/jobs/{job_id}/flow")
     def flow(job_id: JobId) -> dict:
@@ -656,6 +677,7 @@ def create_app(
                     runner.emit_ephemeral if kind == "agent_delta" else runner.emit
                 )(job_id, kind, **data),
                 breaker=breaker,
+                plan_first=body.plan_first,
             )
             turn = agent.turn(history[-30:], body.message, context)
         finally:

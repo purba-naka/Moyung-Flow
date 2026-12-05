@@ -165,6 +165,16 @@ def test_the_agent_never_gets_run_pipeline_and_a_run_request_waits_for_a_person(
     assert len(c.get("/api/jobs/j1/chat").json()) == 2
 
 
+def test_plan_first_is_chosen_per_message(make):
+    script = Script(reply("Rencana: 1. ... Lanjut?"), reply("ok"))
+    c = make(script)
+    job(c)
+    c.post("/api/jobs/j1/chat", json={"message": "buat pipeline", "plan_first": True})
+    c.post("/api/jobs/j1/chat", json={"message": "buat pipeline"})
+    assert "Plan first" in str(script.sent[0]["messages"][0]["content"])
+    assert "Plan first" not in str(script.sent[1]["messages"][0]["content"])
+
+
 def test_ask_human_stops_the_turn(make):
     script = Script(reply(calls=[call("ask_human", {"kind": "clarify", "question": "Qty?"})]))
     c = make(script)

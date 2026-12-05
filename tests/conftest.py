@@ -28,6 +28,9 @@ def _hermetic_config_env():
     saved = dict(os.environ)
     for name in _CONFIG_VARS:
         os.environ.pop(name, None)
+    # Scripted tests assert exact messages and tool lists; brief and synth have their own tests.
+    os.environ["MOYUNG_FLOW_BRIEF"] = "0"
+    os.environ["MOYUNG_FLOW_SYNTH"] = "0"
     yield
     os.environ.clear()
     os.environ.update(saved)

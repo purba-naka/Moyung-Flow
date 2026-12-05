@@ -15,6 +15,7 @@ import contextvars
 import json
 import logging
 import os
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -106,6 +107,90 @@ def stream_enabled() -> bool:
     return os.environ.get("MOYUNG_FLOW_STREAM", "1").lower() not in ("0", "false", "no", "off")
 
 
+SYNTH_HINT = """When the request needs real cleaning of a workbook table (many same-shape sheets
+stacked, Total rows, text such as '-' or decimal commas in numbers, column groups such as
+UREA|x, NPK|x to turn into rows), use synthesize_table instead of writing those steps: one
+call gives a checked, clean long table and never mis-parses numbers. It always reads every
+same-shape sheet, so for a plain pick (one sheet, some columns, a filter) write the spec with
+save_spec as usual: that is faster. Give it a working name such
+as <table>_clean, not the final output name. Pass target_json only to change the drafted
+columns. Then finish with ONE edit_spec that adds the steps the person asked for, points the
+final output at the last one and drops the working output, for example:
+{"steps": [{"id": "picked", "node": "filter", "inputs": ["<last synth step>"],
+            "config": {"where": "\"group\" IN ('A', 'B')"}},
+           {"id": "summed", "node": "group_by", "inputs": ["picked"],
+            "config": {"by": ["k1", "k2"], "aggs": [{"name": "total", "fn": "sum",
+                                                      "column": "v"}]}}],
+ "outputs": {"<table>_clean": null, "<final>": {"input": "summed"}}}
+For a wide result (one column per group) add a pivot step; check its fields with node_catalog
+only if you need it. Skip sample_data and get_spec for what synthesize_table reported."""
+
+
+SYNTH_HINT_LITE = """For heavy cleaning of a workbook table (many same-shape sheets, Total rows,
+'-' or decimal commas in numbers, column groups to rows) call synthesize_table, then ONE
+edit_spec for the rest; never write number-cleaning steps yourself."""
+
+
+NEXT_AFTER_SYNTH = (
+    "next: finish with ONE edit_spec. Example (filter, then sum per group; drop or keep "
+    '{out} as you need): {{"steps": [{{"id": "picked", "node": "filter", "inputs": ["{last}"], '
+    '"config": {{"where": "\\"group\\" IN (\'A\', \'B\')"}}}}, {{"id": "summed", "node": '
+    '"group_by", "inputs": ["picked"], "config": {{"by": ["k1", "k2"], "aggs": [{{"name": '
+    '"total", "fn": "sum", "column": "v"}}]}}}}], "outputs": {{"{out}": null, "<final>": '
+    '{{"input": "summed"}}}}}}. Wide result (one column per group): add after it '
+    '{{"id": "wide", "node": "pivot", "inputs": ["summed"], "config": {{"by": ["k1", "k2"], '
+    '"column": "group", "value": "total", "values": ["A", "B"]}}}} and point <final> at it. '
+    "Steps reading each other go in the same patch."
+)
+
+
+PLAN_FIRST = """Plan first: when a message asks to build a new pipeline or to change one in more
+than one place, and the conversation has no plan for it yet, do not call tools. Reply with a
+short numbered plan (3-6 lines: what you will read, clean, compute and output, plus anything
+you assume) and ask "Lanjut?" in the person's language, then stop. When the person agrees,
+build it without asking again. Small edits and questions need no plan."""
+
+
+def plan_first() -> bool:
+    return os.environ.get("MOYUNG_FLOW_PLAN_FIRST", "0").lower() in ("1", "true", "yes", "on")
+
+
+def _first_lines(e: Exception, n: int = 6) -> str:
+    text = str(e).strip() or type(e).__name__
+    lines = [ln for ln in text.splitlines() if "errors.pydantic.dev" not in ln]
+    return "\n".join(lines[:n])
+
+
+def synth_mode() -> str:
+    """MOYUNG_FLOW_SYNTH: lite (default: tool + short hint), full (adds a long hint and the
+    drafted target to the brief; slower on simple requests) or off."""
+    v = os.environ.get("MOYUNG_FLOW_SYNTH", "lite").lower()
+    if v in ("1", "true", "yes", "on", "full"):
+        return "full"
+    return "lite" if v == "lite" else "off"
+
+
+def synth_enabled() -> bool:
+    return synth_mode() != "off"
+
+
+def brief_enabled() -> bool:
+    return os.environ.get("MOYUNG_FLOW_BRIEF", "1").lower() not in ("0", "false", "no", "off")
+
+
+BRIEF_FILES = 4
+BRIEF_MAP_LIMIT = 40
+BRIEF_MAP_CHARS = 4000
+BRIEF_SHEETS = 3
+
+WRAP_UP_AT = 0.5
+WRAP_UP_STEPS = 3
+WRAP_UP = (
+    "[system] This turn is close to its step/token limit. Stop exploring now: if you have a "
+    "workable spec, save_spec it (it validates) and answer in two lines, listing anything you "
+    "could not check as open questions."
+)
+
 DELTA_FLUSH_S = 0.08
 DELTA_FLUSH_CHARS = 50
 
@@ -124,7 +209,27 @@ sees the difference and applies or rejects it, so validate your proposal with va
 then say in one or two lines what you propose and why.
 When several lookups or sub-agents are independent, request them in one reply (parallel
 tool calls); they run at the same time.
-Answer in the person's language. Report numbers from tools, never guesses."""
+Answer in the person's language. Report numbers from tools, never guesses.
+Be fast: the message may start with a [Job brief] that already holds the job summary, the
+files with their columns and first rows, and the step types. Do not call job_summary,
+list_files, workbook_map or node_catalog for what the brief shows; when the request is clear,
+go straight to save_spec. save_spec already validates, so skip a separate validate_spec unless
+you changed something after it. Spec shape:
+{"sources": {"<name>": {"kind": "csv", "file_role": "<role>"}},
+ "steps": [{"id": "<id>", "node": "<type>", "inputs": ["<source or step id>"],
+            "config": {...}}],
+ "outputs": {"<name>": {"input": "<step id>"}}}
+For Excel, the brief's "source for <region>" lines are ready-made source configs: copy one and
+add "kind": "excel". A header of several rows gives column names joined by "|" (e.g.
+"UREA|STOK FISIK (ON HAND)"). When the person wants one sheet, use {"sheet": {"name": ...}}
+rather than reading every sheet and filtering: it is much faster to run.
+The brief's profile of a region (column types, ranges, odd values, Total rows) covers most data
+questions. When you still need to check the data, first list every question you have (odd
+values, Total rows, empty keys, decimal commas, every column involved) and ask them all in ONE
+reply of parallel lookups, up to 8. Each extra round costs the person several seconds; do at
+most two rounds of checks, then propose and name anything left unchecked.
+If you are unsure of a step's config fields, call node_catalog with that node first.
+{synth}"""
 
 SUB_PROMPT = """You are a {role} sub-agent of Moyung Flow. Do only this task, with only your
 tools, then reply with a short structured summary (findings, ids, what you changed, open
@@ -171,7 +276,9 @@ class Agent:
         cancel: threading.Event | None = None,
         on_event: Callable[[str, dict], None] | None = None,
         breaker: Breaker | None = None,
+        plan_first: bool | None = None,
     ) -> None:
+        self.plan_first = plan_first
         self.on_event = on_event
         self.breaker = breaker
         self.tools = tools
@@ -244,7 +351,63 @@ class Agent:
 
         tools["request_run"] = request_run
         tools["spawn_subagent"] = spawn_subagent
+        if synth_enabled():
+            tools["synthesize_table"] = self._synthesize_tool(tools)
         return tools
+
+    def _synthesize_tool(self, tools: dict[str, Callable]) -> Callable[..., dict]:
+        def synthesize_table(file: str, region: str, output: str, target_json: str = "") -> dict:
+            """Build a clean table from one region of a workbook in a second, without writing
+            the steps yourself: it fills merged labels, drops Total rows, unpivots repeated
+            column groups (A|x, B|x -> one row per group), casts types (text such as '-'
+            becomes empty) and reads every same-shape sheet with its name in source_sheet.
+            It tries candidates by running them. `region` = region id (F1.S4.R1); `output` =
+            output table name; `target_json` = optional moyung synth Target {"name",
+            "columns": [{"name","type","hints","from_header"}], "grain", "decimal"}; empty =
+            the drafted target of the brief. The result becomes your proposal: then add
+            steps (filter, group_by, ...) after its last step with edit_spec."""
+            try:
+                return build(file, region, output, target_json)
+            except Exception as e:  # noqa: BLE001 - a bad call is the model's to fix, not a crash
+                log.warning("synth.failed", extra={"region": region})
+                return {"error": f"synthesize_table: {_first_lines(e)}"}
+
+        def build(file: str, region: str, output: str, target_json: str) -> dict:
+            from moyung.synth import Target, draft_targets, synthesize
+
+            fid, wb = self.tools._book(file)
+            state = self.tools._state
+            stored = state.files[int(fid[1:]) - 1].id
+            role = next((r for r, f in state.roles.items() if f == stored), "")
+            if not role:
+                return {"error": f"{fid} has no role; give the file a role first"}
+            if target_json:
+                target = Target.model_validate(json.loads(target_json))
+            else:
+                drafts = {d["region"]: d for d in draft_targets(wb, fid)}
+                if region not in drafts:
+                    return {"error": f"no drafted target for {region}; known: {', '.join(drafts)}"}
+                target = Target.model_validate(drafts[region]["target"])
+            target = target.model_copy(update={"name": output})
+            report = synthesize(target, wb, fid, answers={"region": region})
+            if report.status != "ok" or report.best is None:
+                return {"text": report.text()[:4000]}
+            spec = json.loads(report.best.spec)
+            for src in spec.get("sources", {}).values():
+                src["file_role"] = role
+            staged = tools["save_spec"](json.dumps(spec), f"synthesized from {region}")
+            steps = [st["id"] for st in spec.get("steps", [])]
+            last = spec["outputs"][output]["input"]
+            lines = str(staged.get("text", staged)).splitlines()
+            keep = lines[:2] + [ln for ln in lines if ln.strip().startswith(last + ":")]
+            preview = "\n".join(json.dumps(r, default=str) for r in report.best.preview[:3])
+            head = f"{report.text()}\nsteps: {', '.join(steps)}; output {output} reads {last}"
+            body = "\n".join(
+                [head, *keep, "preview:", preview, NEXT_AFTER_SYNTH.format(last=last, out=output)]
+            )
+            return {"text": body[:6000]}
+
+        return synthesize_table
 
     def _stream(self, kwargs: dict, tag: str, step: int) -> Any:
         """Streamed completion folded into the same response shape as a non-streamed one.
@@ -351,9 +514,16 @@ class Agent:
         self._staged = Staged(self.tools)
         run_requests: list[dict] = []
         sent = f"{user_message}\n\n[UI context: {context}]" if context else user_message
+        brief = self._brief() if brief_enabled() else ""
+        if brief:
+            sent = f"[Job brief]\n{brief}\n[/Job brief]\n\n{sent}"
         messages = [*history, {"role": "user", "content": sent}]
         result = self._loop(
-            ORCHESTRATOR_PROMPT,
+            ORCHESTRATOR_PROMPT.replace(
+                "{synth}",
+                {"full": SYNTH_HINT, "lite": SYNTH_HINT_LITE}.get(synth_mode(), "")
+                + ("\n" + PLAN_FIRST if self._plan_first() else ""),
+            ),
             messages,
             self._orchestrator_tools(run_requests),
             tag="orchestrator",
@@ -365,7 +535,78 @@ class Agent:
             result.run_request = run_requests[-1]
         result.proposal = self._staged.proposal()
         result.validation = self._staged.validation
+        if result.stopped == "max_steps" and result.proposal:
+            ok = (result.validation or {}).get("ok")
+            result.reply = (
+                (result.reply + "\n\n" if result.reply else "")
+                + "Batas langkah/token tercapai, tetapi usulan spec sudah siap"
+                + (" dan lolos validasi" if ok else " (belum lolos validasi)")
+                + ". Lihat perbedaannya lalu pilih Apply atau Reject."
+            )
         return result
+
+    def _plan_first(self) -> bool:
+        """The person's choice for this message; the server default when they made none."""
+        return plan_first() if self.plan_first is None else self.plan_first
+
+    def _brief(self) -> str:
+        """Summary, file maps and step types up front, so the model can act on its first call
+        instead of spending one round trip per lookup. Any lookup that fails is left out."""
+
+        def text(fn: Callable[..., dict], *args: Any, **kw: Any) -> str:
+            try:
+                r = fn(*args, **kw)
+            except Exception:  # noqa: BLE001 - the brief is a shortcut, never a failure
+                return ""
+            return str(r.get("text", "")) if isinstance(r, dict) and "error" not in r else ""
+
+        parts = [text(self.tools.job_summary)]
+        files = text(self.tools.list_files)
+        rows = [ln.split("|") for ln in files.splitlines() if "|" in ln][:BRIEF_FILES]
+        for row in rows:
+            fid = row[0]
+            role = next((c[5:] for c in row if c.startswith("role ")), "")
+            m = text(self.tools.workbook_map, fid, limit=BRIEF_MAP_LIMIT)
+            if not m:
+                continue
+            parts.append(m[:BRIEF_MAP_CHARS])
+            for sheet in _main_sheets(m, fid):
+                regions = text(self.tools.sheet_regions, file=fid, sheet=sheet)
+                if not regions:
+                    continue
+                parts.append(regions[:BRIEF_MAP_CHARS])
+                for rid, header in _region_ids(regions)[:2]:
+                    if header:
+                        sheet_ref = rid.rsplit(".", 1)[0]
+                        head = text(self.tools.render_range, file=fid, ref=sheet_ref, range=header)
+                        if head:
+                            parts.append(head[:BRIEF_MAP_CHARS])
+                    prof = text(self.tools.profile_region, file=fid, ref=rid)
+                    if prof:
+                        parts.append(prof[:BRIEF_MAP_CHARS])
+                    if synth_mode() == "full" and (draft := self._draft(fid, rid)):
+                        parts.append(f"drafted target for {rid} (synthesize_table): {draft}")
+                    src = text(self.tools.source_for_region, region_id=rid, file_role=role)
+                    if src:
+                        parts.append(f"source for {rid}: {src[:1500]}")
+        parts.append("step types:\n" + text(self.tools.node_catalog))
+        return "\n\n".join(p for p in parts if p.strip())
+
+    def _draft(self, fid: str, rid: str) -> str:
+        try:
+            from moyung.synth import draft_targets
+
+            _, wb = self.tools._book(fid)
+            d = next((d for d in draft_targets(wb, fid) if d["region"] == rid), None)
+        except Exception:  # noqa: BLE001 - the brief is a shortcut, never a failure
+            return ""
+        if d is None:
+            return ""
+        cols = [
+            c["name"] + ("(from header)" if c["from_header"] else "") + ":" + c["type"]
+            for c in d["target"]["columns"]
+        ]
+        return f"columns {', '.join(cols)}; grain {d['target']['grain']}; left out {d['left_out']}"
 
     def _cancelled(self) -> bool:
         return self.cancel is not None and self.cancel.is_set()
@@ -409,10 +650,21 @@ class Agent:
         out = Turn()
         convo = [{"role": "system", "content": system}, *messages]
         schemas = [tool_schema(fn, name) for name, fn in tools.items()]
+        nudged = False
         for step in range(self.max_steps):
             if self.cancel is not None and self.cancel.is_set():
                 out.stopped, out.reply = "cancelled", "dihentikan oleh pengguna"
                 return out
+            if (
+                not nudged
+                and step > 0
+                and (
+                    out.tokens > self.token_budget * WRAP_UP_AT
+                    or step >= self.max_steps - WRAP_UP_STEPS
+                )
+            ):
+                nudged = True
+                convo.append({"role": "user", "content": WRAP_UP})
             if out.tokens > self.token_budget:
                 out.stopped, out.reply = "max_steps", "token budget for this turn is used up"
                 return out
@@ -527,6 +779,41 @@ def _normal_call(c: Any) -> ToolCall:
     return ToolCall(
         id=str(getattr(c, "id", "") or ""), name=str(getattr(fn, "name", "") or ""), arguments=args
     )
+
+
+def _main_sheets(workbook_map: str, fid: str) -> list[str]:
+    """Sheets of a workbook map worth detailing in the brief: the first sheet of each group of
+    same-shape sheets (the repeated daily/monthly tab) first, then the biggest single sheets."""
+    sheets = []
+    for ln in workbook_map.splitlines():
+        cols = ln.split("|")
+        if len(cols) < 4 or not cols[0].startswith(f"{fid}.S"):
+            continue
+        cells = cols[3].lower().replace(",", "")
+        scale = {"k": 1e3, "m": 1e6}.get(cells[-1:], 1.0)
+        try:
+            n = float(cells.rstrip("km")) * scale
+        except ValueError:
+            n = 0.0
+        sheets.append(("same shape" in ln, n, cols[1]))
+    sheets.sort(key=lambda s: (s[0], s[1]), reverse=True)
+    return [name for _, _, name in sheets[:BRIEF_SHEETS]]
+
+
+def _region_ids(sheet_regions: str) -> list[tuple[str, str]]:
+    """(region id, header range such as "A1:AA2" or "") per region line of sheet_regions."""
+    out = []
+    for ln in sheet_regions.splitlines():
+        cols = ln.split("|")
+        if len(cols) < 3 or ".R" not in cols[0] or " " in cols[0]:
+            continue
+        header = ""
+        m = re.fullmatch(r"([A-Z]+)(\d+):([A-Z]+)\d+", cols[1])
+        h = re.fullmatch(r"hdr (\d+)(?:-(\d+))?", cols[2])
+        if m and h:
+            header = f"{m[1]}{h[1]}:{m[3]}{h[2] or h[1]}"
+        out.append((cols[0], header))
+    return out
 
 
 def _invoke(tools: dict[str, Callable], name: str, arguments: str) -> dict:
