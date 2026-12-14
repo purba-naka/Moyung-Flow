@@ -58,7 +58,7 @@ describe('empty state', () => {
     const caps = screen.getByRole('list', { name: 'Kemampuan co-pilot' })
     expect(within(caps).getByText('Membaca file · Menulis spec (sebagai usulan) · Memvalidasi')).toBeInTheDocument()
     expect(within(caps).getByText('Tidak menjalankan pipeline: Anda yang menekan Run')).toBeInTheDocument()
-    const cards = screen.getAllByRole('button').filter((b) => b.className.includes('rounded-lg border bg-raised/50'))
+    const cards = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-suggestion'))
     expect(cards.map((c) => c.textContent)).toEqual([
       'Perbaiki 2 peringatan di run terakhir',
       'Baca 243 baris di bawah tabel rkap',

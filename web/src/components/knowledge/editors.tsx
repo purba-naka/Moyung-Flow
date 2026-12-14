@@ -96,7 +96,7 @@ export function MapEditor({ kicker, title, keyLabel, valLabel, value, onSave, on
       </div>
     }>
 
-      <div className="overflow-hidden rounded-lg border bg-surface">
+      <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
         <div className={cn(grid, 'border-b bg-raised/40 px-3 py-2')}>
           <span className={cn(OVER, 'px-2')}>{keyLabel}</span><span className={cn(OVER, 'px-2')}>{valLabel}</span><span />
         </div>
@@ -158,7 +158,7 @@ export function RulesEditor({ value, onSave, onDirty }: EditorProps<string[]>) {
   const undo = () => { if (removed) setRows((x) => [...x.slice(0, removed.at), removed.text, ...x.slice(removed.at)]); setRemoved(null) }
   return (
     <EditorShell kicker="rules" title="Aturan" hint={'Satu aturan per baris, misalnya "baris berlabel Total selalu subtotal".'}>
-      <div className="overflow-hidden rounded-lg border bg-surface">
+      <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
         {rows.length === 0 && (
           <div className="px-4 py-8 text-center">
             <p className="m-0 text-body text-t2">Belum ada aturan.</p>
@@ -192,7 +192,7 @@ export function ReadOnlyList({ kicker, title, rows, empty }: { kicker: string; t
       {rows.length === 0 ? (
         <div className="rounded-lg border border-dashed px-4 py-8 text-center text-body text-t3">{empty}</div>
       ) : (
-        <div className="overflow-hidden rounded-lg border bg-surface">
+        <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
           <table className="w-full border-collapse text-body">
             <tbody className="divide-y">
               {rows.map(([a, b], i) => (

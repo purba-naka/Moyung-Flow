@@ -93,7 +93,7 @@ export function JsonEditor({ job, onClose }: { job: Job; onClose: (saved: boolea
             </Button>
           </DialogFooter>
         </div>
-        <SideBar id="json-validation" label="hasil validasi" side="right" title="Hasil validasi" icon={CheckCircle2} defaultWidth="lg">
+        <SideBar id="json-validation" label="hasil validasi" title="Hasil validasi" icon={CheckCircle2} defaultWidth="lg" className="order-first">
           <div className="min-h-0 flex-1 overflow-auto p-4">
             {result ? (
               <div className={cn('rounded-lg border p-3', result.ok ? 'border-success/35 bg-success/[0.06]' : 'border-error/35 bg-error/[0.06]')} role={result.ok ? undefined : 'alert'}>

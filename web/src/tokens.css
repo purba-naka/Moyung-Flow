@@ -48,16 +48,17 @@
   --node-bg: #171c24;
   --node-bg-hover: #1b212b;
 
-  /* Type scale (px): micro labels, body, data, title. */
-  --fs-micro: 10.5px;
-  --fs-meta: 11px;
+  /* Type scale (px): 12 caption · 13 body · 14 emphasis · 16 title · 20 page title.
+     11px exists only for uppercase overline labels (caps read larger). */
+  --fs-micro: 11px;
+  --fs-meta: 12px;
   --fs-body: 13px;
-  --fs-title: 15px;
+  --fs-title: 16px;
   --track-label: 0.06em;
 
   /* Node geometry */
   --node-w: 208px;
-  --r-node: 8px;
+  --r-node: 10px;
 
   --sans: 'Inter Variable', Inter, system-ui, sans-serif;
   --mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
@@ -68,13 +69,61 @@
   --s4: 16px;
   --s5: 24px;
   --s6: 32px;
-  --r-control: 4px;
-  --r-panel: 6px;
+  /* Radius: 8 controls, 10 panels/cards. */
+  --r-control: 8px;
+  --r-panel: 10px;
   --nav-h: 48px;
-  --ease: 120ms ease-out;
+  --ease: 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --glow-1: #3b6ff5;
+  --glow-2: #8b5cf6;
+  --glow-3: #14b8a6;
 
   color-scheme: dark;
 }
+
+:root[data-theme='light'] {
+  --canvas: #f7f8fa;
+  --canvas-deep: #f1f3f6;
+  --surface: #ffffff;
+  --raised: #f2f4f7;
+  --border: #e4e7ec;
+  --control-border: #cfd4dc;
+  --edge: #a3abb8;
+  --edge-strong: #7c8594;
+  --teal: #0f9488;
+  --primary: #2563eb;
+  --primary-fill: #2563eb;
+  --primary-hover: #1d4fd8;
+  --success: #0f9a6e;
+  --warning: #b7791f;
+  --error: #dc3545;
+  --agent: #7c5cdb;
+  --t1: #111827;
+  --t2: #3f4856;
+  --t3: #6b7280;
+  --grid-dot: #d9dde4;
+  --cat-source: #2f74e8;
+  --cat-step: #7c5cdb;
+  --cat-check: #0f9a6e;
+  --cat-output: #0f9488;
+  --cat-load: #0891b2;
+  --cat-ml: #b7791f;
+  --overlay: #ffffff;
+  --border-strong: #d4d9e1;
+  --node-bg: #ffffff;
+  --node-bg-hover: #fafbfc;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.04);
+  --shadow-pop: 0 12px 32px -8px rgb(16 24 40 / 0.18), 0 0 0 1px rgb(16 24 40 / 0.05);
+  --glow-1: #93b4ff;
+  --glow-2: #c4b5fd;
+  --glow-3: #99f6e4;
+  color-scheme: light;
+}
+
+/* Smooth theme switch without animating every hover transition on load. */
+:root.theme-anim, :root.theme-anim * { transition: background-color 250ms ease, border-color 250ms ease, color 250ms ease !important; }
 
 /* Element-level resets live in a layer so Tailwind utilities (also layered, later) can override them.
    Font size is set on body, not :root, so Tailwind's rem scale stays at 16px. */

@@ -72,6 +72,7 @@ test('Validate button and V shortcut', async ({ page, request }, info) => {
   await page.reload()
   await expect(page.getByText('spec v1')).toBeVisible()
   await expect(page.getByText('Validasi lolos', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Validasi/ })).toBeEnabled()
   await page.keyboard.press('v')
   await expect(page.getByText('Validasi lolos', { exact: true })).toBeVisible()
 })

@@ -38,7 +38,7 @@ export function ExecutionTable({ rows, total }: { rows: ExecRow[]; total: number
     </Tip>
   )
   return (
-    <div className="overflow-hidden rounded-lg border">
+    <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">

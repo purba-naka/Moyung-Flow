@@ -137,7 +137,7 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
       <section className="min-w-0 flex-1 overflow-auto">
         <div className="w-full max-w-5xl px-8 py-6">
           <Step n={1} title="Pemeriksaan sebelum muat" state={ready ? 'done' : 'active'} meta={`${checks.length - blockers.length}/${checks.length} terpenuhi`}>
-            <div className="overflow-hidden rounded-lg border divide-y">
+            <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)] divide-y">
               {checks.map((c) => (
                 <div key={c.key} className={cn('flex items-center gap-3 px-3 py-2.5', !c.ok && 'bg-warning/[0.04]')}>
                   {c.ok ? <CheckCircle2 className="size-4 flex-none text-success" /> : <CircleDashed className="size-4 flex-none text-warning" />}
@@ -199,7 +199,7 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
 
           <Step n={4} title="Riwayat muat" state={job.loads.length ? 'done' : 'todo'} meta={job.loads.length ? `${job.loads.length} catatan` : undefined}>
             {job.loads.length === 0 ? <p className="m-0 text-xs text-t3">Belum ada.</p> : (
-              <div className="overflow-hidden rounded-lg border">
+              <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
                 <Table>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">

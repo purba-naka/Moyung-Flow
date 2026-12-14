@@ -8,8 +8,8 @@ export function LoadPage(ctx: JobCtx) {
   const [tab, setTab] = useState<'load' | 'ml'>('load')
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader kicker={ctx.job.id} title="Muat data" description="Buat rencana SQL untuk warehouse, catat hasilnya, atau siapkan data untuk ML." className="pb-3" />
-      <Tabs value={tab} onChange={setTab} tabs={[['load', 'Muat ke warehouse'], ['ml', 'Persiapan ML']]} />
+      <PageHeader title="Muat data" description="Buat rencana SQL untuk warehouse, catat hasilnya, atau siapkan data untuk ML." className="border-b-0 pb-2" />
+      <Tabs value={tab} onChange={setTab} tabs={[['load', 'Muat ke warehouse'], ['ml', 'Persiapan ML']]} page />
       <div className="flex min-h-0 flex-1">
         {tab === 'load' ? <LoadPanel {...ctx} /> : <MlPanel {...ctx} />}
       </div>

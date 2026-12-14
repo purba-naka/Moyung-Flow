@@ -109,10 +109,12 @@ describe('FlowPage canvas', () => {
     expect(alert).toHaveTextContent('graph gagal')
   })
 
-  it('a rejected last run is shown as an alert linking to approvals', async () => {
-    setup(job({ last_run_error: { at: '2026-11-30T10:00:00Z', text: 'gate after_spec belum disetujui' } }))
+  it('a rejected last run is a toolbar chip whose popover explains it and links to approvals', async () => {
+    const { user } = setup(job({ last_run_error: { at: '2026-11-30T10:00:00Z', text: 'gate after_spec belum disetujui' } }))
+    await user.click(await screen.findByRole('button', { name: /Run terakhir ditolak moyung/ }))
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Run terakhir ditolak moyung')
+    expect(alert).toHaveTextContent('gate after_spec belum disetujui')
     expect(within(alert).getByRole('link', { name: 'Buka Persetujuan' })).toHaveAttribute('href', '#/rkap/approvals')
   })
 })

@@ -77,7 +77,7 @@ export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
 
         {gate.excluded && (
           <Block title="Kolom yang dibuang">
-            <div className="overflow-hidden rounded-lg border">
+            <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
               <table className="w-full border-collapse text-body">
                 <thead className="bg-raised/50 text-left text-caption tracking-wider text-t3 uppercase">
                   <tr><th className="px-3 py-2 font-semibold">Kolom</th><th className="px-3 py-2 font-semibold">Alasan</th></tr>

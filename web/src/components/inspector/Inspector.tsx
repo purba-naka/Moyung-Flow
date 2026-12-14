@@ -13,6 +13,7 @@ import { CATEGORY_LABEL, NodeIcon, STATUS_LABEL } from '../FlowNode'
 import type { FlowNodeCategory, FlowNodeStatus, FlowNodeType } from '../FlowNode'
 import { NodeForm, type Step } from '../NodeForm'
 import { RunPanel } from './RunSummary'
+import { CopilotSlot } from '../copilot/slot'
 
 export type InspectorTab = 'detail' | 'copilot'
 export type InspectorSection = 'config' | 'run'
@@ -34,6 +35,9 @@ type Props = {
   lastRun?: RunSummary
   validation: Validation
   summary: FlowSummary
+  /** Run history of the job (oldest first) for the overview when nothing is selected. */
+  history?: RunSummary[]
+  jobId?: string
   step?: Step
   info?: NodeInfo
   checksOn: CheckResult[]
@@ -67,23 +71,13 @@ export function Inspector(p: Props) {
   const status = view?.data.status ?? 'idle'
   const [copilotOpened, setCopilotOpened] = useState(tab === 'copilot')
   if (tab === 'copilot' && !copilotOpened) setCopilotOpened(true)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
-    <>
-      {node && view ? (
-        <div className="flex items-start gap-2.5 border-b px-4 py-3" style={{ ['--accent' as string]: CAT_VAR[category] }}>
-          <span className="mt-0.5 grid size-7 flex-none place-items-center rounded-md bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] text-[var(--accent)] ring-1 ring-[color-mix(in_srgb,var(--accent)_30%,transparent)] [&>svg]:size-4"><NodeIcon category={category} subkind={view.data.subkind} /></span>
-          <div className="min-w-0 flex-1">
-            <div className="text-micro font-semibold tracking-[0.06em] text-[var(--accent)] uppercase">{CATEGORY_LABEL[category]} · {node.kind}</div>
-            <div className="font-mono text-title leading-snug font-semibold break-all text-t1">{node.label}</div>
-            <Status s={status} className="mt-0.5 text-caption">{STATUS_LABEL[status as FlowNodeStatus]}</Status>
-          </div>
-          <Button variant="ghost" size="icon-sm" className="-mr-1.5 text-t3" aria-label="Batalkan pilihan node" onClick={p.onClose}><X /></Button>
-        </div>
-      ) : null}
+    <CopilotSlot.Provider value={slot}>
       <Tabs
         value={tab}
         onChange={p.onTab}
-        extra={p.extra}
+        extra={<div className="ml-auto flex items-center gap-0.5"><span ref={setSlot} className={tab === 'copilot' ? 'contents' : 'hidden'} />{p.extra}</div>}
         tabs={[
           ['detail', 'Detail'],
           ['copilot', <>Co-pilot{p.requests > 0 && <Badge variant="agent" className="h-[18px] px-1.5 font-mono text-caption">{p.requests}</Badge>}</>],
@@ -91,9 +85,22 @@ export function Inspector(p: Props) {
       />
       <div className="min-h-0 flex-1 overflow-auto">
         {copilotOpened && <div className="h-full" hidden={tab !== 'copilot'}>{p.copilot}</div>}
-        <div hidden={tab === 'copilot'}>{node ? <NodeDetail {...p} node={node} /> : <Overview summary={p.summary} validation={p.validation}><RunBody report={p.report} lastRun={p.lastRun} /></Overview>}</div>
+        <div hidden={tab === 'copilot'}>
+          {node && view ? (
+            <div className="flex items-start gap-2.5 border-b px-4 py-3" style={{ ['--accent' as string]: CAT_VAR[category] }}>
+              <span className="mt-0.5 grid size-7 flex-none place-items-center rounded-md bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] text-[var(--accent)] ring-1 ring-[color-mix(in_srgb,var(--accent)_30%,transparent)] [&>svg]:size-4"><NodeIcon category={category} subkind={view.data.subkind} /></span>
+              <div className="min-w-0 flex-1">
+                <div className="text-micro font-semibold tracking-[0.06em] text-[var(--accent)] uppercase">{CATEGORY_LABEL[category]} · {node.kind}</div>
+                <div className="font-mono text-title leading-snug font-semibold break-all text-t1">{node.label}</div>
+                <Status s={status} className="mt-0.5 text-caption">{STATUS_LABEL[status as FlowNodeStatus]}</Status>
+              </div>
+              <Button variant="ghost" size="icon-sm" className="-mr-1.5 text-t3" aria-label="Batalkan pilihan node" onClick={p.onClose}><X /></Button>
+            </div>
+          ) : null}
+          {node ? <NodeDetail {...p} node={node} /> : <Overview summary={p.summary} validation={p.validation} history={p.history} jobId={p.jobId}><RunBody report={p.report} lastRun={p.lastRun} /></Overview>}
+        </div>
       </div>
-    </>
+    </CopilotSlot.Provider>
   )
 }
 
@@ -188,34 +195,51 @@ function Stat({ label, value }: { label: string; value: string }) {
   return <div className="rounded-lg border bg-canvas px-3 py-2"><div className="text-micro tracking-wider text-t3 uppercase">{label}</div><div className="font-mono text-title font-medium text-t1 tabular-nums">{value}</div></div>
 }
 
-function Overview({ summary, validation, children }: { summary: FlowSummary; validation: Validation; children?: ReactNode }) {
+function Overview({ summary, validation, history = [], jobId, children }: { summary: FlowSummary; validation: Validation; history?: RunSummary[]; jobId?: string; children?: ReactNode }) {
   const byCat = new Map<FlowNodeCategory, number>()
   for (const n of summary.nodes) { const c = n.data.category ?? 'step'; byCat.set(c, (byCat.get(c) ?? 0) + 1) }
   const failed = summary.nodes.filter((n) => n.data.status === 'failed' || n.data.status === 'blocked').length
+  const recent = history.slice(-5).reverse()
+  const stat = (v: ReactNode, l: string, tone?: string) => (
+    <div className="min-w-0"><b className={cn('block text-base leading-tight font-semibold tabular-nums', tone ?? 'text-t1')}>{v}</b><span className="text-caption text-t3">{l}</span></div>
+  )
   return (
     <>
-    <div className="flex flex-col items-center justify-center gap-2 px-6 py-8 text-center">
-      <div className="mb-2 grid size-11 place-items-center rounded-xl border bg-raised text-t3 [&>svg]:size-[22px]"><MousePointerClick /></div>
-      <div className="text-sm font-semibold text-t1">Pilih node</div>
-      <p>Klik node di kanvas untuk melihat konfigurasi, schema keluar, dan hasil run terakhir.</p>
-      {summary.nodes.length > 0 && (
-        <>
-          <div className="mt-4 grid w-full grid-cols-2 gap-2 text-left">
-            <div className="rounded-md border bg-canvas px-3 py-2"><b className="block text-base font-semibold text-t1">{summary.nodes.length}</b><span className="text-caption text-t3">node</span></div>
-            <div className="rounded-md border bg-canvas px-3 py-2"><b className={cn('block text-base font-semibold', summary.waiting ? 'text-warning' : 'text-t1')}>{summary.waiting}</b><span className="text-caption text-t3">persetujuan tertunda</span></div>
-            <div className="rounded-md border bg-canvas px-3 py-2"><b className={cn('block text-base font-semibold', failed ? 'text-error' : 'text-t1')}>{failed}</b><span className="text-caption text-t3">gagal / dilewati</span></div>
-            <div className="rounded-md border bg-canvas px-3 py-2"><b className="block text-base font-semibold text-t1">{summary.lastStatus ?? '-'}</b><span className="text-caption text-t3">run terakhir</span></div>
+      <section className="flex flex-col gap-4 px-4 py-4">
+        <p className="m-0 flex items-center gap-2 text-caption text-t3"><MousePointerClick className="size-3.5 flex-none" aria-hidden /><span><span className="font-medium text-t2">Pilih node</span> di kanvas untuk melihat konfigurasi, schema, dan hasil run.</span></p>
+        {summary.nodes.length > 0 && (
+          <div className="flex flex-col gap-3">
+            <h3 className={OVERLINE}>Ringkasan pipeline</h3>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+              {stat(summary.nodes.length, 'node')}
+              {stat(failed, 'gagal / dilewati', failed ? 'text-error' : undefined)}
+              {stat(summary.waiting, 'persetujuan tertunda', summary.waiting ? 'text-warning' : undefined)}
+              {stat(summary.lastStatus ?? '-', 'run terakhir')}
+            </div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-caption text-t2">
+              {[...byCat].map(([c, n]) => (
+                <span key={c} className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: CAT_VAR[c] }} aria-hidden />{n} {CATEGORY_LABEL[c].toLowerCase()}</span>
+              ))}
+            </div>
           </div>
-          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-            {[...byCat].map(([c, n]) => (
-              <Badge key={c} variant="outline" className="gap-1.5 border-border text-t2"><span className="size-2 rounded-full" style={{ background: CAT_VAR[c] }} />{n} {CATEGORY_LABEL[c].toLowerCase()}</Badge>
-            ))}
+        )}
+        {validation && <Callout tone={validation.ok ? 'success' : 'error'} className="w-full text-left"><pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{validation.text}</pre></Callout>}
+        {recent.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center"><h3 className={OVERLINE}>Riwayat run</h3>{jobId && <a href={`#/${encodeURIComponent(jobId)}/runs`} className="ml-auto text-caption">Semua</a>}</div>
+            <ul className="m-0 flex list-none flex-col p-0">
+              {recent.map((r, k) => (
+                <li key={k} className="flex items-center gap-2 py-1 text-caption">
+                  <Status s={r.status === 'ok' ? 'ok' : r.status === 'failed' ? 'failed' : 'partial'}>{r.ref ?? '-'}</Status>
+                  <span className="text-t3">{r.status}</span>
+                  <span className="ml-auto font-mono text-t3 tabular-nums">{fmtDur(r.seconds)}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-        </>
-      )}
-      {validation && <Callout tone={validation.ok ? 'success' : 'error'} className="mt-4 w-full text-left"><pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{validation.text}</pre></Callout>}
-    </div>
-    <CardGrid><Fold id="run" title="Run terakhir (pipeline)" wide>{children}</Fold></CardGrid>
+        )}
+      </section>
+      <CardGrid><Fold id="run" title="Run terakhir (pipeline)" wide>{children}</Fold></CardGrid>
     </>
   )
 }

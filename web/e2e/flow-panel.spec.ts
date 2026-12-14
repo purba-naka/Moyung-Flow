@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { goJob, jobWithSpec, jobId, node } from './helpers'
 
-test('sidebar bisa di-resize dan dipindah, node tidak berkedip saat digeser', async ({ page, request }, info) => {
+test('sidebar di kiri bisa di-resize, node tidak berkedip saat digeser', async ({ page, request }, info) => {
   const id = jobId(info)
   await jobWithSpec(request, id)
   await goJob(page, id)
@@ -12,7 +12,7 @@ test('sidebar bisa di-resize dan dipindah, node tidak berkedip saat digeser', as
   const g = (await grip.boundingBox())!
   await page.mouse.move(g.x + 3, g.y + 200)
   await page.mouse.down()
-  await page.mouse.move(g.x - 117, g.y + 200, { steps: 6 })
+  await page.mouse.move(g.x + 123, g.y + 200, { steps: 6 })
   await page.mouse.up()
   const w1 = (await side.boundingBox())!.width
   expect(w1).toBeGreaterThan(w0 + 80)
@@ -20,10 +20,9 @@ test('sidebar bisa di-resize dan dipindah, node tidak berkedip saat digeser', as
   expect((await page.getByRole('complementary', { name: 'Panel samping' }).boundingBox())!.width).toBeCloseTo(w1, 0)
 
   await grip.focus()
-  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowLeft')
   expect((await side.boundingBox())!.width).toBeLessThan(w1)
 
-  await page.getByRole('button', { name: 'Pindahkan panel samping' }).click()
   expect((await side.boundingBox())!.x).toBeLessThan((await page.locator(".flow-wrap").boundingBox())!.x)
 
   const n = node(page, (await page.locator('.react-flow__node').first().getAttribute('data-id'))!)

@@ -10,7 +10,7 @@ export function CanvasBar({ minimap, onMinimap, dirty, onAutoLayout, density, on
   const { zoom } = useViewport()
   const fit = () => rf.fitView({ ...FIT_VIEW, duration: 250 })
   return (
-    <div className="flex items-center gap-0.5 rounded-lg border bg-surface/90 p-[3px] shadow-xl shadow-black/35 backdrop-blur" role="toolbar" aria-label="Kontrol kanvas">
+    <div className="flex items-center gap-0.5 rounded-lg border bg-surface/90 p-[3px] shadow-[var(--shadow-pop)] backdrop-blur" role="toolbar" aria-label="Kontrol kanvas">
       <Tip content="Perkecil" side="top"><Button variant="ghost" size="icon-sm" className="size-7 text-t2" onClick={() => rf.zoomOut({ duration: 150 })} aria-label="Perkecil"><Minus /></Button></Tip>
       <span className="min-w-[38px] text-center font-mono text-caption text-t3" aria-live="polite">{Math.round(zoom * 100)}%</span>
       <Tip content="Perbesar" side="top"><Button variant="ghost" size="icon-sm" className="size-7 text-t2" onClick={() => rf.zoomIn({ duration: 150 })} aria-label="Perbesar"><Plus /></Button></Tip>

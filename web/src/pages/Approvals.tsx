@@ -1,3 +1,4 @@
+import { SelHighlight } from '@/components/fx'
 import { CheckCircle2, Inbox, ShieldCheck } from 'lucide-react'
 import { SideBar } from '@/components/SideBar'
 import { useState } from 'react'
@@ -36,10 +37,11 @@ export function ApprovalsPage({ job, gates, reload }: JobCtx) {
                 aria-selected={on}
                 onClick={() => setSel(it.key)}
                 className={cn(
-                  'group flex w-full cursor-pointer gap-3 rounded-md border border-transparent p-2.5 text-left transition-colors',
-                  on ? 'border-border bg-raised' : 'hover:bg-raised/60',
+                  'group relative isolate flex w-full cursor-pointer gap-3 rounded-lg p-2.5 text-left transition-colors',
+                  !on && 'hover:bg-raised/60',
                 )}
               >
+                {on && <SelHighlight id="appr-sel" />}
                 <span className={cn('mt-0.5 grid size-7 flex-none place-items-center rounded-md', meta.tone)}><Icon className="size-4" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
@@ -80,7 +82,7 @@ export function ApprovalsPage({ job, gates, reload }: JobCtx) {
       <section className="flex min-w-0 flex-1 flex-col">
         {!current ? (
           <>
-            <PageHeader kicker={job.id} title="Tidak ada yang menunggu" description="Gate dari moyung, pertanyaan agent, dan permintaan run akan muncul di sini." />
+            <PageHeader title="Tidak ada yang menunggu" description="Gate dari moyung, pertanyaan agent, dan permintaan run akan muncul di sini." />
             <div className="grid flex-1 place-items-center p-8">
               <span className="grid size-11 place-items-center rounded-xl border bg-raised text-t3"><Inbox className="size-5" /></span>
             </div>

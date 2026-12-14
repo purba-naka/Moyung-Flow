@@ -58,7 +58,7 @@ describe('App routing', () => {
     start(hash)
     await waitFor(() => expect(tabLink(tab)).toHaveAttribute('aria-current', 'page'))
     expect(tabLink('Persetujuan')).toHaveAttribute('href', '#/rkap/approvals')
-    expect(await screen.findByLabelText('2 menunggu')).toHaveTextContent('2')
+    expect(await screen.findByText('Menunggu 2 persetujuan')).toHaveTextContent('2')
   })
 
   it('every job tab link has a name and only one is current', async () => {
@@ -90,13 +90,13 @@ describe('App routing', () => {
     const listeners: Record<string, () => void> = {}
     vi.stubGlobal('EventSource', class { url = ''; addEventListener(k: string, fn: () => void) { listeners[k] = fn } close() {} })
     const { fn } = start('#/rkap/runs')
-    await screen.findByLabelText('2 menunggu')
+    await screen.findByText('Menunggu 2 persetujuan')
     const orig = fn.getMockImplementation()!
     fn.mockImplementation(async (input, init) => (String(input) === '/api/jobs/rkap/view' ? new Response(JSON.stringify({ detail: 'server mati' }), { status: 500 }) : orig(input, init)))
     act(() => listeners.run_finished())
     const banner = (await screen.findByText('Gagal menyegarkan data.', {}, { timeout: 2000 })).closest('[role="alert"]') as HTMLElement
     expect(banner).toHaveTextContent('server mati')
-    expect(screen.getByLabelText('2 menunggu')).toBeInTheDocument()
+    expect(screen.getByText('Menunggu 2 persetujuan')).toBeInTheDocument()
     fn.mockImplementation(orig)
     await userEvent.click(within(banner).getByRole('button', { name: 'Coba lagi' }))
     await waitFor(() => expect(screen.queryByText('Gagal menyegarkan data.')).toBeNull())
@@ -104,18 +104,18 @@ describe('App routing', () => {
 
   it('switching to a project that fails to load does not show the previous project', async () => {
     start('#/rkap/runs', [...BASE, { path: '/api/jobs/rusak/view', status: 404, body: { detail: 'job rusak not found' } }])
-    await screen.findByLabelText('2 menunggu')
+    await screen.findByText('Menunggu 2 persetujuan')
     act(() => { location.hash = '#/rusak/runs'; window.dispatchEvent(new HashChangeEvent('hashchange')) })
     expect(await screen.findByText('job rusak not found')).toBeInTheDocument()
     expect(screen.queryByText('Gagal menyegarkan data.')).toBeNull()
-    expect(screen.queryByLabelText('2 menunggu')).toBeNull()
+    expect(screen.queryByText('Menunggu 2 persetujuan')).toBeNull()
   })
 
   it('an event whose vtoken we already hold does not reload', async () => {
     const listeners: Record<string, (e?: unknown) => void> = {}
     vi.stubGlobal('EventSource', class { url = ''; addEventListener(k: string, fn: () => void) { listeners[k] = fn } close() {} })
     const { calls } = start('#/rkap/runs')
-    await screen.findByLabelText('2 menunggu')
+    await screen.findByText('Menunggu 2 persetujuan')
     const before = calls.filter((c) => c.url === '/api/jobs/rkap/view').length
     act(() => listeners.run_finished({ data: JSON.stringify({ vtoken: 'v1' }) }))
     await new Promise((r) => setTimeout(r, 200))
@@ -134,7 +134,7 @@ describe('App routing', () => {
     })
     const { calls } = start('#/rkap/runs')
     await waitFor(() => expect(tabLink('Eksekusi')).toHaveAttribute('aria-current', 'page'))
-    await screen.findByLabelText('2 menunggu')
+    await screen.findByText('Menunggu 2 persetujuan')
     const before = calls.filter((c) => c.url === '/api/jobs/rkap/view').length
     act(() => { listeners.run_finished(); listeners.approved() })
     await waitFor(() => expect(calls.filter((c) => c.url === '/api/jobs/rkap/view').length).toBe(before + 1))
@@ -143,9 +143,9 @@ describe('App routing', () => {
 })
 
 describe('project switcher', () => {
-  it('opens from the search button, lists projects and switches keeping the tab', async () => {
+  it('opens from the project pill, lists projects and switches keeping the tab', async () => {
     const { user } = start('#/rkap/runs')
-    await user.click(await screen.findByRole('button', { name: 'Cari proyek' }))
+    await user.click(await screen.findByRole('button', { name: /Ganti proyek/ }))
     const option = await screen.findByRole('option', { name: /lain/ })
     await user.click(option)
     await waitFor(() => expect(location.hash).toBe('#/lain/runs'))

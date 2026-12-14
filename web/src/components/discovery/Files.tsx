@@ -1,3 +1,4 @@
+import { SelHighlight } from '@/components/fx'
 import { CircleAlert, FileJson, FileSpreadsheet, FileText, Upload as UploadIcon, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, type FileRef } from '@/api'
@@ -44,10 +45,11 @@ export function FileItem({ jobId, f, index, on, duplicate, onSelect }: {
         aria-pressed={on}
         onClick={onSelect}
         className={cn(
-          'flex w-full cursor-pointer items-center gap-2.5 rounded-md border border-transparent px-2 py-2 text-left transition-colors',
-          on ? 'border-border bg-raised' : 'hover:bg-raised/60',
+          'relative isolate flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors',
+          !on && 'hover:bg-raised/60',
         )}
       >
+        {on && <SelHighlight id="file-sel" />}
         <span className={cn('grid size-8 flex-none place-items-center rounded-md', KIND_TONE[kind] ?? 'bg-raised text-t3')}><Icon className="size-4" /></span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">

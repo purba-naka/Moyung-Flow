@@ -76,7 +76,7 @@ export function SettingsPage() {
           <Suspense fallback={null}><Diagnostics /></Suspense>
         </div>
       </div>
-      <SideBar id="settings-right" label="batasan agent" side="right" title="Batasan agent" icon={ShieldCheck} defaultWidth="lg">
+      <SideBar id="settings-right" label="batasan agent" title="Batasan agent" icon={ShieldCheck} defaultWidth="lg" className="order-first">
         <Section title="Tidak pernah diberikan ke model">
           <div className="text-xs text-t3">Dijaga oleh kode, bukan prompt.</div>
         </Section>

@@ -3,14 +3,13 @@ import {
   Background, BackgroundVariant, MiniMap, Panel, ReactFlow, useReactFlow, type Edge, type Node, type NodeChangeset, type NodeMouseHandler, type Viewport,
 } from '@xyflow/react'
 import {
-  Braces, CheckCircle2, CircleAlert, Clock, Lock, PanelLeft, PanelLeftClose, PanelRight, PanelRightClose, Play, Workflow, Bot,
+  Braces, CheckCircle2, CircleAlert, Lock, PanelLeft, PanelLeftClose, Play, Workflow, Bot,
 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { cn } from '@/utils'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Tip } from '@/components/tip'
-import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { go, runBlockers, type JobCtx } from '../route'
 import { FlowNode, NodeActions, type NodeAction } from '../components/FlowNode'
@@ -25,12 +24,14 @@ import { Inspector, type InspectorSection, type InspectorTab } from '../componen
 import { CanvasBar } from '../components/flow/CanvasBar'
 import { FIT_VIEW } from '../components/flow/fitView'
 import { RunRequestBanner } from '../components/flow/RunRequestBanner'
+import { WorkflowActionsSlot, WorkflowBar, WorkflowStatus } from '../components/flow/WorkflowBar'
+import { createPortal } from 'react-dom'
 import type { Step } from '../components/NodeForm'
 import { layout } from '../flowLayout'
 import { buildAdjacency, lineageOf } from '../lineage'
 import type { FlowNodeCategory, FlowNodeDensity, FlowNodeType } from '../components/FlowNode'
-import { Callout, Empty, ErrorBox, Loading } from '../ui'
-import { fmtDur, fmtTime, toast, toastError, useAsync, useKey, useRun } from '../lib'
+import { Empty, ErrorBox, Loading } from '../ui'
+import { toast, toastError, useAsync, useKey, useRun } from '../lib'
 import { confirm } from '@/confirm'
 
 type PlacedNode = FlowNodeType & { selected: boolean }
@@ -39,7 +40,7 @@ const JsonEditor = lazy(() => import('../components/flow/JsonEditor').then((m) =
 const nodeTypes = { flow: FlowNode }
 const edgeTypes = { labeled: FlowEdge }
 const CAT_COLOR: Record<FlowNodeCategory, string> = {
-  source: '#5b9cff', step: '#a78bfa', check: '#34c797', output: '#2bb3a8', load: '#7fd1ec', ml: '#d9a441',
+  source: 'var(--cat-source)', step: 'var(--cat-step)', check: 'var(--cat-check)', output: 'var(--cat-output)', load: 'var(--cat-load)', ml: 'var(--cat-ml)',
 }
 const minimapColor = (n: Node) => CAT_COLOR[(n.data as { category?: FlowNodeCategory }).category ?? 'step']
 
@@ -85,8 +86,6 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
     try { return JSON.parse(localStorage.getItem(posKey) ?? '{}') } catch { return {} }
   })
   useEffect(() => { localStorage.setItem(posKey, JSON.stringify(moved)) }, [posKey, moved])
-  const [dock, setDock] = useState<'left' | 'right'>(() => (localStorage.getItem('flow-side-dock') === 'left' ? 'left' : 'right'))
-  useEffect(() => { localStorage.setItem('flow-side-dock', dock) }, [dock])
   const [layoutTick, setLayoutTick] = useState(0)
   const lite = useLite()
   const [minimap, setMinimap] = useState(false)
@@ -227,7 +226,6 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const toggleMinimap = useCallback(() => setMinimap((m) => !m), [])
   const autoLayout = useCallback(() => setMoved({}), [])
   const toggleDensity = useCallback(() => { setDensity((d) => (d === 'compact' ? 'detailed' : 'compact')); setMoved({}) }, [])
-  const toggleDock = useCallback(() => setDock((d) => (d === 'left' ? 'right' : 'left')), [])
   const onSave = useCallback(async (st: Step, note: string) => {
     try {
       const r = await api.patchSpec(job.id, { steps: [st] }, note)
@@ -250,44 +248,30 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   useEffect(() => { setCopilotSelection(copilotSel); return () => setCopilotSelection(null) }, [copilotSel])
   const lastLevel = last && data.data?.report ? reportLevel(data.data.report) : last ? summaryLevel(last) : { level: 'ok' as const, label: '' }
 
+  const actionsSlot = useContext(WorkflowActionsSlot)
+  const actions = (
+    <>
+      {validation && (
+        <Tip content={validation.text}>
+          <span className={cn('inline-flex items-center gap-1 text-caption font-medium', validation.ok ? 'text-success' : 'text-error')} tabIndex={0}>
+            {validation.ok ? <CheckCircle2 className="size-3.5" /> : <CircleAlert className="size-3.5" />}{validation.ok ? 'Validasi lolos' : 'Validasi gagal'}
+          </span>
+        </Tip>
+      )}
+      <Tip content={<>Periksa spec terhadap file tanpa menjalankan <Kbd>V</Kbd></>}>
+        <Button variant="ghost" size="md" className="text-t2" onClick={validate} disabled={!job.spec_version}><CheckCircle2 />Validasi</Button>
+      </Tip>
+      <Tip content="Edit spec sebagai JSON">
+        <Button variant="ghost" size="md" className="text-t2" onClick={() => setEditing(true)}><Braces />Edit JSON</Button>
+      </Tip>
+      <RunButton job={job} reload={reload} blockers={gates} shortcut={!editing} />
+    </>
+  )
+
   return (
     <>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex h-12 flex-none items-center gap-3 border-b px-6">
-          <Badge variant="neutral" className="font-mono">{job.spec_version ? `spec v${job.spec_version}` : 'belum ada spec'}</Badge>
-          {last && (
-            <Tip content={`Dijalankan ${fmtTime(last.at)}, ${fmtDur(last.seconds)}`}>
-              <Badge asChild dot variant={lastLevel.level === 'ok' ? 'success' : lastLevel.level === 'failed' ? 'error' : 'warning'}>
-                <a href={`#/${encodeURIComponent(job.id)}/runs`}>Run terakhir {last.ref ?? ''}: {lastLevel.label}</a>
-              </Badge>
-            </Tip>
-          )}
-          {validation && (
-            <Badge variant={validation.ok ? 'success' : 'error'}>{validation.ok ? <CheckCircle2 /> : <CircleAlert />}{validation.ok ? 'Validasi lolos' : 'Validasi gagal'}</Badge>
-          )}
-          {gates.length > 0 && (
-            <Tip content={<>Menahan run: <span className="font-mono">{gates.join(', ')}</span></>}>
-              <Badge asChild variant="warning"><a href={`#/${encodeURIComponent(job.id)}/approvals`}><Clock />Menunggu {gates.length} persetujuan</a></Badge>
-            </Tip>
-          )}
-          <span className="flex-1" />
-          <Tip content={<>Periksa spec terhadap file tanpa menjalankan <Kbd>V</Kbd></>}>
-            <Button variant="outline" size="md" onClick={validate} disabled={!job.spec_version}><CheckCircle2 />Validasi <Kbd>V</Kbd></Button>
-          </Tip>
-          <Button variant="ghost" size="md" className="text-t2" onClick={() => setEditing(true)}><Braces />Edit JSON</Button>
-          <RunButton job={job} reload={reload} blockers={gates} shortcut={!editing} />
-        </div>
-        {job.last_run_error && (
-          <Callout tone="error" icon={CircleAlert} role="alert" className="mx-6 mt-3">
-            <div className="flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 font-semibold text-error">Run terakhir ditolak moyung <span className="font-mono text-caption font-normal text-t3">{fmtTime(job.last_run_error.at)}</span></div>
-                <pre className="m-0 mt-1 font-mono text-xs whitespace-pre-wrap text-t1">{job.last_run_error.text}</pre>
-              </div>
-              <Button asChild variant="outline" size="md"><a href={`#/${encodeURIComponent(job.id)}/approvals`}>Buka Persetujuan</a></Button>
-            </div>
-          </Callout>
-        )}
+        {actionsSlot ? createPortal(actions, actionsSlot) : <WorkflowBar actions={actions}><WorkflowStatus job={job} gates={allGates} level={last ? lastLevel : undefined} /></WorkflowBar>}
         <div className="flex min-h-0 flex-1 items-stretch">
           <div className={cn('flow-wrap', lod && 'lod')}>
             {data.loading && !data.data ? <Loading /> : data.error ? <ErrorBox error={data.error} onRetry={data.reload} />
@@ -330,21 +314,23 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
             {job.run_requests.length > 0 && <RunRequestBanner job={job} reload={reload} blockers={gates} />}
           </div>
           <SideBar
-            id="flow-inspector" label="panel samping" ariaLabel="Panel samping" side={dock} icon={PanelRight} defaultWidth="lg"
-            className={dock === 'left' ? 'order-first' : undefined} onLayout={() => setLayoutTick((n) => n + 1)}
+            id="flow-inspector" label="panel samping" ariaLabel="Panel samping" side="left" icon={PanelLeft} defaultWidth="lg"
+            className="order-first" onLayout={() => setLayoutTick((n) => n + 1)}
           >
             {({ close }) => (
             <Inspector
               onDirtyChange={onDirtyChange}
               tab={tab}
               onTab={setTab}
-              extra={<><Tip content={dock === 'left' ? 'Pindahkan panel ke kanan' : 'Pindahkan panel ke kiri'}><Button variant="ghost" size="sm" className="ml-auto" aria-label="Pindahkan panel samping" onClick={toggleDock}>{dock === 'left' ? <PanelRight /> : <PanelLeft />}</Button></Tip><Tip content="Tutup panel samping"><Button variant="ghost" size="icon-sm" className="text-t3" aria-label="Tutup panel samping" onClick={close}>{dock === 'left' ? <PanelLeftClose /> : <PanelRightClose />}</Button></Tip></>}
+              extra={<><Tip content="Tutup panel samping"><Button variant="ghost" size="icon-sm" className="text-t3" aria-label="Tutup panel samping" onClick={close}><PanelLeftClose /></Button></Tip></>}
               node={selNode}
               view={inspected ? idx?.view.get(inspected) : undefined}
               report={report}
               lastRun={last}
               validation={validation}
               summary={summary}
+              history={job.runs}
+              jobId={job.id}
               step={selStep}
               info={selStep ? idx?.catalog.get(selStep.node) : undefined}
               checksOn={checksOn}

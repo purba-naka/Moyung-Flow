@@ -17,7 +17,7 @@ export default function SwitcherMenu({ current, open, onOpenChange, trigger }: {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align="start" sideOffset={6} className="w-80 overflow-hidden border-input p-0 shadow-xl shadow-black/40">
+      <PopoverContent align="start" sideOffset={6} className="w-80 overflow-hidden border-input p-0 shadow-[var(--shadow-pop)]">
         <Command label="Ganti proyek" className="bg-transparent">
           <CommandInput placeholder="Cari proyek..." autoFocus />
           <CommandList>

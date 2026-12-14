@@ -76,7 +76,7 @@ export function ProfileTable({ p }: { p: Profile }) {
         <Stat v={p.key_candidates.length ? p.key_candidates.slice(0, 2).map((k) => k.join('+')).join(', ') : 'tidak ada'} l={TERM.keyCandidate} mono />
       </Metrics>
       <div className="mt-2 mb-3 font-mono text-caption text-t3">{p.label}  |  basis semua baris  |  sha {p.sha256.slice(0, 12)}</div>
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
       <Table>
         <TableHeader><TableRow><TableHead>kolom</TableHead><TableHead>tipe</TableHead><TableHead>null</TableHead><TableHead className="text-right">{TERM.distinct}</TableHead><TableHead>distribusi</TableHead><TableHead>rentang</TableHead><TableHead>catatan</TableHead></TableRow></TableHeader>
         <TableBody>

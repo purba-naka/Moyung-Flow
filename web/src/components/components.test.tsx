@@ -65,7 +65,8 @@ describe('FlowNode', () => {
     expect(within(el).getByText('Kelompok')).toBeInTheDocument()
     expect(within(el).getByText('kelompok: unit')).toHaveAttribute('title', 'kelompok: unit')
     expect(within(el).getByText('465 null dibuang (dari 2.212)')).toHaveClass('t-warn')
-    expect(within(el).getByText('5.000')).toBeInTheDocument()
+    // Detailed nodes show rows as the in → out delta; the bare row count is the compact header's.
+    expect(within(el).queryByText('5.000')).toBeNull()
     expect(within(el).getByText('163')).toBeInTheDocument()
     expect(within(el).getByText('158')).toBeInTheDocument()
     expect(within(el).getByText('−5 baris (3,1%)')).toBeInTheDocument()

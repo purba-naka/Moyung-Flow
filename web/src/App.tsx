@@ -14,15 +14,20 @@ const RunsPage = lazy(() => import('./pages/Runs').then((m) => ({ default: m.Run
 const SwitcherMenu = lazy(() => import('./components/SwitcherMenu'))
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })))
 import { nextKept } from './keepTabs'
-import { TABS, countDecisions, parseHash, type JobCtx, type Tab } from './route'
+import { TABS, parseHash, type JobCtx, type Tab } from './route'
+import { FadeIn } from '@/components/fx'
+import { WorkflowActionsSlot, WorkflowBar, WorkflowStatus } from '@/components/flow/WorkflowBar'
+import { summaryLevel } from './runModel'
 import { Callout, ErrorBoundary, ErrorBox, Loading, Toaster } from './ui'
-import { Badge } from '@/components/ui/badge'
+import { Tip } from '@/components/tip'
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmHost } from '@/components/confirm'
+import { AnimatePresence, motion } from 'motion/react'
+import { useTheme } from './theme'
 import {
-  BookOpen, Boxes, ChevronsUpDown, CircleAlert, RotateCw, DatabaseZap, FileSearch, FolderSync, History, Search, Settings, ShieldCheck, Workflow,
+  BookOpen, Boxes, Moon, Sun, ChevronsUpDown, CircleAlert, RotateCw, DatabaseZap, FileSearch, FolderSync, History, Settings, ShieldCheck, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -42,7 +47,7 @@ export default function App() {
       {route.page === 'job' ? <JobShell id={route.job} tab={route.tab} user={user} /> : (
         <>
           <Nav user={user} settings={route.page === 'settings'} />
-          <ErrorBoundary key={route.page}><Suspense fallback={<Loading />}>{route.page === 'settings' ? <SettingsPage /> : <ProjectsPage />}</Suspense></ErrorBoundary>
+          <ErrorBoundary key={route.page}><Suspense fallback={<Loading />}><FadeIn k={route.page} className="flex min-h-0 flex-1 flex-col">{route.page === 'settings' ? <SettingsPage /> : <ProjectsPage />}</FadeIn></Suspense></ErrorBoundary>
         </>
       )}
       <Toaster />
@@ -52,49 +57,52 @@ export default function App() {
   )
 }
 
-function Nav({ user, job, tab, pending = 0, settings }: { user?: string; job?: string; tab?: Tab; pending?: number; settings?: boolean }) {
+function Nav({ user, job, tab, settings }: { user?: string; job?: string; tab?: Tab; settings?: boolean }) {
+  const iconBtn = 'inline-flex size-8 items-center justify-center rounded-lg text-t2 no-underline transition-colors hover:bg-surface hover:text-t1 hover:no-underline aria-[current=page]:bg-surface aria-[current=page]:text-t1'
   return (
-    <>
-      <header className="flex h-12 flex-none items-center gap-3 bg-canvas px-4">
-        <a className="flex items-center gap-2 font-semibold text-t1 no-underline hover:no-underline" href="#" aria-label="Moyung Flow, ke daftar proyek">
-          <span className="grid size-[22px] place-items-center rounded-control bg-primary text-xs text-primary-foreground">M</span>Moyung Flow
-        </a>
-        <span className="h-5 w-px rotate-[15deg] bg-border" aria-hidden />
-        {job ? <ProjectSwitcher current={job} /> : (
-          <a href="#" className="inline-flex h-[30px] items-center gap-1.5 rounded-control px-2 text-xs font-medium text-t2 no-underline hover:bg-surface hover:text-t1 hover:no-underline aria-[current=page]:text-t1" aria-current={settings ? undefined : 'page'}><Boxes />Proyek</a>
-        )}
-        <div className="ml-auto flex items-center gap-2">
-          {job && (
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new Event('open-switcher'))}
-              aria-label="Cari proyek"
-              aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
-              className="mr-1 inline-flex h-[30px] w-56 cursor-pointer items-center gap-2 rounded-md border bg-surface pr-1.5 pl-2.5 text-xs text-t3 transition-colors hover:border-input hover:bg-raised hover:text-t2 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
-            >
-              <Search className="size-3.5" />
-              <span className="flex-1 text-left">Cari proyek...</span>
-              <KbdGroup>{IS_MAC ? <Kbd>⌘K</Kbd> : <><Kbd>Ctrl</Kbd><Kbd>K</Kbd></>}</KbdGroup>
-            </button>
-          )}
-          <a href="#/settings" className="inline-flex h-[30px] items-center gap-1.5 rounded-control px-2 text-xs font-medium text-t2 no-underline hover:bg-surface hover:text-t1 hover:no-underline aria-[current=page]:text-t1" aria-current={settings ? 'page' : undefined}><Settings />Pengaturan</a>
-          {user && <span className="ml-1 grid size-6 place-items-center rounded-full bg-agent/25 text-caption font-semibold text-t1" role="img" aria-label={`Masuk sebagai ${user}`}>{user.slice(0, 1).toUpperCase()}</span>}
-        </div>
-      </header>
+    <header className="relative z-20 flex h-12 flex-none items-center gap-3 border-b bg-canvas/80 px-4 backdrop-blur-md">
+      <a className="group flex flex-none items-center gap-2 font-semibold tracking-tight text-t1 no-underline hover:no-underline" href="#" aria-label="Moyung Flow, ke daftar proyek">
+        <span className="grid size-6 place-items-center rounded-md bg-gradient-to-br from-[#3b6ff5] to-[#8b5cf6] text-xs text-white shadow-[0_2px_10px_-2px_#3b6ff5] transition-transform duration-300 group-hover:rotate-[-8deg] group-hover:scale-105">M</span>
+        <span className="hidden lg:inline">Moyung Flow</span>
+      </a>
+      {job ? <ProjectSwitcher current={job} /> : (
+        <a href="#" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-t2 no-underline hover:bg-surface hover:text-t1 hover:no-underline aria-[current=page]:bg-surface aria-[current=page]:text-t1" aria-current={settings ? undefined : 'page'}><Boxes />Proyek</a>
+      )}
       {job && (
-        <nav className="flex h-10 flex-none gap-1 border-b bg-canvas px-3" aria-label="Halaman proyek">
+        <nav className="scrollbar-none flex h-full min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto" aria-label="Halaman proyek">
           {TABS.map(([t, label]) => {
             const Icon = TAB_ICON[t]
+            const on = t === tab
             return (
-              <a key={t} href={`#/${encodeURIComponent(job)}/${t}`} className="relative flex items-center gap-1.5 border-b-2 border-transparent px-2 text-xs font-medium text-t3 no-underline transition-colors hover:text-t1 hover:no-underline aria-[current=page]:border-link aria-[current=page]:text-t1 [&[aria-current=page]>svg]:text-link" aria-current={t === tab ? 'page' : undefined}>
-                <Icon />{label}
-                {t === 'approvals' && pending > 0 && <Badge variant="warning" className="h-[18px] px-1.5 font-mono text-caption" aria-label={`${pending} menunggu`}>{pending}</Badge>}
+              <a key={t} href={`#/${encodeURIComponent(job)}/${t}`} className="group relative flex flex-none items-center gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap text-t3 no-underline transition-colors hover:text-t1 hover:no-underline aria-[current=page]:text-t1 [&[aria-current=page]>svg]:text-link" aria-current={on ? 'page' : undefined}>
+                <span className="absolute inset-x-0.5 inset-y-2 rounded-lg bg-surface opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
+                {on && <motion.span layoutId="tab-ind" className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-link" transition={{ type: 'spring', stiffness: 500, damping: 38 }} aria-hidden />}
+                <Icon className="relative" /><span className="relative">{label}</span>
               </a>
             )
           })}
         </nav>
       )}
-    </>
+      <div className="ml-auto flex flex-none items-center gap-1">
+        <ThemeToggle />
+        <Tip content="Pengaturan"><a href="#/settings" className={iconBtn} aria-label="Pengaturan" aria-current={settings ? 'page' : undefined}><Settings /></a></Tip>
+        {user && <Tip content={`Masuk sebagai ${user}`}><span tabIndex={0} className="ml-1.5 grid size-7 place-items-center rounded-full bg-agent/25 text-caption font-semibold text-t1" role="img" aria-label={`Masuk sebagai ${user}`}>{user.slice(0, 1).toUpperCase()}</span></Tip>}
+      </div>
+    </header>
+  )
+}
+
+function ThemeToggle() {
+  const [theme, toggle] = useTheme()
+  const dark = theme === 'dark'
+  return (
+    <Button variant="ghost" size="icon-md" className="relative size-8 overflow-hidden rounded-lg text-t2" onClick={toggle} aria-label={dark ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}>
+      <AnimatePresence initial={false} mode="wait">
+        <motion.span key={theme} className="grid place-items-center" initial={{ y: -14, rotate: -90, opacity: 0 }} animate={{ y: 0, rotate: 0, opacity: 1 }} exit={{ y: 14, rotate: 90, opacity: 0 }} transition={{ duration: 0.2 }}>
+          {dark ? <Moon /> : <Sun />}
+        </motion.span>
+      </AnimatePresence>
+    </Button>
   )
 }
 
@@ -124,9 +132,10 @@ function ProjectSwitcher({ current }: { current: string }) {
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('open-switcher', onOpen) }
   }, [show])
   const trigger = (
-    <button onClick={armed ? undefined : () => show(true)} className="inline-flex h-[30px] cursor-pointer items-center gap-2 rounded-lg border bg-surface pr-2 pl-[5px] text-xs font-medium text-t1 transition-colors hover:border-input hover:bg-raised data-[state=open]:border-input data-[state=open]:bg-raised focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none [&>svg]:text-t3" aria-label={`Proyek: ${current}. Ganti proyek`}>
+    <button onClick={armed ? undefined : () => show(true)} className="inline-flex h-8 flex-none cursor-pointer items-center gap-2 rounded-lg border bg-surface pr-2 pl-[5px] text-xs font-medium text-t1 transition-colors hover:border-input hover:bg-raised data-[state=open]:border-input data-[state=open]:bg-raised focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none [&>svg]:text-t3" aria-label={`Proyek: ${current}. Ganti proyek`} aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}>
           <span className="grid size-5 flex-none place-items-center rounded-control bg-success/20 text-caption font-semibold text-t1">{current.slice(0, 1).toUpperCase()}</span>
           <span className="font-mono text-xs">{current}</span>
+          <KbdGroup className="hidden md:inline-flex">{IS_MAC ? <Kbd>⌘K</Kbd> : <><Kbd>Ctrl</Kbd><Kbd>K</Kbd></>}</KbdGroup>
           <ChevronsUpDown />
         </button>
   )
@@ -172,10 +181,11 @@ function JobShell({ id, tab, user }: { id: string; tab: Tab; user?: string }) {
   const d = data.data?.job.id === id ? data.data : undefined
   useEffect(() => { setOptimistic(false) }, [data.data])
   const kept = useKeptTabs(id, tab)
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
   const ctx = useMemo(() => (d ? { job: optimistic && !d.job.running ? { ...d.job, running: true } : d.job, gates: d.gates, reload: refresh } : null), [d, refresh, optimistic])
   return (
     <RunningContext.Provider value={setOptimistic}>
-      <Nav user={user} job={id} tab={tab} pending={d ? countDecisions(d.job, d.gates) : 0} />
+      <Nav user={user} job={id} tab={tab} />
       {!!data.error && d && (
         <Callout tone="error" icon={CircleAlert} role="alert" className="mx-4 mt-2 flex-none py-2">
           <div className="flex items-center gap-3 text-xs">
@@ -184,6 +194,12 @@ function JobShell({ id, tab, user }: { id: string; tab: Tab; user?: string }) {
           </div>
         </Callout>
       )}
+      {ctx && (
+        <WorkflowBar actions={<span ref={setActionsSlot} className="contents" />}>
+          <WorkflowStatus job={ctx.job} gates={ctx.gates} level={ctx.job.runs.length ? summaryLevel(ctx.job.runs.at(-1)!) : undefined} />
+        </WorkflowBar>
+      )}
+      <WorkflowActionsSlot.Provider value={actionsSlot}>
       <div className="flex min-h-0 flex-1">
         {data.error && !d ? <ErrorBox error={data.error} onRetry={data.reload} />
           : !ctx ? <Loading />
@@ -193,6 +209,7 @@ function JobShell({ id, tab, user }: { id: string; tab: Tab; user?: string }) {
             </Activity>
           ))}
       </div>
+      </WorkflowActionsSlot.Provider>
     </RunningContext.Provider>
   )
 }

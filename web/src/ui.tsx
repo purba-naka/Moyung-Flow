@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs as TabsRoot, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/utils'
 import { OVERLINE, SIDE_WIDTH } from './uiStyle'
+import { AnimatedValue } from '@/components/fx'
 
 /* Shared app building blocks (Tailwind + shadcn). Pages should compose these instead of legacy CSS classes. */
 
@@ -51,8 +52,13 @@ export function Meta({ rows }: { rows: [string, ReactNode][] }) {
 
 export function Empty({ title, children, action, icon: Icon, center }: { title: string; children?: ReactNode; action?: ReactNode; icon?: LucideIcon; center?: boolean }) {
   return (
-    <div className={cn('flex max-w-md flex-col gap-1.5 px-6 py-8', center && 'mx-auto items-center text-center')}>
-      {Icon && <span className="mb-2 grid size-10 place-items-center rounded-xl border bg-raised text-t3"><Icon className="size-5" /></span>}
+    <div className={cn('flex max-w-md flex-col gap-1.5 px-6 py-10 duration-500 animate-in fade-in slide-in-from-bottom-2', center && 'mx-auto items-center text-center')}>
+      {Icon && (
+        <span className="relative mb-3 grid size-14 place-items-center">
+          <span className="absolute inset-0 rounded-2xl bg-gradient-to-br from-[var(--glow-1)]/30 via-[var(--glow-2)]/20 to-[var(--glow-3)]/30 blur-md" aria-hidden />
+          <span className="empty-float relative grid size-12 place-items-center rounded-2xl border bg-surface text-t2 shadow-[var(--shadow-card)]"><Icon className="size-5" /></span>
+        </span>
+      )}
       <div className="text-title font-semibold text-t1">{title}</div>
       {children && <p className="m-0 mb-2 text-body text-t2">{children}</p>}
       {action}
@@ -64,7 +70,7 @@ export function Loading({ lines = 3 }: { lines?: number }) {
   return (
     <div className="min-w-0 flex-1 px-6 py-4" role="status" aria-busy="true">
       <span className="sr-only">Memuat…</span>
-      {Array.from({ length: lines }, (_, i) => <Skeleton key={i} className="my-2.5 h-2.5 bg-raised" style={{ width: `${70 - i * 12}%` }} />)}
+      {Array.from({ length: lines }, (_, i) => <Skeleton key={i} className="shimmer my-3 h-3 rounded-full bg-raised" style={{ width: `${70 - i * 12}%` }} />)}
     </div>
   )
 }
@@ -82,10 +88,11 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
 }
 
 /** Underline tabs (Radix: arrow keys, Home/End, roving focus). Content is rendered by the caller. */
-export function Tabs<T extends string>({ tabs, value, onChange, className, extra }: { extra?: ReactNode; tabs: [T, ReactNode][]; value: T; onChange: (t: T) => void; className?: string }) {
+/** `page` aligns the tab row with a PageHeader above it (same inset, no gap). */
+export function Tabs<T extends string>({ tabs, value, onChange, className, extra, page }: { extra?: ReactNode; tabs: [T, ReactNode][]; value: T; onChange: (t: T) => void; className?: string; page?: boolean }) {
   return (
     <TabsRoot value={value} onValueChange={(v) => onChange(v as T)} className={cn('flex-none gap-0', className)}>
-      <TabsList variant="line" className="h-10 w-full justify-start gap-4 rounded-none border-b px-4 py-0">
+      <TabsList variant="line" className={cn('h-10 w-full justify-start gap-4 rounded-none border-b px-4 py-0', page && 'gap-5 px-6')}>
         {tabs.map(([k, label]) => (
           <TabsTrigger key={k} value={k} className="h-full flex-none px-0.5 after:!bottom-0">{label}</TabsTrigger>
         ))}
@@ -105,7 +112,7 @@ export function Toaster() {
     <>
       <div role="alert" aria-atomic="true" className={region}>
         {msg?.error && (
-          <div className="flex max-h-[40vh] items-start gap-3 overflow-auto rounded-lg border border-error/60 bg-raised p-3 shadow-xl shadow-black/40">
+          <div className="flex max-h-[40vh] items-start gap-3 overflow-auto rounded-xl border border-error/60 bg-surface p-3 shadow-[var(--shadow-pop)] duration-300 animate-in fade-in slide-in-from-bottom-3">
             <CircleAlert className="mt-0.5 size-4 text-error" />
             <pre className="m-0 flex-1 font-mono text-xs whitespace-pre-wrap text-error">{msg.text}</pre>
             <Button variant="ghost" size="icon-xs" className="text-t2" onClick={() => setMsg(null)} aria-label="Tutup pesan"><X /></Button>
@@ -114,7 +121,7 @@ export function Toaster() {
       </div>
       <div role="status" aria-atomic="true" className={region}>
         {msg && !msg.error && (
-          <div className="rounded-md bg-t1 px-3.5 py-2 text-xs font-medium text-canvas shadow-lg shadow-black/40">{msg.text}</div>
+          <div className="rounded-full bg-t1 px-4 py-2 text-xs font-medium text-canvas shadow-[var(--shadow-pop)] duration-300 animate-in fade-in slide-in-from-bottom-3 zoom-in-95">{msg.text}</div>
         )}
       </div>
     </>
@@ -124,7 +131,7 @@ export function Toaster() {
 export function Metric({ v, l, warn, err, mono }: { v: string; l: string; warn?: boolean; err?: boolean; mono?: boolean }) {
   return (
     <div className="min-w-0">
-      <div className={cn('text-lg leading-tight font-semibold text-t1', warn && 'text-warning', err && 'text-error', mono && 'font-mono text-sm')}>{v}</div>
+      <div className={cn('text-base leading-tight font-semibold text-t1', warn && 'text-warning', err && 'text-error', mono && 'font-mono text-sm')}>{v}</div>
       <div className="mt-0.5 text-xs text-t3">{l}</div>
     </div>
   )
@@ -139,10 +146,10 @@ export function PageHeader({ title, kicker, description, actions, children, clas
   title: ReactNode; kicker?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string
 }) {
   return (
-    <header className={cn('flex items-start gap-4 border-b px-6 pt-5 pb-4', className)}>
-      <div className="min-w-0 flex-1">
-        {kicker && <div className="mb-1 font-mono text-xs text-t3">{kicker}</div>}
-        <h1 className="m-0 text-xl leading-tight font-semibold text-t1">{title}</h1>
+    <header className={cn('page-glow relative flex items-start gap-4 border-b px-6 pt-6 pb-5', className)}>
+      <div className="min-w-0 flex-1 duration-400 animate-in fade-in slide-in-from-bottom-1">
+        {kicker && <div className="mb-1.5 font-mono text-xs text-t3">{kicker}</div>}
+        <h1 className="m-0 text-xl leading-tight font-semibold tracking-tight text-t1">{title}</h1>
         {description && <p className="m-0 mt-1 text-body text-t3">{description}</p>}
         {children}
       </div>
@@ -244,6 +251,7 @@ export function NativeSelect({ className, ...props }: React.SelectHTMLAttributes
 
 type Tone = 'neutral' | 'success' | 'warning' | 'error'
 const TONE_TEXT: Record<Tone, string> = { neutral: 'text-t1', success: 'text-success', warning: 'text-warning', error: 'text-error' }
+const TONE_BG: Record<Tone, string> = { neutral: 'bg-raised', success: 'bg-success/12', warning: 'bg-warning/12', error: 'bg-error/12' }
 const TONE_ICON: Record<Tone, string> = { neutral: 'text-t3', success: 'text-success/80', warning: 'text-warning', error: 'text-error' }
 
 export function Kpi({ icon: Icon, value, label, tone = 'neutral', hint, mono = true, onClick, expanded }: {
@@ -253,19 +261,19 @@ export function Kpi({ icon: Icon, value, label, tone = 'neutral', hint, mono = t
 }) {
   const inner = (
     <>
-      <Icon className={cn('mt-1 size-4 flex-none', TONE_ICON[tone])} />
+      <span className={cn('grid size-9 flex-none place-items-center rounded-lg', TONE_BG[tone])}><Icon className={cn('size-4', TONE_ICON[tone])} /></span>
       <div className="min-w-0">
-        <div className={cn('text-xl leading-tight font-semibold tabular-nums', mono && 'font-mono', TONE_TEXT[tone])}>{value}</div>
+        <AnimatedValue value={value} className={cn('block text-xl leading-tight font-semibold tracking-tight tabular-nums', mono && 'font-mono', TONE_TEXT[tone])} />
         <div className="mt-0.5 truncate text-xs text-t3">{label}</div>
       </div>
     </>
   )
   const body = onClick ? (
-    <button type="button" onClick={onClick} aria-expanded={expanded} className="flex w-full min-w-0 cursor-pointer items-start gap-3 px-5 py-3.5 text-left transition-colors hover:bg-raised/60">
+    <button type="button" onClick={onClick} aria-expanded={expanded} className="spotlight relative flex h-full w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border bg-surface px-4 py-3.5 text-left shadow-[var(--shadow-card)] transition-all hover:-translate-y-px hover:border-border-strong aria-expanded:border-link/50 aria-expanded:ring-2 aria-expanded:ring-link/15">
       {inner}
     </button>
   ) : (
-    <div className="flex min-w-0 items-start gap-3 px-5 py-3.5" tabIndex={hint ? 0 : undefined}>{inner}</div>
+    <div className="flex h-full min-w-0 items-center gap-3 rounded-xl border bg-surface px-4 py-3.5 shadow-[var(--shadow-card)]" tabIndex={hint ? 0 : undefined}>{inner}</div>
   )
   return hint ? <Tip content={hint}>{body}</Tip> : body
 }
@@ -273,5 +281,5 @@ export function Kpi({ icon: Icon, value, label, tone = 'neutral', hint, mono = t
 /** One bordered strip of KPI cells split by thin dividers. `cols` = number of Kpi children. */
 export function KpiStrip({ children, cols = 5, className }: { children: ReactNode; cols?: 3 | 4 | 5; className?: string }) {
   const grid = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5' }[cols]
-  return <div className={cn('mx-6 mt-5 grid divide-x overflow-hidden rounded-lg border bg-surface', grid, className)}>{children}</div>
+  return <div className={cn('mx-6 mt-5 grid gap-3', grid, className)}>{children}</div>
 }

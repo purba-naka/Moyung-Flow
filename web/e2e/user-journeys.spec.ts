@@ -134,7 +134,8 @@ test('careful reviewer: failing check holds the output, user relaxes it, re-appr
       ...PARTIAL_SPEC,
       checks: { few: { kind: 'row_count', table: 'big', min: 1 } },
     }, 2, 'turunkan ambang')
-    await expect(page.getByText('Menunggu 1 persetujuan')).toBeVisible()
+    // The toolbar counts every open decision (same as the Persetujuan list), not only run blockers.
+    await expect(page.getByText(/Menunggu \d+ persetujuan/)).toBeVisible()
   })
 
   await test.step('approves v2 and reruns until everything is written', async () => {
@@ -481,6 +482,7 @@ test('keyboard user: validates and tries to run with shortcuts, never touching t
   await page.locator('body').focus()
 
   await test.step('V validates the spec', async () => {
+    await expect(page.getByRole('button', { name: /Validasi/ })).toBeEnabled()
     await page.keyboard.press('v')
     await expect(page.getByText('Validasi lolos', { exact: true })).toBeVisible()
   })

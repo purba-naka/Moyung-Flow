@@ -97,6 +97,7 @@ export function DiscoveryPage({ job, reload }: JobCtx) {
             <PageHeader
               kicker={target || file}
               title={picked?.filename}
+              className="border-b-0 pb-3"
               actions={!isTable && (
                 <Field label="Region untuk Profil dan Contoh data" htmlFor="discovery-ref" className="w-[220px]">
                   <Input id="discovery-ref" className="font-mono" value={ref} onChange={(e) => setRef(e.target.value.trim())} placeholder={`${file}.S1.R1`} />
@@ -105,7 +106,7 @@ export function DiscoveryPage({ job, reload }: JobCtx) {
             >
               <div className="min-h-[22px]">{map && <MapMeta map={map} />}</div>
             </PageHeader>
-            <Tabs value={view} onChange={setView} tabs={[['map', 'Peta'], ['profile', 'Profil'], ['sample', 'Contoh data'], ['propose', 'Usulan dataset']]} />
+            <Tabs value={view} onChange={setView} tabs={[['map', 'Peta'], ['profile', 'Profil'], ['sample', 'Contoh data'], ['propose', 'Usulan dataset']]} page />
             <div className="min-h-0 flex-1 overflow-auto px-6 py-5">{body}</div>
           </>
         )}
@@ -153,7 +154,7 @@ function PipeTable({ lines, labels }: { lines: string[]; labels?: Record<string,
   return (
     <div className="mt-1.5 mb-3.5">
       {shownSummary && <pre className={cn(PRE, 'mb-1.5')}>{shownSummary}</pre>}
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
         <Table>
           <TableHeader><TableRow>{heads.map((c, k) => <TableHead key={k} className={numeric[k] ? 'text-right' : undefined}>{labels?.[c] ?? c}</TableHead>)}</TableRow></TableHeader>
           <TableBody>{visible.map((r, k) => <TableRow key={k}>{r.map((c, m) => <TableCell key={m} className={cn('font-mono text-xs', numeric[m] && 'text-right tabular-nums')}>{c}</TableCell>)}</TableRow>)}</TableBody>

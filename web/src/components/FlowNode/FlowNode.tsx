@@ -27,6 +27,8 @@ function FlowNodeImpl({ id, data, selected }: FlowNodeProps) {
   const rowsText = fmtNum(rows)
   const kindText = `${CATEGORY_LABEL[category]}${subkind && subkind !== category ? ` · ${subkind}` : ''}`
   const shortKind = category === 'step' && subkind ? (KIND_LABEL[subkind] ?? subkind.replace(/_/g, ' ')) : CATEGORY_LABEL[category]
+  const issue = lines.find((l) => l.tone === 'error' || l.tone === 'warn')
+  const summaryLine = lines.find((l) => l !== issue && l.tone !== 'ok')
   const summary = [kindText, label, STATUS_LABEL[status], rowsText && `${rowsText} baris`].filter(Boolean).join(', ')
 
   return (
@@ -51,28 +53,34 @@ function FlowNodeImpl({ id, data, selected }: FlowNodeProps) {
       <div className="row1">
         <span className="ico"><NodeIcon category={category} subkind={subkind} /></span>
         <div className="titles">
-          <div className="kind">{shortKind}</div>
-          <div className="id">{label}</div>
+          <div className="head">
+            <span className="kind">{shortKind}</span>
+            <span className="badge" aria-hidden={!rowsText}>
+              {rowsText && !detailed && <span className="n">{rowsText}</span>}
+              <StatusIcon status={status} label={STATUS_LABEL[status]} />
+              {detailed && status !== 'idle' && <span className="st">{STATUS_LABEL[status]}</span>}
+            </span>
+          </div>
+          <div className="id" title={label}>{label}</div>
         </div>
-        <span className="badge" aria-hidden={!rowsText}>
-          {rowsText && <span className="n">{rowsText}</span>}
-          <StatusIcon status={status} label={STATUS_LABEL[status]} />
-        </span>
       </div>
       {detailed && (
         <div className="more">
-          {lines.map((l, i) => <div key={i} className={`line${l.tone ? ` t-${l.tone}` : ''}`} title={l.text}>{l.text}</div>)}
-          {delta && (
+          {summaryLine && <div className="line" title={summaryLine.text}>{summaryLine.text}</div>}
+          {issue && <div className={`line t-${issue.tone}`} title={issue.text}>{issue.text}</div>}
+          {delta ? (
             <div className="delta" title={`${fmtNum(delta.from)} → ${fmtNum(delta.to)}${delta.dropped ? ` (${delta.dropped})` : ''}`}>
               <span>{fmtNum(delta.from)}</span><ArrowRight className="arrow" aria-hidden /><span>{fmtNum(delta.to)}</span>
               {delta.dropped && <span className="drop">{delta.dropped}</span>}
             </div>
-          )}
-          <div className="stats">
+          ) : rowsText ? (
+            <div className="delta"><span>{rowsText}</span><span className="unit">baris</span></div>
+          ) : null}
+          <div className="foot">
             {metrics?.columns != null && <span>{metrics.columns} kolom</span>}
             {metrics?.seconds != null && <span className="inline-flex items-center gap-1"><Timer className="size-3" aria-hidden />{fmtDur(metrics.seconds)}</span>}
+            {metrics?.columns == null && metrics?.seconds == null && <span>belum ada data run</span>}
           </div>
-          <div className="state"><StatusIcon status={status} />{STATUS_LABEL[status]}</div>
         </div>
       )}
       {outputs > 0 && <Handle id="out" type="source" position={Position.Right} />}

@@ -1,3 +1,4 @@
+import { motion } from 'motion/react'
 import {
   ChevronDown, ChevronRight, CircleAlert, CheckCircle2, Columns3, FileClock, FileInput, FileOutput, History, Lock, Play, RotateCw,
   ShieldCheck, TriangleAlert, Workflow,
@@ -71,20 +72,21 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
                 aria-current={on ? 'true' : undefined}
                 onClick={() => setSelId(i === 0 ? null : runIds[i])}
                 className={cn(
-                  'relative w-full cursor-pointer rounded-md border border-transparent py-2 pr-2.5 pl-3 text-left transition-colors',
-                  on ? 'border-border bg-raised before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-link' : 'hover:bg-raised/60',
+                  'relative w-full cursor-pointer rounded-lg py-2 pr-2.5 pl-3 text-left transition-colors',
+                  !on && 'hover:bg-raised/60',
                   i > 0 && !on && 'opacity-75 hover:opacity-100',
                 )}
               >
-                <span className="flex items-center gap-2">
+                {on && <motion.span layoutId="run-sel" className="absolute inset-0 rounded-lg border bg-raised shadow-[var(--shadow-card)] before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-link" transition={{ type: 'spring', stiffness: 500, damping: 40 }} aria-hidden />}
+                <span className="relative flex items-center gap-2">
                   <span className="truncate font-mono text-xs text-t1">{s.ref ?? ''}</span>
                   {i === 0
                     ? <Badge variant="info" className="h-[18px] px-1.5 text-micro">terakhir</Badge>
                     : <Tip content="Hanya ringkasan; detail lengkap disimpan untuk run terakhir"><FileClock className="size-3.5 text-t3" aria-label="ringkasan" /></Tip>}
                   <span className="ml-auto font-mono text-caption text-t3 tabular-nums">{fmtDur(s.seconds)}</span>
                 </span>
-                <RunStatusBadge view={level} className="mt-1 text-caption" />
-                <span className="mt-0.5 block font-mono text-caption text-t3">
+                <RunStatusBadge view={level} className="relative mt-1 text-caption" />
+                <span className="relative mt-0.5 block font-mono text-caption text-t3">
                   {fmtTime(s.at)}
                   {s.checks_failed.length > 0 && <span className="text-error"> · {s.checks_failed.length} pemeriksaan gagal</span>}
                 </span>
@@ -316,7 +318,7 @@ function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; on
         <div className="flex min-w-0 flex-col gap-2.5">
           <h2 className={OVERLINE}>Baris per node</h2>
           {s.nodes?.length ? (
-            <div className="overflow-hidden rounded-lg border">
+            <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
               <Table>
                 <TableHeader><TableRow><TableHead>NODE</TableHead><TableHead className="text-right">BARIS MASUK</TableHead><TableHead className="text-right">BARIS KELUAR</TableHead><TableHead>PERUBAHAN</TableHead></TableRow></TableHeader>
                 <TableBody>{s.nodes.map((n) => (
@@ -333,7 +335,7 @@ function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; on
         </div>
         <div className="flex min-w-0 flex-col gap-2.5">
           <h2 className={OVERLINE}>Output</h2>
-          <div className="overflow-hidden rounded-lg border">
+          <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
             <Table>
               <TableHeader><TableRow><TableHead>OUTPUT</TableHead><TableHead className="text-right">BARIS</TableHead></TableRow></TableHeader>
               <TableBody>

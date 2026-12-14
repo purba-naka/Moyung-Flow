@@ -17,6 +17,7 @@ test('run is refused before approvals and the reason is shown', async ({ page, r
   expect(ran).toBe(false)
   expect(job.last_run_error.text).toContain('after_propose_datasets')
   await goJob(page, id)
+  await page.getByRole('button', { name: /Run terakhir ditolak moyung/ }).click()
   const callout = page.getByRole('alert').filter({ hasText: 'Run terakhir ditolak moyung' })
   await expect(callout).toBeVisible()
   await expect(callout).toContainText("after_propose_datasets needs a person's approval")

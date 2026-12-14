@@ -3,12 +3,11 @@ import { goJob, jobId, jobWithSpec } from './helpers'
 
 type Panel = { name: string; tab: string; label: string; side: 'left' | 'right'; open?: boolean; subtab?: string }
 const PANELS: Panel[] = [
-  { name: 'Alur', tab: 'flow', label: 'panel samping', side: 'right' },
+  { name: 'Alur', tab: 'flow', label: 'panel samping', side: 'left' },
   { name: 'Eksplorasi', tab: 'discovery', label: 'daftar file', side: 'left' },
   { name: 'Eksekusi', tab: 'runs', label: 'riwayat run', side: 'left', open: true },
   { name: 'Persetujuan', tab: 'approvals', label: 'daftar persetujuan', side: 'left' },
-  { name: 'Pengetahuan (kiri)', tab: 'knowledge', label: 'grup pengetahuan', side: 'left' },
-  { name: 'Pengetahuan (kanan)', tab: 'knowledge', label: 'pencarian dan pertanyaan', side: 'right' },
+  { name: 'Pengetahuan', tab: 'knowledge', label: 'grup pengetahuan', side: 'left' },
   { name: 'Otomasi', tab: 'automation', label: 'panel konfigurasi', side: 'left' },
   { name: 'Muat & ML', tab: 'load', label: 'panel persiapan ML', side: 'left', subtab: 'Persiapan ML' },
 ]
@@ -69,7 +68,7 @@ for (const p of PANELS) {
   })
 }
 
-test('Pengaturan: the right sidebar can be resized and folded too', async ({ page }) => {
+test('Pengaturan: the sidebar can be resized and folded too', async ({ page }) => {
   await page.goto('/#/settings')
   const label = 'batasan agent'
   await expect(page.getByRole('separator', { name: `Ubah lebar ${label}` })).toBeVisible()
@@ -77,7 +76,7 @@ test('Pengaturan: the right sidebar can be resized and folded too', async ({ pag
   const grip = (await page.getByRole('separator', { name: `Ubah lebar ${label}` }).boundingBox())!
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
   await page.mouse.down()
-  await page.mouse.move(grip.x - 80, grip.y + grip.height / 2, { steps: 5 })
+  await page.mouse.move(grip.x + 80, grip.y + grip.height / 2, { steps: 5 })
   await page.mouse.up()
   expect(await widthOf(page, label)).toBeGreaterThan(before + 50)
   await page.getByRole('button', { name: `Tutup ${label}` }).click()

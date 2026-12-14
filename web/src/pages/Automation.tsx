@@ -243,7 +243,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
           {log.loading && !log.data ? <Loading /> : log.error && !log.data ? <ErrorBox error={log.error} onRetry={log.reload} /> : entries.length === 0 ? (
             <Empty center icon={FolderSync} title="Belum ada pemindaian">Simpan folder, lalu tekan {TERM.scanNow} atau tunggu interval server.</Empty>
           ) : (
-            <div className="overflow-hidden rounded-lg border">
+            <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent"><TableHead>waktu</TableHead><TableHead>file</TableHead><TableHead>hasil</TableHead><TableHead>keterangan</TableHead><TableHead /></TableRow>

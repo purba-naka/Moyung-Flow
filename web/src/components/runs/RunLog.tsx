@@ -60,7 +60,7 @@ export function RunLog({ text, filename }: { text: string; filename: string }) {
   const pre = cn('m-0 px-3 font-mono text-xs leading-relaxed text-t2', wrap ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto whitespace-pre')
 
   return (
-    <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-canvas">
+    <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-canvas shadow-[var(--shadow-card)]">
       <div className="flex items-center gap-1 border-b bg-surface px-2 py-1">
         <span className="px-1 font-mono text-caption text-t3">{filename}</span>
         <span className="flex-1" />
