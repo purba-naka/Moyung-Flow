@@ -28,6 +28,7 @@ from moyung.tools import JobTools
 
 from moyung_flow import telemetry
 from moyung_flow.breaker import Breaker
+from moyung_flow.evidence import Evidence
 from moyung_flow.proposals import Staged
 from moyung_flow.schema import tool_schema
 
@@ -196,6 +197,16 @@ DELTA_FLUSH_CHARS = 50
 
 NEVER_FOR_MODELS = frozenset({"run_pipeline"})
 STOP_TOOLS = frozenset({"ask_human", "request_run"})
+RECOVERY_TOOLS = (PARALLEL_SAFE - {"spawn_subagent"}) | {
+    "get_spec",
+    "ml_candidates",
+    "validate_spec",
+    "sample_data",
+    "spec_history",
+    "last_run",
+    "edit_spec",
+    "save_spec",
+}
 
 ORCHESTRATOR_PROMPT = """You are the Moyung Flow co-pilot. You help one person build, check and
 recycle ETL pipelines with the moyung tools. The saved spec is the pipeline; the person sees it
@@ -212,8 +223,12 @@ tool calls); they run at the same time.
 Answer in the person's language. Report numbers from tools, never guesses.
 Be fast: the message may start with a [Job brief] that already holds the job summary, the
 files with their columns and first rows, and the step types. Do not call job_summary,
-list_files, workbook_map or node_catalog for what the brief shows; when the request is clear,
-go straight to save_spec. save_spec already validates, so skip a separate validate_spec unless
+list_files, workbook_map or node_catalog for what the brief shows. Copy filenames exactly,
+without their separate ID. For reads never edit, save, prepare files or request a run.
+Use get_spec(version) for saved facts; catalog examples are syntax only. Delegate the scope,
+valid references, action limits and expected evidence. A returned delegate is not running.
+For clarify ask one question in the person's language without options.
+Only for an explicit request to create a pipeline, go straight to save_spec. save_spec already validates, so skip a separate validate_spec unless
 you changed something after it. Spec shape:
 {"sources": {"<name>": {"kind": "csv", "file_role": "<role>"}},
  "steps": [{"id": "<id>", "node": "<type>", "inputs": ["<source or step id>"],
@@ -234,7 +249,22 @@ If you are unsure of a step's config fields, call node_catalog with that node fi
 SUB_PROMPT = """You are a {role} sub-agent of Moyung Flow. Do only this task, with only your
 tools, then reply with a short structured summary (findings, ids, what you changed, open
 questions). You cannot ask the person or run the pipeline: list open questions instead.
-Task: {task}"""
+Read-only requests: never edit or prepare files. An edit proposes, never saves. Report only
+observed results, not success after errors. Use the person's language. {guidance}"""
+
+ROLE_GUIDANCE = {
+    "builder": "Use get_spec(version) for saved steps and config.where, not a proposed draft. "
+    "node_catalog is syntax only. Report missing steps or versions; do not infer them.",
+    "ml_prep": "For columns use ml_candidates(table); target is optional. Copy types exactly. "
+    "If a required target is ambiguous, ask for clarification in open questions. Read output "
+    "to input mappings from get_spec, not examples. Validation is not saving or running.",
+    "quality": "Read get_spec for table coverage. For all-table reviews, list existing checks and gaps; "
+    "the host stages missing checks only for an explicit draft request. Do not edit or run. "
+    "For CSV use its file ID as ref, not a region. "
+    "Separate proposed checks, findings with evidence, and unchecked tables. No pass without run evidence.",
+    "loader": "Check last_run before verification; no history means no run ID or results.",
+    "explorer": "Use workbook_map; only workbooks have sheets. Separate file IDs and filenames.",
+}
 
 
 @dataclass
@@ -250,6 +280,8 @@ class Turn:
     tokens: int = 0
     proposal: dict | None = None
     validation: dict | None = None
+    grounded: bool = False
+    coverage_version: int | None = None
 
 
 TURN_DEADLINE_S = 600.0
@@ -292,6 +324,7 @@ class Agent:
         self._spawn_lock = threading.Lock()
         self._tool_lock = threading.RLock()
         self._staged: Staged | None = None
+        self._evidence = Evidence("")
         self._deadline = time.monotonic() + TURN_DEADLINE_S
 
     def completion(self, **kwargs: Any) -> Any:
@@ -340,14 +373,29 @@ class Agent:
                 if self._spawned >= self.max_parallel:
                     return {"error": f"at most {self.max_parallel} sub-agents per turn"}
                 self._spawned += 1
+            if role == "quality" and self._evidence.quality:
+                task = self._evidence.request
             sub = self._loop(
-                SUB_PROMPT.format(role=role, task=task),
+                SUB_PROMPT.format(role=role, guidance=ROLE_GUIDANCE[role]),
                 [{"role": "user", "content": task}],
                 self._moyung_tools(SUBAGENT_TOOLS[role]),
                 tag=f"sub:{role}",
             )
             self._sub_traces.append(sub)
-            return {"text": sub.reply or "(no summary)", "stopped": sub.stopped}
+            if sub.stopped != "answer" or sub.reply.strip() in ("", "(no summary)"):
+                reason = sub.reply.strip() or "batas langkah tercapai"
+                if sub.stopped == "answer":
+                    reason = "tanpa ringkasan (no summary)"
+                return {
+                    "error": f"Tugas {role} belum tuntas ({sub.stopped}): {reason}",
+                    "stopped": sub.stopped,
+                }
+            result: dict[str, Any] = {"text": sub.reply, "stopped": sub.stopped}
+            if sub.grounded:
+                result["grounded"] = True
+                if role == "quality" and sub.coverage_version is not None:
+                    result["coverage_version"] = sub.coverage_version
+            return result
 
         tools["request_run"] = request_run
         tools["spawn_subagent"] = spawn_subagent
@@ -421,6 +469,8 @@ class Agent:
 
         def flush(force: bool = False) -> None:
             nonlocal sent, last
+            if self._evidence.buffered or any(c["name"] in STOP_TOOLS for c in calls.values()):
+                return
             text = "".join(pending)
             if not text or not (
                 force or len(text) >= DELTA_FLUSH_CHARS or time.monotonic() - last >= DELTA_FLUSH_S
@@ -434,6 +484,7 @@ class Agent:
         content: list[str] = []
         calls: dict[int, dict[str, str]] = {}
         usage: Any = None
+        finish = None
         try:
             resp = self.completion(**kwargs, stream=True, stream_options={"include_usage": True})
             if hasattr(resp, "choices"):
@@ -444,6 +495,7 @@ class Agent:
                 if getattr(chunk, "usage", None):
                     usage = chunk.usage
                 for ch in getattr(chunk, "choices", None) or []:
+                    finish = getattr(ch, "finish_reason", None) or finish
                     d = getattr(ch, "delta", None)
                     if d is None:
                         continue
@@ -475,7 +527,9 @@ class Agent:
             for _, c in sorted(calls.items())
         ]
         msg = SimpleNamespace(content="".join(content), tool_calls=tool_calls)
-        return SimpleNamespace(choices=[SimpleNamespace(message=msg)], usage=usage)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=msg, finish_reason=finish)], usage=usage, streamed=True
+        )
 
     def _call(self, _stream: tuple[str, int] | None = None, **kwargs: Any) -> Any:
         """Run one completion on a helper thread so Stop and the turn deadline are seen within
@@ -512,6 +566,7 @@ class Agent:
         self._deadline = time.monotonic() + TURN_DEADLINE_S
         self._sub_traces: list[Turn] = []
         self._staged = Staged(self.tools)
+        self._evidence = Evidence(user_message)
         run_requests: list[dict] = []
         sent = f"{user_message}\n\n[UI context: {context}]" if context else user_message
         brief = self._brief() if brief_enabled() else ""
@@ -531,12 +586,12 @@ class Agent:
         for sub in self._sub_traces:
             result.trace.extend(sub.trace)
             result.tokens += sub.tokens
-        if run_requests:
+        if run_requests and result.stopped == "request_run":
             result.run_request = run_requests[-1]
         result.proposal = self._staged.proposal()
         result.validation = self._staged.validation
         if result.stopped == "max_steps" and result.proposal:
-            ok = (result.validation or {}).get("ok")
+            ok = (result.proposal.get("validation") or {}).get("ok")
             result.reply = (
                 (result.reply + "\n\n" if result.reply else "")
                 + "Batas langkah/token tercapai, tetapi usulan spec sudah siap"
@@ -560,15 +615,20 @@ class Agent:
                 return ""
             return str(r.get("text", "")) if isinstance(r, dict) and "error" not in r else ""
 
-        parts = [text(self.tools.job_summary)]
+        summary = text(self.tools.job_summary)
+        parts = ["\n".join(line for line in summary.splitlines() if not line.startswith("files:"))]
         files = text(self.tools.list_files)
         rows = [ln.split("|") for ln in files.splitlines() if "|" in ln][:BRIEF_FILES]
         for row in rows:
+            if len(row) < 2:
+                continue
             fid = row[0]
+            parts.append(f"ID: {fid}; filename: {json.dumps(row[1], ensure_ascii=False)}")
             role = next((c[5:] for c in row if c.startswith("role ")), "")
             m = text(self.tools.workbook_map, fid, limit=BRIEF_MAP_LIMIT)
             if not m:
                 continue
+            self._evidence.add_file(fid, row[1], m)
             parts.append(m[:BRIEF_MAP_CHARS])
             for sheet in _main_sheets(m, fid):
                 regions = text(self.tools.sheet_regions, file=fid, sheet=sheet)
@@ -589,7 +649,9 @@ class Agent:
                     src = text(self.tools.source_for_region, region_id=rid, file_role=role)
                     if src:
                         parts.append(f"source for {rid}: {src[:1500]}")
-        parts.append("step types:\n" + text(self.tools.node_catalog))
+        parts.append(
+            "Catalog examples (syntax only), step types:\n" + text(self.tools.node_catalog)
+        )
         return "\n\n".join(p for p in parts if p.strip())
 
     def _draft(self, fid: str, rid: str) -> str:
@@ -644,13 +706,57 @@ class Agent:
             return None
         return results  # type: ignore[return-value]
 
+    def _draft_checks(self, out: Turn) -> None:
+        if self._cancelled():
+            out.stopped, out.reply = "cancelled", "dihentikan oleh pengguna"
+            return
+        if out.coverage_version is None or self._staged is None:
+            out.stopped = "error"
+            out.reply += "\nUsulan belum dibuat: versi spec tidak terkonfirmasi."
+            return
+        draft = self._staged.propose_missing_checks(out.coverage_version)
+        if "error" in draft:
+            out.stopped = "error"
+            out.reply += "\nUsulan gagal: " + draft["error"]
+        elif draft["proposed"]:
+            tables = ", ".join(draft["tables"])
+            out.reply += (
+                f"\nUsulan untuk {tables}: beri peringatan jika jumlah baris kurang dari 1. "
+                "Draft valid, belum disimpan dan belum dijalankan. Pilih Apply atau Reject."
+            )
+
     def _loop(
         self, system: str, messages: list[dict], tools: dict[str, Callable], tag: str
     ) -> Turn:
         out = Turn()
         convo = [{"role": "system", "content": system}, *messages]
+        if self._evidence.intent or self._evidence.quality:
+            tools = {
+                name: fn
+                for name, fn in tools.items()
+                if name
+                not in {
+                    "edit_spec",
+                    "save_spec",
+                    "request_run",
+                    "apply_ml_preprocessing",
+                    "rebind_sources",
+                    "plan_load",
+                    "verify_run",
+                    "synthesize_table",
+                }
+            }
         schemas = [tool_schema(fn, name) for name, fn in tools.items()]
         nudged = False
+        failures: dict[str, str] = {}
+        proposed = False
+        evidence = Evidence(self._evidence.request)
+        if self._staged:
+            evidence.current_version = self._staged.base_version
+        if evidence.quality:
+            evidence.report = self.tools.job.state.last_run
+        if tag == "orchestrator" and len(self._evidence.csv) == 1:
+            evidence.answer = self._evidence.csv[0]
         for step in range(self.max_steps):
             if self.cancel is not None and self.cancel.is_set():
                 out.stopped, out.reply = "cancelled", "dihentikan oleh pengguna"
@@ -680,7 +786,9 @@ class Agent:
             try:
                 messages_out, tools_out = with_cache_control(self.model, convo, schemas)
                 resp = self._call(
-                    _stream=(tag, step + 1) if tag == "orchestrator" and stream_enabled() else None,
+                    _stream=(tag, step + 1)
+                    if tag == "orchestrator" and not failures and not proposed and stream_enabled()
+                    else None,
                     model=self.model,
                     messages=messages_out,
                     tools=tools_out,
@@ -695,7 +803,11 @@ class Agent:
             except Exception as e:
                 if self.breaker is not None:
                     self.breaker.failure()
-                log.exception("llm.failed", extra={"model": self.model})
+                log.exception(
+                    "llm.failed",
+                    exc_info=False,
+                    extra={"model": self.model, "error_type": type(e).__name__},
+                )
                 telemetry.observe_llm(str(self.model), time.perf_counter() - t0, "error")
                 out.stopped, out.reply = "error", _llm_failure(e)
                 return out
@@ -703,12 +815,54 @@ class Agent:
                 self.breaker.success()
             telemetry.observe_llm(str(self.model), time.perf_counter() - t0, "ok", *_usage(resp))
             out.tokens += _tokens(resp)
-            msg = resp.choices[0].message
-            if msg.content:
-                self._emit("agent_text", agent=tag, step=step + 1, text=str(msg.content)[:2000])
+            choice = resp.choices[0]
+            msg = choice.message
+            if getattr(choice, "finish_reason", None) == "length":
+                if tag == "orchestrator" and stream_enabled():
+                    self._emit("agent_delta", agent=tag, step=step + 1, reset=True, offset=0)
+                out.stopped, out.reply = "error", "Respons terpotong. Tugas belum selesai."
+                self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
+                return out
             calls = [_normal_call(c) for c in getattr(msg, "tool_calls", None) or []]
+            if failures and (
+                not calls
+                or any(c.name not in RECOVERY_TOOLS for c in calls)
+                or any(key.startswith("sub:") for key in failures)
+            ):
+                out.stopped = "error"
+                out.reply = "\n".join(failures.values())
+                self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
+                return out
+            if not calls and proposed:
+                out.reply = "Usulan perubahan belum disimpan. Tinjau perbedaannya lalu pilih Apply atau Reject."
+                if self._staged and (draft := self._staged.proposal()):
+                    names = [f"{item['section']}: {item['name']}" for item in draft["changes"]]
+                    out.reply += "\n" + ", ".join(names[:12])
+                self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
+                return out
             if not calls:
                 out.reply = msg.content or ""
+                if evidence.answer and (
+                    not evidence.quality or out.reply.strip() not in ("", "(no summary)")
+                ):
+                    out.reply = evidence.answer
+                    out.grounded = True
+                    out.coverage_version = evidence.spec_version
+                    if tag == "orchestrator" and evidence.draft_checks:
+                        self._draft_checks(out)
+                elif (evidence.intent or evidence.quality) and (
+                    tag == "orchestrator" or out.reply.strip() not in ("", "(no summary)")
+                ):
+                    out.stopped = "error"
+                    out.reply = (
+                        "Bukti belum cukup untuk menjawab. Periksa referensi dan versi data."
+                    )
+                if out.reply:
+                    if tag == "orchestrator" and evidence.buffered and stream_enabled():
+                        self._emit(
+                            "agent_delta", agent=tag, step=step + 1, text=out.reply, offset=0
+                        )
+                    self._emit("agent_text", agent=tag, step=step + 1, text=out.reply[:2000])
                 return out
             convo.append(
                 {
@@ -717,7 +871,7 @@ class Agent:
                     "tool_calls": [_call_dict(c) for c in calls],
                 }
             )
-            stop = None
+            stop: Literal["request_run", "ask_human"] | None = None
             results = self._run_calls(tools, calls, tag, step)
             if results is None:
                 out.stopped, out.reply = "cancelled", "dihentikan oleh pengguna"
@@ -739,13 +893,52 @@ class Agent:
                         "content": json.dumps(result, ensure_ascii=False)[:24_000],
                     }
                 )
+                evidence.observe(call.name, call.arguments, result)
+                if call.name == "spawn_subagent" and result.get("grounded"):
+                    evidence.answer = result["text"]
+                    evidence.spec_version = result.get("coverage_version")
+                if call.name in {"edit_spec", "save_spec", "spawn_subagent"} and self._staged:
+                    proposed = (
+                        self._staged.working is not None
+                        and self._staged.working != self._staged.before
+                    )
+                if call.name == "spawn_subagent" and "stopped" in result and "error" in result:
+                    failures[f"sub:{call.id}"] = result["error"]
+                elif call.name in {
+                    "validate_spec",
+                    "save_spec",
+                    "edit_spec",
+                    "ml_candidates",
+                    "get_spec",
+                }:
+                    if (
+                        "error" in result
+                        or result.get("ok") is False
+                        or result.get("proposed") is False
+                    ):
+                        failures[call.name] = f"{call.name} gagal: {_short(result)}"
+                    else:
+                        failures.pop(call.name, None)
                 if call.name in STOP_TOOLS and "error" not in result:
-                    stop = call.name
+                    stop = "request_run" if call.name == "request_run" else "ask_human"
             if stop:
-                out.stopped = stop  # type: ignore[assignment]
-                out.reply = msg.content or ""
+                if failures:
+                    out.stopped, out.reply = "error", "\n".join(failures.values())
+                else:
+                    out.stopped = stop
+                    out.reply = (
+                        "Menunggu konfirmasi run." if stop == "request_run" else "Menunggu jawaban."
+                    )
+                    if (
+                        not evidence.buffered
+                        and msg.content
+                        and not getattr(resp, "streamed", False)
+                    ):
+                        out.reply = msg.content
+                self._emit("agent_text", agent=tag, step=step + 1, text=out.reply[:2000])
                 return out
         out.stopped = "max_steps"
+        out.reply = "\n".join(failures.values())
         return out
 
 
@@ -816,6 +1009,15 @@ def _region_ids(sheet_regions: str) -> list[tuple[str, str]]:
     return out
 
 
+def _matches(value: Any, schema: dict) -> bool:
+    kind = schema["type"]
+    if kind == "array":
+        return isinstance(value, list) and all(_matches(item, schema["items"]) for item in value)
+    if kind == "number":
+        return type(value) in (int, float)
+    return type(value) is {"boolean": bool, "integer": int, "string": str}[kind]
+
+
 def _invoke(tools: dict[str, Callable], name: str, arguments: str) -> dict:
     fn = tools.get(name)
     if fn is None:
@@ -827,6 +1029,13 @@ def _invoke(tools: dict[str, Callable], name: str, arguments: str) -> dict:
     if not isinstance(args, dict):
         return {"error": "arguments must be a JSON object"}
     try:
+        props = tool_schema(fn, name)["function"]["parameters"]["properties"]
+        for key, value in args.items():
+            if key in props and (
+                not _matches(value, props[key])
+                or ("enum" in props[key] and value not in props[key]["enum"])
+            ):
+                return {"error": f"{name}: invalid {key}; expected {props[key]['type']}"}
         return fn(**args)
     except TypeError as e:
         return {"error": f"{name}: {e}"}

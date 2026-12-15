@@ -15,7 +15,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from functools import cache
+from functools import cache, wraps
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -206,6 +206,16 @@ def create_app(
 ) -> FastAPI:
     ws = Workspace(root or os.environ.get("MOYUNG_FLOW_HOME", Path.home() / ".moyung-flow"))
     runner = Runner(ws)
+    spec_locks = tuple(threading.Lock() for _ in range(128))
+
+    def serialize_spec(fn):
+        @wraps(fn)
+        def locked(job_id: JobId, *args, **kwargs):
+            with spec_locks[hash(job_id) % len(spec_locks)]:
+                return fn(job_id, *args, **kwargs)
+
+        return locked
+
     cancels: dict[str, threading.Event] = {}
     breaker = Breaker()
     watcher = Watcher(ws, watch_interval, emit=runner.emit) if watch_interval else None
@@ -527,6 +537,7 @@ def create_app(
 
     @app.put("/api/jobs/{job_id}/spec")
     @pools.heavy
+    @serialize_spec
     def put_spec(job_id: JobId, body: SpecBody) -> dict:
         t = tools(job_id)
         before = t.get_spec().get("text", "") if t.job.state.history else ""
@@ -551,6 +562,7 @@ def create_app(
 
     @app.patch("/api/jobs/{job_id}/spec")
     @pools.heavy
+    @serialize_spec
     def patch_spec(job_id: JobId, body: dict = Body(...)) -> dict:  # noqa: B008
         """moyung edit_spec: change one step or section; saved as the next version."""
         patch = body.get("patch")
@@ -574,6 +586,12 @@ def create_app(
     def call_tool(job_id: JobId, name: str, args: dict = Body(default={})) -> dict:  # noqa: B008
         if name not in UI_TOOLS:
             raise HTTPException(403, f"tool {name!r} is not open to the UI")
+        if name in {"edit_spec", "save_spec"}:
+            with spec_locks[hash(job_id) % len(spec_locks)]:
+                return invoke_ui_tool(job_id, name, args)
+        return invoke_ui_tool(job_id, name, args)
+
+    def invoke_ui_tool(job_id: JobId, name: str, args: dict) -> dict:
         fn = getattr(tools(job_id), name)
         try:
             return fn(**args)
@@ -777,6 +795,7 @@ def create_app(
         raise HTTPException(404, f"no proposal {pid!r} in this conversation")
 
     @app.post("/api/jobs/{job_id}/proposals/{pid}/apply")
+    @serialize_spec
     def apply_proposal(job_id: JobId, pid: str) -> dict:
         """The one way a co-pilot change reaches the saved spec: a person presses Apply."""
         t = tools(job_id)
@@ -804,6 +823,7 @@ def create_app(
         return {**result, "version": saved}
 
     @app.post("/api/jobs/{job_id}/proposals/{pid}/reject")
+    @serialize_spec
     def reject_proposal(job_id: JobId, pid: str) -> dict:
         tools(job_id)
         p = _find_proposal(ws.read_meta(job_id), pid)
@@ -850,6 +870,7 @@ def create_app(
         return cid
 
     @app.post("/api/jobs/{job_id}/chat/new")
+    @serialize_spec
     def new_conversation(job_id: JobId) -> dict:
         tools(job_id)
         if job_id in cancels:
@@ -864,6 +885,7 @@ def create_app(
         return {"archived": made[0]}
 
     @app.post("/api/jobs/{job_id}/chat/conversations/{cid}/open")
+    @serialize_spec
     def open_conversation(job_id: JobId, cid: str) -> dict:
         tools(job_id)
         if job_id in cancels:

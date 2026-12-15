@@ -54,6 +54,13 @@ def _named(value: Any, section: str) -> dict[str, Any]:
     return dict(value)
 
 
+def _validation(result: dict) -> dict:
+    return {
+        "ok": result.get("ok") is True and "error" not in result,
+        "text": str(result.get("error") or result.get("text", "")),
+    }
+
+
 class Staged:
     """One turn's working copy of the spec and the wrappers that keep the model on it."""
 
@@ -68,6 +75,7 @@ class Staged:
         self.working: str | None = None
         self.notes: list[str] = []
         self.validation: dict | None = None
+        self._draft_validation: dict | None = None
 
     def wrap(self, name: str, fn: Callable[..., dict]) -> Callable[..., dict]:
         wrapper = getattr(self, f"_{name}", None)
@@ -78,11 +86,12 @@ class Staged:
 
     def _stage(self, text: str, note: str) -> dict:
         check = self.tools.validate_spec(text)
-        self.validation = {"ok": bool(check.get("ok")), "text": str(check.get("text", ""))}
-        if not check.get("ok"):
+        self.validation = _validation(check)
+        if not self.validation["ok"]:
             why = str(check.get("text") or check.get("error") or "")
             return {"saved": False, "proposed": False, "text": "not proposed\n" + _tail(why)}
         self.working = text
+        self._draft_validation = self.validation
         if note.strip():
             self.notes.append(note.strip())
         return {
@@ -93,6 +102,32 @@ class Staged:
                 "validate_spec now show your proposal.\n" + _tail(str(check.get("text", "")))
             ),
         }
+
+    def propose_missing_checks(self, version: int) -> dict:
+        if version != self.base_version or not self.before or self.working is not None:
+            return {"error": "Versi spec berbeda atau draft sudah berubah. Baca ulang spec."}
+        spec = json.loads(self.before)
+        tables = [*spec.get("sources", {}), *(step["id"] for step in spec.get("steps", []))]
+        checks = spec.setdefault("checks", {})
+        covered = {check.get("table") for check in checks.values()}
+        missing = [table for table in tables if table not in covered]
+        if not missing:
+            return {"proposed": False}
+        index = 1
+        for table in missing:
+            while f"rows_{index}" in checks:
+                index += 1
+            checks[f"rows_{index}"] = {
+                "kind": "row_count",
+                "table": table,
+                "min": 1,
+                "severity": "warn",
+            }
+        note = "Peringatan jika tabel yang belum memiliki pemeriksaan kosong"
+        result = self._stage(json.dumps(spec, ensure_ascii=False, indent=2), note)
+        if not result["proposed"]:
+            return {"error": result["text"]}
+        return {"proposed": True, "tables": missing}
 
     def _edit_spec(self, original: Callable[..., dict]) -> Callable[..., dict]:
         def edit_spec(patch_json: str, note: str = "") -> dict:
@@ -134,8 +169,9 @@ class Staged:
             if not spec_json and self.working is not None:
                 spec_json = self.working
             result = original(spec_json)
-            if "ok" in result:
-                self.validation = {"ok": bool(result["ok"]), "text": str(result.get("text", ""))}
+            self.validation = _validation(result)
+            if self.working is not None and spec_json == self.working:
+                self._draft_validation = self.validation
             return result
 
         validate_spec.__doc__ = original.__doc__
@@ -153,7 +189,7 @@ class Staged:
             "before": self.before,
             "after": self.working,
             "changes": spec_changes(self.before, self.working),
-            "validation": self.validation or {"ok": True, "text": ""},
+            "validation": self._draft_validation,
         }
 
 
