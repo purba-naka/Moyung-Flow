@@ -1,3 +1,6 @@
+import type { ColumnProfile, Profile } from './api'
+import { fmtNum } from './lib'
+import { TERM } from './labels'
 /**
  * Parsing for moyung's `workbook_map` text on a single-table file (csv/tsv/parquet/json):
  *
@@ -132,4 +135,48 @@ export const TABULAR_KINDS = new Set(['csv', 'tsv', 'parquet', 'json', 'jsonl'])
 export function splitSummary(first: string): { summary: string; header: string } {
   const cut = first.slice(0, first.indexOf('|')).lastIndexOf('. ')
   return cut < 0 ? { summary: '', header: first } : { summary: first.slice(0, cut + 1), header: first.slice(cut + 2) }
+}
+
+export type ParsedSample = { meta: string; heads: string[]; rows: string[][]; notes: string }
+
+/**
+ * sample_data text: optional first line "label: basis, sha ..., at ...", then `a|b|c` under the
+ * column names, then free text after a blank line. moyung writes an empty cell for NULL.
+ */
+export function parseSample(text: string): ParsedSample | null {
+  const lines = text.split('\n')
+  let i = 0
+  let meta = ''
+  if (lines[0] && /, sha [0-9a-f]+/.test(lines[0]) && !lines[0].includes('|')) { meta = lines[0]; i = 1 }
+  else if (lines[0] && !lines[0].includes('|')) return null
+  if (i >= lines.length || !lines[i]) return null
+  const heads = lines[i].split('|')
+  const rows: string[][] = []
+  let j = i + 1
+  for (; j < lines.length && lines[j] !== ''; j++) rows.push(lines[j].split('|'))
+  return { meta, heads, rows, notes: lines.slice(j).join('\n').trim() }
+}
+
+
+export type Finding = { title: string; detail: string; cols: string[]; tone: 'warn' | 'info' }
+
+/** Quality findings, derived only from what moyung's full profile computed. Nothing is guessed. */
+export function qualityFindings(p: Profile): Finding[] {
+  const by = (f: (c: ColumnProfile) => boolean) => p.columns.filter(f).map((c) => c.name)
+  const out: Finding[] = []
+  if (p.duplicate_rows > 0) out.push({ title: `${fmtNum(p.duplicate_rows)} baris duplikat`, detail: 'Baris yang seluruh nilainya sama dengan baris lain.', cols: [], tone: 'warn' })
+  const empty = by((c) => p.rows > 0 && c.null === p.rows)
+  if (empty.length) out.push({ title: `${empty.length} kolom kosong seluruhnya`, detail: 'Tidak membawa informasi; pertimbangkan untuk dikecualikan.', cols: empty, tone: 'warn' })
+  const mostly = by((c) => p.rows > 0 && c.null < p.rows && c.null / p.rows >= 0.5)
+  if (mostly.length) out.push({ title: `${mostly.length} kolom sebagian besar kosong`, detail: 'Setengah baris atau lebih bernilai kosong.', cols: mostly, tone: 'warn' })
+  const outl = by((c) => !!c.outliers)
+  if (outl.length) out.push({ title: `${outl.length} kolom punya ${TERM.outlier}`, detail: 'Nilai di luar 1,5 × IQR. Periksa apakah salah ketik atau memang wajar.', cols: outl, tone: 'warn' })
+  const nonf = by((c) => !!c.non_finite)
+  if (nonf.length) out.push({ title: `${nonf.length} kolom berisi NaN/Inf`, detail: 'Nilai angka yang tidak terhingga atau bukan angka.', cols: nonf, tone: 'warn' })
+  const fold = by((c) => c.distinct_folded != null && c.distinct_folded < c.distinct)
+  if (fold.length) out.push({ title: `${fold.length} kolom beda hanya karena spasi/huruf`, detail: 'Nilai seperti "Urea" dan "urea " dihitung berbeda.', cols: fold, tone: 'warn' })
+  const one = by((c) => p.rows > 1 && c.distinct === 1)
+  if (one.length) out.push({ title: `${one.length} kolom hanya satu nilai`, detail: 'Konstan di semua baris.', cols: one, tone: 'info' })
+  if (p.key_candidates.length) out.push({ title: TERM.keyCandidate, detail: 'Kombinasi kolom yang unik per baris.', cols: p.key_candidates.slice(0, 4).map((k) => k.join(' + ')), tone: 'info' })
+  return out
 }
