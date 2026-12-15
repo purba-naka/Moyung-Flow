@@ -38,7 +38,7 @@ export function ExecutionTable({ rows, total }: { rows: ExecRow[]; total: number
     </Tip>
   )
   return (
-    <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
+    <div className="overflow-hidden rounded-panel border bg-surface">
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -50,9 +50,9 @@ export function ExecutionTable({ rows, total }: { rows: ExecRow[]; total: number
             <TableHead className="text-right">DURASI</TableHead>
             <TableHead className={cn('h-auto w-[30%] py-1.5', TIME_PAD)}>
               <div>WAKTU</div>
-              <div className={cn(TIME_TRACK, 'mt-1 h-4')} aria-hidden>
-                {tk.map((t) => (
-                  <span key={t} className="absolute top-0 -translate-x-1/2 font-mono text-micro font-normal tracking-normal text-t3 normal-case tabular-nums" style={{ left: pos(t) }}>
+              <div className={cn(TIME_TRACK, '@container mt-1 h-4')} aria-hidden>
+                {tk.map((t, i) => (
+                  <span key={t} className={cn('absolute top-0 -translate-x-1/2 font-mono text-micro font-normal tracking-normal text-t3 normal-case tabular-nums', i > 0 && i < tk.length - 1 && 'hidden @[260px]:inline')} style={{ left: pos(t) }}>
                     {ID_TICK.format(t)} s
                   </span>
                 ))}

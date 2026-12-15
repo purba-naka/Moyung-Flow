@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NodeStat, Notice, RunReport, RunSummary } from './api'
-import {
+import { compareRuns, issueNodeId,
   buildSuggestionPatch, describeNotice, executionRows, lostByNode, noticeNodeId, normalizeNotices, readCoverage, reportLevel, rowChange,
   runLevel, suggestionLabel, summaryLevel, waterfall,
 } from './runModel'
@@ -187,5 +187,21 @@ describe('execution table and waterfall', () => {
   })
   it('never lets the axis end before the work does', () => {
     expect(waterfall(executionRows(v1()), 0.01).span).toBeCloseTo(0.08, 6)
+  })
+})
+
+describe('issueNodeId and compareRuns', () => {
+  it.each([
+    ['steps.clean', 'step:clean'], ['step clean', 'step:clean'], ['checks.ada_baris', 'check:ada_baris'],
+    ['sources.sales', 'src:sales'], ['outputs.hasil', 'out:hasil'], ['spec', null], ['', null],
+  ])('%s -> %s', (where, id) => { expect(issueNodeId(where)).toBe(id) })
+
+  it('keeps missing values null and lists new and resolved check failures', () => {
+    const base = { at: 'x', ref: 'v1', status: 'ok' as const, seconds: 1, rows: {}, checks_failed: [], blocked: [], drift: '' }
+    const d = compareRuns({ ...base, rows: { a: 5 }, checks_failed: ['x'] }, { ...base, ref: 'v2', seconds: 2, rows: { a: 7, b: 1 }, checks_failed: ['y'] })
+    expect(d.outputs).toEqual([{ name: 'a', a: 5, b: 7 }, { name: 'b', a: null, b: 1 }])
+    expect(d.newlyFailed).toEqual(['y'])
+    expect(d.resolved).toEqual(['x'])
+    expect(d.sameSpec).toBeNull()
   })
 })
