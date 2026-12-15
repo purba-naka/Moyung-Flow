@@ -8,16 +8,17 @@ import { gateReason } from '@/gates'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ActionBar, Block, Callout, Header } from './parts'
-import { EFFECT, RISK_TEXT, RISK_VARIANT, TITLE, type Risk } from './model'
+import { BLOCKS_LABEL, EFFECT, NOT_DONE, RISK_LABEL, RISK_TEXT, RISK_VARIANT, TITLE, WHY, type Risk } from './model'
 
 export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
   const cp = gate.checkpoint
   const risk = riskOf(cp) as Risk
   const effects = EFFECT[cp] ?? ['Langkah yang ditahan checkpoint ini boleh lanjut.']
+  const title = TITLE[cp] ?? cp
   const [busy, act] = useAction()
   const approve = async () => {
     if (risk === 'tinggi' && !(await confirm({
-      title: `Setujui ${cp} untuk ${gate.ref}?`,
+      title: `Setujui ${title.toLowerCase()} untuk ${gate.ref}?`,
       description: 'Risiko tinggi. Pastikan perubahan di halaman ini sudah Anda periksa.',
       details: effects,
       confirmLabel: `Setujui ${gate.ref}`,
@@ -25,31 +26,42 @@ export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
     }))) return
     act(async () => {
       await api.approve(job.id, cp, gate.ref ?? '')
-      toast(`${cp} disetujui untuk ${gate.ref}`)
+      toast(`${title} disetujui untuk ${gate.ref}`)
       reload()
     })
   }
+  const drift = gate.drift ? Object.keys(gate.drift) : []
+  const excluded = gate.excluded ? Object.values(gate.excluded).reduce((n, c) => n + Object.keys(c).length, 0) : 0
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto">
       <Header
-        kicker={cp}
+        kicker={`Keputusan · menahan ${BLOCKS_LABEL[gate.blocks]}`}
         kickerTone="text-warning"
-        title={TITLE[cp] ?? cp}
+        title={title}
         meta={<>
-          <Badge variant="neutral" className="font-mono">ref {gate.ref}</Badge>
-          <Badge variant="neutral" className="font-mono">mode {gate.mode}</Badge>
-          <Badge variant="warning" dot>menahan {gate.blocks === 'run' ? 'run' : 'muat'}</Badge>
+          <Badge variant="neutral" className="font-mono">versi {gate.ref}</Badge>
+          <Badge variant={RISK_VARIANT[risk]} dot>Risiko {RISK_LABEL[risk].toLowerCase()}</Badge>
         </>}
       />
       <div className="max-w-3xl divide-y">
-        <Block title="Risiko">
-          <Callout tone={risk === 'tinggi' ? 'warning' : risk === 'sedang' ? 'info' : 'neutral'} icon={risk === 'tinggi' ? TriangleAlert : Info}>
-            <div className="flex items-center gap-2">
-              <Badge variant={RISK_VARIANT[risk]}>{risk}</Badge>
-              <span className="text-t2">{RISK_TEXT[risk]}</span>
-            </div>
-            <p className="m-0 mt-2 text-xs text-t2" title={gate.reason}>{gateReason(gate.reason)}</p>
-          </Callout>
+        <Block title="Mengapa diperlukan">
+          <p className="m-0 text-body text-t1">{WHY[cp] ?? 'Checkpoint ini menahan langkah berikutnya sampai disetujui.'}</p>
+          {gate.reason && <p className="m-0 mt-1.5 text-caption text-t2" title={gate.reason}>{gateReason(gate.reason)}</p>}
+        </Block>
+
+        <Block title="Cakupan">
+          <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-body">
+            <dt className="text-t3">Proyek</dt><dd className="m-0 text-t1">{job.title || job.id}</dd>
+            <dt className="text-t3">Versi</dt><dd className="m-0 font-mono text-t1">{gate.ref ?? '-'}</dd>
+            <dt className="text-t3">Menahan</dt><dd className="m-0 text-t1">{gate.blocks === 'run' ? 'Eksekusi pipeline' : 'Pembuatan rencana pemuatan'}</dd>
+            <dt className="text-t3">Data terdampak</dt>
+            <dd className="m-0 text-t1">
+              {drift.length ? <>Sumber {drift.map((d) => <code key={d} className="mr-1 font-mono">{d}</code>)}</>
+                : gate.outputs?.length ? <>Output {gate.outputs.map((o) => <code key={o} className="mr-1 font-mono">{o}</code>)}</>
+                : excluded ? `${excluded} kolom (rincian di bawah)`
+                : <span className="text-t2">Tidak disebut per dataset; keputusan berlaku untuk seluruh versi ini.</span>}
+            </dd>
+          </dl>
         </Block>
 
         {gate.drift && (
@@ -77,7 +89,7 @@ export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
 
         {gate.excluded && (
           <Block title="Kolom yang dibuang">
-            <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
+            <div className="overflow-hidden rounded-panel border bg-surface">
               <table className="w-full border-collapse text-body">
                 <thead className="bg-raised/50 text-left text-caption tracking-wider text-t3 uppercase">
                   <tr><th className="px-3 py-2 font-semibold">Kolom</th><th className="px-3 py-2 font-semibold">Alasan</th></tr>
@@ -102,12 +114,33 @@ export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
             ))}
           </ul>
         </Block>
+
+        <Block title="Risiko">
+          <Callout tone={risk === 'tinggi' ? 'warning' : risk === 'sedang' ? 'info' : 'neutral'} icon={risk === 'tinggi' ? TriangleAlert : Info}>
+            <div className="flex items-center gap-2">
+              <Badge variant={RISK_VARIANT[risk]}>{RISK_LABEL[risk]}</Badge>
+              <span className="text-t2">{RISK_TEXT[risk]}</span>
+            </div>
+          </Callout>
+        </Block>
+
+        <details className="group px-6 py-4">
+          <summary className="cursor-pointer text-caption font-semibold tracking-wider text-t3 uppercase hover:text-t2">Detail teknis</summary>
+          <dl className="m-0 mt-2.5 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 font-mono text-caption">
+            <dt className="text-t3">checkpoint</dt><dd className="m-0 text-t1">{cp}</dd>
+            <dt className="text-t3">ref</dt><dd className="m-0 text-t1">{gate.ref ?? '-'}</dd>
+            <dt className="text-t3">mode</dt><dd className="m-0 text-t1">{gate.mode}</dd>
+            <dt className="text-t3">blocks</dt><dd className="m-0 text-t1">{gate.blocks}</dd>
+            {gate.reason && <><dt className="text-t3">reason</dt><dd className="m-0 break-words whitespace-pre-wrap text-t2">{gate.reason}</dd></>}
+          </dl>
+        </details>
       </div>
       <ActionBar>
         <Button variant="outline" size="md" asChild>
           <a href={`#/${encodeURIComponent(job.id)}/flow`}><Workflow />Buka Alur</a>
         </Button>
-        <span className="flex-1" />
+        <span className="order-first flex min-w-0 basis-full items-center gap-1.5 text-caption text-t2 sm:order-none sm:flex-1 sm:basis-auto"><Info className="size-3.5 flex-none text-t3" aria-hidden />{NOT_DONE[gate.blocks]}</span>
+        <span className="flex-1 sm:hidden" />
         <Button size="md" onClick={approve} disabled={busy}><Check />{busy ? 'Menyetujui...' : `Setujui ${gate.ref}`}</Button>
       </ActionBar>
     </div>
@@ -124,7 +157,7 @@ export function QuestionReview({ job, reload, q }: JobCtx & { q: Pending }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto">
       <Header
-        kicker={`ask_human ${q.id}`}
+        kicker={<span title={`ask_human ${q.id}`}>Pertanyaan dari agent</span>}
         kickerTone="text-agent"
         title="Pertanyaan agent"
         meta={<>
@@ -171,19 +204,19 @@ export function RunReview({ job, gates, reload, reason, by }: JobCtx & { reason:
   const [runBusy, run] = useRun(job, reload, 'run dimulai')
   const decline = async () => {
     if (!(await confirm({
-      title: n > 1 ? `Tolak semua ${n} permintaan run?` : 'Tolak permintaan run ini?',
+      title: n > 1 ? `Tolak semua ${n} permintaan eksekusi?` : 'Tolak permintaan eksekusi ini?',
       description: 'Agent atau folder pantauan perlu meminta lagi kalau Anda berubah pikiran.',
       confirmLabel: n > 1 ? `Tolak ${n}` : 'Tolak',
       tone: 'danger',
     }))) return
-    act(async () => { await api.declineRuns(job.id); toast('permintaan run ditolak'); reload() })
+    act(async () => { await api.declineRuns(job.id); toast('permintaan eksekusi ditolak'); reload() })
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto">
       <Header
-        kicker={`${by === 'watch' ? 'folder pantauan' : 'agent'} · request_run`}
+        kicker={<span title="request_run">Permintaan eksekusi dari {by === 'watch' ? 'folder pantauan' : 'agent'}</span>}
         kickerTone="text-agent"
-        title={`Jalankan spec v${job.spec_version}`}
+        title={`Jalankan spesifikasi v${job.spec_version}`}
         meta={n > 1 ? <Badge variant="agent">{n} permintaan</Badge> : undefined}
       />
       <div className="max-w-3xl divide-y">
@@ -191,9 +224,9 @@ export function RunReview({ job, gates, reload, reason, by }: JobCtx & { reason:
         {blockers.length > 0 && (
           <Block title="Ditahan">
             <Callout tone="warning" icon={TriangleAlert}>
-              <p className="m-0 text-t1">Run belum bisa jalan. Setujui dulu:</p>
+              <p className="m-0 text-t1">Eksekusi belum bisa dimulai. Setujui dulu:</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {blockers.map((g) => <Badge key={g.checkpoint} variant="warning" className="font-mono">{g.checkpoint}</Badge>)}
+                {blockers.map((g) => <Badge key={g.checkpoint} variant="warning" title={g.checkpoint}>{TITLE[g.checkpoint] ?? g.checkpoint}</Badge>)}
               </div>
             </Callout>
           </Block>

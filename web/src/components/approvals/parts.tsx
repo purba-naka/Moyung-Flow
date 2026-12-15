@@ -36,5 +36,5 @@ export function Callout({ tone, icon: Icon, children }: { tone: 'warning' | 'inf
 }
 
 export function ActionBar({ children }: { children: ReactNode }) {
-  return <footer className="sticky bottom-0 mt-auto flex items-center gap-2 border-t bg-canvas/95 px-6 py-3 backdrop-blur">{children}</footer>
+  return <footer className="sticky bottom-0 mt-auto flex flex-wrap items-center gap-2 border-t bg-canvas px-4 py-3 sm:px-6">{children}</footer>
 }

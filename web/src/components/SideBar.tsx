@@ -1,9 +1,9 @@
 import { PanelLeftClose, PanelRightClose, type LucideIcon } from 'lucide-react'
-import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Tip } from '@/components/tip'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils'
-import { useStoredFlag, useStoredNumber } from '../lib'
+import { useNarrow, useStoredFlag, useStoredNumber } from '../lib'
 import { PanelHeader } from '../ui'
 import { SIDE_PX } from '../uiStyle'
 
@@ -20,7 +20,7 @@ const STEP = 20
  */
 export function SideBar({
   id, label, side = 'left', title, subtitle, count, actions, icon: Icon, railCount, defaultWidth = 'md', defaultOpen = true,
-  ariaLabel, className, onLayout, children,
+  ariaLabel, className, onLayout, openSignal, children,
 }: {
   id: string
   /** Lowercase noun for buttons and the rail: "daftar file" gives "Tutup daftar file". */
@@ -39,10 +39,29 @@ export function SideBar({
   className?: string
   /** Called after the width or the open state changed (the neighbour may need to re-fit). */
   onLayout?: () => void
+  /** Bump to reveal the panel (an explicit action needs it, e.g. "Konfigurasi" on a node). */
+  openSignal?: number
   children: ReactNode | ((ctx: SideBarCtx) => ReactNode)
 }) {
-  const [stored, setStored] = useStoredFlag(`side:${id}`)
-  const open = stored ?? defaultOpen
+  const narrow = useNarrow()
+  const [storedWide, setStoredWide] = useStoredFlag(`side:${id}`)
+  // Narrow screens keep their own open state and start closed, so the workspace stays visible.
+  const [storedNarrow, setStoredNarrow] = useStoredFlag(`side:${id}:m`)
+  const stored = narrow ? storedNarrow : storedWide
+  const setStored = narrow ? setStoredNarrow : setStoredWide
+  const open = stored ?? (narrow ? false : defaultOpen)
+  const lastSignal = useRef(openSignal)
+  useEffect(() => {
+    if (openSignal === lastSignal.current) return
+    lastSignal.current = openSignal
+    if (openSignal && !open) { setStored(true); onLayout?.() }
+  }, [openSignal, open, setStored, onLayout])
+  useEffect(() => {
+    if (!narrow || !open) return
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('[role="dialog"]')) setStored(false) }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [narrow, open, setStored])
   const [storedWidth, setWidth] = useStoredNumber(`side-w:${id}`, SIDE_PX[defaultWidth])
   const [drag, setDrag] = useState<number | null>(null)
   const width = drag ?? storedWidth
@@ -95,6 +114,26 @@ export function SideBar({
   const closeButton = (
     <Button variant="ghost" size="icon-md" className="text-t3" aria-label={`Tutup ${label}`} onClick={() => toggle(false)}><CloseIcon /></Button>
   )
+  const body = (
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+      {typeof children === 'function' ? children({ close: () => toggle(false) }) : children}
+    </div>
+  )
+  if (narrow) {
+    // Drawer: a rail keeps its place in the layout; the panel floats over the workspace.
+    return (
+      <div className={cn('relative flex w-11 flex-none flex-col items-center gap-2 bg-surface py-3', side === 'left' ? 'border-r' : 'border-l', className)}>
+        <aside
+          className={cn('absolute inset-y-0 z-30 flex w-[min(420px,calc(100vw-24px))] flex-col overflow-hidden bg-surface shadow-[var(--shadow-pop)]',
+            side === 'left' ? 'left-0 border-r' : 'right-0 border-l')}
+          aria-label={ariaLabel ?? label}
+        >
+          {title != null && <PanelHeader title={title} subtitle={subtitle} count={count} actions={<>{actions}{closeButton}</>} />}
+          {body}
+        </aside>
+      </div>
+    )
+  }
   return (
     <aside
       className={cn('relative flex flex-none flex-col overflow-hidden bg-surface', side === 'left' ? 'border-r' : 'border-l', className)}
@@ -121,9 +160,7 @@ export function SideBar({
       {title != null && (
         <PanelHeader title={title} subtitle={subtitle} count={count} actions={<>{actions}{closeButton}</>} />
       )}
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-        {typeof children === 'function' ? children({ close: () => toggle(false) }) : children}
-      </div>
+      {body}
     </aside>
   )
 }

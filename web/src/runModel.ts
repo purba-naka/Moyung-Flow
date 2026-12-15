@@ -213,3 +213,35 @@ export function ticks(span: number): number[] {
   for (let t = 0; t <= span + 1e-9; t += step) out.push(Number(t.toFixed(6)))
   return out
 }
+
+const WHERE_PREFIX: Record<string, string> = { step: 'step', steps: 'step', source: 'src', sources: 'src', output: 'out', outputs: 'out', check: 'check', checks: 'check' }
+
+/** Canvas node id for a report issue location such as "steps.clean", "checks.x" or "step clean"; null when it names no node. */
+export function issueNodeId(where: string): string | null {
+  const m = /^(steps?|sources?|outputs?|checks?)[. ]([A-Za-z0-9_-]+)/.exec(where.trim())
+  return m ? `${WHERE_PREFIX[m[1]]}:${m[2]}` : null
+}
+
+export type RunDiff = {
+  seconds: [number, number]
+  outputs: { name: string; a: number | null; b: number | null }[]
+  newlyFailed: string[]
+  resolved: string[]
+  blockedA: string[]
+  blockedB: string[]
+  sameSpec: boolean | null
+}
+
+/** Compare an older run (a) with a newer one (b) from history lines only; missing values stay null, never 0. */
+export function compareRuns(a: RunSummary, b: RunSummary): RunDiff {
+  const names = [...new Set([...Object.keys(a.rows), ...Object.keys(b.rows)])].sort()
+  return {
+    seconds: [a.seconds, b.seconds],
+    outputs: names.map((name) => ({ name, a: a.rows[name] ?? null, b: b.rows[name] ?? null })),
+    newlyFailed: b.checks_failed.filter((c) => !a.checks_failed.includes(c)),
+    resolved: a.checks_failed.filter((c) => !b.checks_failed.includes(c)),
+    blockedA: a.blocked,
+    blockedB: b.blocked,
+    sameSpec: a.spec_sha256 && b.spec_sha256 ? a.spec_sha256 === b.spec_sha256 : null,
+  }
+}

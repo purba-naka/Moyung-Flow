@@ -182,7 +182,7 @@ describe('KnowledgePage', () => {
     await user.click(cari)
     expect(await screen.findByText('2 hasil diterima agent')).toBeInTheDocument()
     expect(calls.find((c) => c.url.endsWith('lookup_knowledge'))!.body).toEqual({ query: 'amoniak' })
-    expect(screen.getAllByText('glossary')).toHaveLength(3)
+    expect(screen.getAllByText('glossary')).toHaveLength(2)
     expect(screen.getAllByText(/amoniak/i, { selector: 'mark' })).toHaveLength(2)
   })
 

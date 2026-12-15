@@ -41,7 +41,7 @@ describe('LoadPage - warehouse', () => {
   it('shows tabs, loading, then the plan form with loadable outputs only', async () => {
     setup()
     expect(screen.getByRole('tab', { name: 'Muat ke warehouse' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('heading', { level: 1, name: 'Muat data' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Muat & ML' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Memuat')
     const out = await screen.findByLabelText('Output')
     expect([...(out as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['hasil -> DW.HASIL (merge)', 'lain -> DW.LAIN (replace)'])
@@ -117,13 +117,29 @@ describe('LoadPage - warehouse', () => {
   it('without loadable outputs shows an empty state', async () => {
     mockFetch([{ path: '/api/jobs/rkap/spec', body: { version: 0, text: '' } }])
     render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
+    await userEvent.click(screen.getByRole('tab', { name: 'Muat ke warehouse' }))
     expect(await screen.findByText('Belum ada output dengan load')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Buka Alur untuk Edit JSON' })).toHaveAttribute('href', '#/rkap/flow')
   })
 
   it('a spec error shows an alert', async () => {
     mockFetch([{ path: '/api/jobs/rkap/spec', status: 500, body: { detail: 'spec hilang' } }])
     render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
+    await userEvent.click(screen.getByRole('tab', { name: 'Muat ke warehouse' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('spec hilang')
+  })
+
+  it('without load work the page opens on Hasil data: written and skipped outputs of the last run', async () => {
+    mockFetch([{ path: '/api/jobs/rkap/runs/last', body: { text: '', report: {
+      status: 'partial', issues: [], warnings: [], seconds: 1, ref: 'v3', spec_sha256: 'a', engine_version: '1', verify: null, nodes: [], checks: [],
+      blocked: { extra: ['positif'] }, outputs: [{ name: 'hasil', path: 'out/hasil.parquet', format: 'parquet', rows: 1200, columns: 4 }],
+    } } }])
+    render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
+    expect(screen.getByRole('tab', { name: 'Hasil data' })).toHaveAttribute('aria-selected', 'true')
+    const written = (await screen.findByText('out/hasil.parquet')).closest('tr')!
+    expect(written).toHaveTextContent('1.200')
+    expect(written).toHaveTextContent('Ditulis')
+    expect(screen.getByText('extra').closest('tr')).toHaveTextContent('Dilewati')
   })
 
   it('record result: rows required for ok, then posts the record', async () => {

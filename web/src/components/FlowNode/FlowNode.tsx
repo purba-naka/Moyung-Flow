@@ -18,7 +18,7 @@ const INPUT_TOP: Record<0 | 1 | 2, readonly string[]> = { 0: [], 1: ['50%'], 2: 
  * secondary text (flow.css `.lod`); node size never changes, so nothing jumps.
  */
 function FlowNodeImpl({ id, data, selected }: FlowNodeProps) {
-  const { label, detail, rows, inputs = 1, outputs = 1, metrics, dim, lines = [], delta } = data
+  const { label, detail, rows, inputs = 1, outputs = 1, metrics, dim, rel, lines = [], delta } = data
   const category = data.category ?? 'step'
   const subkind = (data.subkind ?? '').toLowerCase()
   const status = data.status ?? 'idle'
@@ -29,11 +29,13 @@ function FlowNodeImpl({ id, data, selected }: FlowNodeProps) {
   const shortKind = category === 'step' && subkind ? (KIND_LABEL[subkind] ?? subkind.replace(/_/g, ' ')) : CATEGORY_LABEL[category]
   const issue = lines.find((l) => l.tone === 'error' || l.tone === 'warn')
   const summaryLine = lines.find((l) => l !== issue && l.tone !== 'ok')
+  const relText = rel === 'up' ? 'hulu' : rel === 'down' ? 'hilir' : ''
   const summary = [kindText, label, STATUS_LABEL[status], rowsText && `${rowsText} baris`].filter(Boolean).join(', ')
 
   return (
     <div
-      className={`fnode c-${category} st-${status}${selected ? ' sel' : ''}${dim && !selected ? ' st-dim' : ''}`}
+      className={`fnode c-${category} st-${status}${selected ? ' sel' : ''}${dim && !selected ? ' st-dim' : ''}${rel ? ` r-${rel}` : ''}`}
+      data-category={category}
       role="group"
       aria-label={summary}
       title={detail ? `${label}: ${detail}` : label}
@@ -42,7 +44,7 @@ function FlowNodeImpl({ id, data, selected }: FlowNodeProps) {
         <NodeToolbar isVisible={selected} position={Position.Top} offset={8}>
           <div className="ntool nodrag nopan" onClick={(e) => e.stopPropagation()} role="toolbar" aria-label={`Aksi ${label}`}>
             <button type="button" onClick={() => act('properties', id)}><SlidersHorizontal aria-hidden />Konfigurasi</button>
-            <button type="button" onClick={() => act('execution', id)}><ListTree aria-hidden />Run terakhir</button>
+            <button type="button" onClick={() => act('execution', id)}><ListTree aria-hidden />Eksekusi terakhir</button>
             <button type="button" onClick={() => act('copilot', id)}><Bot aria-hidden />Tanya co-pilot</button>
           </div>
         </NodeToolbar>
@@ -55,6 +57,7 @@ function FlowNodeImpl({ id, data, selected }: FlowNodeProps) {
         <div className="titles">
           <div className="head">
             <span className="kind">{shortKind}</span>
+            {relText && <span className="rel">{relText}</span>}
             <span className="badge" aria-hidden={!rowsText}>
               {rowsText && !detailed && <span className="n">{rowsText}</span>}
               <StatusIcon status={status} label={STATUS_LABEL[status]} />

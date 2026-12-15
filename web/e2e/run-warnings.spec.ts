@@ -13,7 +13,7 @@ test('a run that finished but warns is yellow, and its fix button opens the node
 
   await goJob(page, id, 'runs')
   const head = page.getByRole('heading', { level: 1 })
-  await expect(head).toContainText('ok · 1 peringatan')
+  await expect(head).toContainText('Berhasil · 1 peringatan')
   await expect(head.locator('[data-level]')).toHaveAttribute('data-level', 'warn')
 
   const warnings = page.getByRole('region', { name: 'Peringatan' })

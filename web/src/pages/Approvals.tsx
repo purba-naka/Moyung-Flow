@@ -7,7 +7,7 @@ import type { JobCtx } from '../route'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/utils'
 import { PageHeader } from '../ui'
-import { RISK_VARIANT, TITLE, TYPE_META, riskOfItem, type Item } from '@/components/approvals/model'
+import { BLOCKS_LABEL, RISK_LABEL, RISK_VARIANT, TITLE, TYPE_META, riskOfItem, type Item } from '@/components/approvals/model'
 import { GateReview, QuestionReview, RunReview } from '@/components/approvals/reviews'
 
 export function ApprovalsPage({ job, gates, reload }: JobCtx) {
@@ -45,16 +45,14 @@ export function ApprovalsPage({ job, gates, reload }: JobCtx) {
                 <span className={cn('mt-0.5 grid size-7 flex-none place-items-center rounded-md', meta.tone)}><Icon className="size-4" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
-                    <span className="truncate font-mono text-caption text-t3">
-                      {it.type === 'gate' ? it.gate.checkpoint : it.type === 'question' ? `ask_human ${it.q.id}` : 'request_run'}
-                    </span>
-                    <Badge variant={RISK_VARIANT[risk]} className="ml-auto h-[18px] px-1.5 text-micro">{risk}</Badge>
+                    <span className="truncate text-caption font-medium text-t2">{meta.label}</span>
+                    <Badge variant={RISK_VARIANT[risk]} className="ml-auto h-[18px] px-1.5 text-micro">{RISK_LABEL[risk]}</Badge>
                   </span>
                   <span className="mt-0.5 line-clamp-2 block text-body leading-snug font-medium text-t1">
                     {it.type === 'gate' ? TITLE[it.gate.checkpoint] ?? it.gate.checkpoint : it.type === 'question' ? it.q.question : it.reason}
                   </span>
                   {it.type === 'gate' && (
-                    <span className="mt-1 block font-mono text-caption text-t3">ref {it.gate.ref} · menahan {it.gate.blocks === 'run' ? 'run' : 'muat'}</span>
+                    <span className="mt-1 block text-caption text-t3"><span className="font-mono">{it.gate.ref}</span> · menahan {BLOCKS_LABEL[it.gate.blocks]}</span>
                   )}
                 </span>
               </button>
@@ -70,7 +68,7 @@ export function ApprovalsPage({ job, gates, reload }: JobCtx) {
               <li key={cp} className="flex gap-2">
                 <CheckCircle2 className="mt-0.5 size-3.5 text-success" />
                 <span className="min-w-0">
-                  <span className="block truncate font-mono text-xs text-t1">{cp}</span>
+                  <span className="block truncate text-xs text-t1" title={cp}>{TITLE[cp] ?? cp}</span>
                   <span className="block font-mono text-caption text-t3">{a.ref ?? '-'} · {a.by} · {fmtTime(a.at)}</span>
                 </span>
               </li>
@@ -82,7 +80,7 @@ export function ApprovalsPage({ job, gates, reload }: JobCtx) {
       <section className="flex min-w-0 flex-1 flex-col">
         {!current ? (
           <>
-            <PageHeader title="Tidak ada yang menunggu" description="Gate dari moyung, pertanyaan agent, dan permintaan run akan muncul di sini." />
+            <PageHeader title="Tidak ada yang menunggu" description="Persetujuan yang diminta moyung, pertanyaan agent, dan permintaan eksekusi akan muncul di sini." />
             <div className="grid flex-1 place-items-center p-8">
               <span className="grid size-11 place-items-center rounded-xl border bg-raised text-t3"><Inbox className="size-5" /></span>
             </div>

@@ -10,6 +10,7 @@ import { splitColumn } from '../../nodeSummary'
 import { Callout, Meta, Status, Tabs } from '../../ui'
 import { OVERLINE } from '../../uiStyle'
 import { CATEGORY_LABEL, NodeIcon, STATUS_LABEL } from '../FlowNode'
+import { RUN_STATUS_LABEL } from '../../labels'
 import type { FlowNodeCategory, FlowNodeStatus, FlowNodeType } from '../FlowNode'
 import { NodeForm, type Step } from '../NodeForm'
 import { RunPanel } from './RunSummary'
@@ -162,7 +163,7 @@ function NodeDetail(p: Props & { node: ApiNode }) {
       </Fold>
       {node.kind !== 'check' && <SchemaSection node={node} report={report} />}
       {node.kind !== 'check' && <ProfileSection node={node} report={report} checksOn={p.checksOn} />}
-      <Fold id="run" title="Run terakhir (pipeline)" wide defaultOpen={false} focus={focus} section="run"><RunBody report={report} lastRun={p.lastRun} /></Fold>
+      <Fold id="run" title="Eksekusi terakhir (pipeline)" wide defaultOpen={false} focus={focus} section="run"><RunBody report={report} lastRun={p.lastRun} /></Fold>
     </CardGrid>
   )
 }
@@ -214,7 +215,7 @@ function Overview({ summary, validation, history = [], jobId, children }: { summ
               {stat(summary.nodes.length, 'node')}
               {stat(failed, 'gagal / dilewati', failed ? 'text-error' : undefined)}
               {stat(summary.waiting, 'persetujuan tertunda', summary.waiting ? 'text-warning' : undefined)}
-              {stat(summary.lastStatus ?? '-', 'run terakhir')}
+              {stat(summary.lastStatus ? (RUN_STATUS_LABEL[summary.lastStatus] ?? summary.lastStatus) : '-', 'eksekusi terakhir')}
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-caption text-t2">
               {[...byCat].map(([c, n]) => (
@@ -226,7 +227,7 @@ function Overview({ summary, validation, history = [], jobId, children }: { summ
         {validation && <Callout tone={validation.ok ? 'success' : 'error'} className="w-full text-left"><pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{validation.text}</pre></Callout>}
         {recent.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center"><h3 className={OVERLINE}>Riwayat run</h3>{jobId && <a href={`#/${encodeURIComponent(jobId)}/runs`} className="ml-auto text-caption">Semua</a>}</div>
+            <div className="flex items-center"><h3 className={OVERLINE}>Riwayat eksekusi</h3>{jobId && <a href={`#/${encodeURIComponent(jobId)}/runs`} className="ml-auto text-caption">Semua</a>}</div>
             <ul className="m-0 flex list-none flex-col p-0">
               {recent.map((r, k) => (
                 <li key={k} className="flex items-center gap-2 py-1 text-caption">
@@ -239,7 +240,7 @@ function Overview({ summary, validation, history = [], jobId, children }: { summ
           </div>
         )}
       </section>
-      <CardGrid><Fold id="run" title="Run terakhir (pipeline)" wide>{children}</Fold></CardGrid>
+      <CardGrid><Fold id="run" title="Eksekusi terakhir (pipeline)" wide>{children}</Fold></CardGrid>
     </>
   )
 }
@@ -256,7 +257,7 @@ function SchemaSection({ node, report }: { node: ApiNode; report: RunReport | nu
   return (
     <Fold id="schema" title={<>Skema{schema.length > 0 && <span className="font-mono font-normal tracking-normal text-t3">{schema.length}</span>}</>}>
       {!schema.length ? (
-        <p className="m-0 text-xs text-t3">{report ? 'Run terakhir tidak melaporkan schema untuk node ini.' : 'Schema keluar dicatat saat run. Jalankan pipeline dulu.'}</p>
+        <p className="m-0 text-xs text-t3">{report ? 'Eksekusi terakhir tidak melaporkan schema untuk node ini.' : 'Schema keluar dicatat saat run. Jalankan pipeline dulu.'}</p>
       ) : (
         <>
           <Table>

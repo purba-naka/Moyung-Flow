@@ -17,7 +17,7 @@ function Boom(): never {
 describe('ui building blocks', () => {
   it.each([
     ['ok', undefined, 'ok', 'text-success'],
-    ['idle', undefined, 'belum run', 'text-t3'],
+    ['idle', undefined, 'belum dijalankan', 'text-t3'],
     ['blocked', undefined, 'ditahan', 'text-error'],
     ['waiting', undefined, 'menunggu', 'text-warning'],
     ['weird', undefined, 'weird', 'text-t2'],

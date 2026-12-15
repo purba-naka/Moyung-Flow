@@ -151,9 +151,15 @@ ws.append(['Total', None, 250, 270])
 
 /** The run history starts closed when a project has fewer than 3 runs. */
 export async function openHistory(page: Page) {
-  const open = page.getByRole('button', { name: 'Buka riwayat run' })
-  const list = page.getByRole('navigation', { name: 'Riwayat run' })
+  const open = page.getByRole('button', { name: 'Buka riwayat eksekusi' })
+  const list = page.getByRole('navigation', { name: 'Riwayat eksekusi' })
   await expect(open.or(list)).toBeVisible()
   if (await open.isVisible()) await open.click()
   await expect(list).toBeVisible()
+}
+
+/** Primary labels of checkpoints in the Persetujuan list (ids live in Detail teknis). */
+export const CHECKPOINT_TITLE: Record<string, string> = {
+  after_propose_datasets: 'Persetujuan dataset', after_spec: 'Persetujuan spesifikasi pipeline', on_rebind_drift: 'Perubahan struktur sumber',
+  after_run: 'Pemeriksaan hasil eksekusi', before_load: 'Persetujuan pemuatan data', accept_exclusions: 'Persetujuan pengecualian kolom',
 }

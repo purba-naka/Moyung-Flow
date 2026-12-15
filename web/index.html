@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="id" class="dark">
   <head>
-    <script>try{var t=localStorage.getItem('mf-theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){}</script>
+    <script>try{var t=localStorage.getItem('mf-theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');var d=localStorage.getItem('mf-density');if(d==='compact'||d==='comfortable')document.documentElement.dataset.density=d}catch(e){}</script>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />

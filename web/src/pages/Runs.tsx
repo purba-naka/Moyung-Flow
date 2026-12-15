@@ -11,7 +11,7 @@ import { Empty, ErrorBox, Kpi, KpiStrip, Loading, PageHeader } from '../ui'
 import { OVERLINE } from '../uiStyle'
 import { fmtDur, fmtNum, fmtTime, toastError, useAsync, useRun } from '../lib'
 import { checkRule } from '../nodeSummary'
-import { lostByNode, normalizeNotices, readCoverage, reportLevel, rowChange, summaryLevel, executionRows } from '../runModel'
+import { compareRuns, lostByNode, normalizeNotices, readCoverage, reportLevel, rowChange, summaryLevel, executionRows } from '../runModel'
 import { stageSuggestion } from '../suggest'
 import { ChecksTable } from '@/components/runs/ChecksTable'
 import { ExecutionTable } from '@/components/runs/ExecutionTable'
@@ -57,10 +57,10 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
 
   return (
     <>
-      <SideBar id="runs" label="riwayat run" title="Riwayat run" count={runs.length} railCount={runs.length} icon={History} defaultWidth="sm" defaultOpen={runs.length >= HISTORY_OPEN_FROM}>
+      <SideBar id="runs" label="riwayat eksekusi" title="Riwayat eksekusi" count={runs.length} railCount={runs.length} icon={History} defaultWidth="sm" defaultOpen={runs.length >= HISTORY_OPEN_FROM}>
         {runs.length === 0 && <p className="m-0 px-4 py-3 text-xs text-t3">Belum ada run.</p>}
         {runs.length > 0 && (
-        <nav aria-label="Riwayat run">
+        <nav aria-label="Riwayat eksekusi">
           <ul className="m-0 flex list-none flex-col gap-1 px-2 pt-2">
           {runs.map((s, i) => {
             const on = i === 0 ? sel <= 0 : sel === i
@@ -185,7 +185,7 @@ function FullReport({ r, text, ctx }: { r: RunReport; text: string; ctx: JobCtx 
   return (
     <>
       <PageHeader
-        title={<span className="flex items-center gap-2.5">Run terakhir<RunStatusBadge view={level} className="text-sm" /></span>}
+        title={<span className="flex items-center gap-2.5">Eksekusi terakhir<RunStatusBadge view={level} className="text-sm" /></span>}
         actions={<QuickActions ctx={ctx} />}
       >
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -198,7 +198,11 @@ function FullReport({ r, text, ctx }: { r: RunReport; text: string; ctx: JobCtx 
         </div>
       </PageHeader>
 
-      <NoticePanel notices={notices} issues={r.issues} onFix={fix} />
+      <NoticePanel notices={notices} issues={r.issues} onFix={fix}
+        failed={r.status === 'failed'}
+        impact={r.status === 'failed' ? (r.outputs.length ? `${r.outputs.length} output sempat ditulis sebelum gagal.` : 'Tidak ada output yang ditulis pada eksekusi ini.') : undefined}
+        onOpenNode={(nodeId) => { stageSuggestion({ job: job.id, nodeId }); go(job.id, 'flow') }}
+        onLog={() => { setLogOpen(true); window.setTimeout(() => document.getElementById('run-log')?.scrollIntoView({ block: 'start' }), 0) }} />
 
       <KpiStrip>
         <Kpi
@@ -237,7 +241,7 @@ function FullReport({ r, text, ctx }: { r: RunReport; text: string; ctx: JobCtx 
         <ChecksTable checks={r.checks} facts={facts} />
       </div>
 
-      <div className="flex flex-col gap-2.5 px-6 pt-6 pb-6">
+      <div id="run-log" className="flex flex-col gap-2.5 px-6 pt-6 pb-6">
         <button type="button" className="flex w-fit cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-t3 hover:text-t2" aria-expanded={logOpen} onClick={() => setLogOpen((v) => !v)}>
           {logOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
           <h2 className={OVERLINE}>Log mentah</h2>
@@ -279,15 +283,16 @@ function LostPanel({ lost, job }: { lost: string[]; job: string }) {
 /* ---------------- older run: summary only ---------------- */
 
 function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; onBack: () => void }) {
+  const latest = job.runs.at(-1)
   const outRows = Object.values(s.rows).reduce((a, n) => a + n, 0)
   const level = summaryLevel(s)
   return (
     <>
       <PageHeader
-        kicker="ringkasan run lama"
-        title={<span className="flex items-center gap-2.5">Run {s.ref ?? ''}<RunStatusBadge view={level} className="text-sm" /></span>}
+        kicker="ringkasan eksekusi lama"
+        title={<span className="flex items-center gap-2.5">Eksekusi {s.ref ?? ''}<RunStatusBadge view={level} className="text-sm" /></span>}
         actions={<>
-          <Button variant="ghost" size="md" className="text-t2" onClick={onBack}>Ke run terakhir</Button>
+          <Button variant="ghost" size="md" className="text-t2" onClick={onBack}>Ke eksekusi terakhir</Button>
           <Button variant="outline" size="md" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}><Workflow />Lihat di Alur</a></Button>
         </>}
       >
@@ -314,11 +319,13 @@ function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; on
         <Kpi icon={FileInput} value={String(Object.keys(s.files ?? {}).length || '-')} label="file input" />
       </KpiStrip>
 
-      <div className="grid grid-cols-2 items-start gap-6 px-6 py-6">
+      {latest && latest !== s && <Compare a={s} b={latest} />}
+
+      <div className="grid grid-cols-1 items-start gap-6 px-6 py-6 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-2.5">
           <h2 className={OVERLINE}>Baris per node</h2>
           {s.nodes?.length ? (
-            <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
+            <div className="overflow-hidden rounded-panel border bg-surface">
               <Table>
                 <TableHeader><TableRow><TableHead>NODE</TableHead><TableHead className="text-right">BARIS MASUK</TableHead><TableHead className="text-right">BARIS KELUAR</TableHead><TableHead>PERUBAHAN</TableHead></TableRow></TableHeader>
                 <TableBody>{s.nodes.map((n) => (
@@ -335,7 +342,7 @@ function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; on
         </div>
         <div className="flex min-w-0 flex-col gap-2.5">
           <h2 className={OVERLINE}>Output</h2>
-          <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
+          <div className="overflow-hidden rounded-panel border bg-surface">
             <Table>
               <TableHeader><TableRow><TableHead>OUTPUT</TableHead><TableHead className="text-right">BARIS</TableHead></TableRow></TableHeader>
               <TableBody>
@@ -362,5 +369,64 @@ function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; on
         </div>
       </div>
     </>
+  )
+}
+
+/** Older run vs the latest, from history lines only. Values the history did not record say so. */
+function Compare({ a, b }: { a: RunSummary; b: RunSummary }) {
+  const d = compareRuns(a, b)
+  const delta = (x: number | null, y: number | null) => {
+    if (x == null || y == null) return <span className="text-t3">tidak tercatat</span>
+    const n = y - x
+    return <span className={n === 0 ? 'text-t3' : 'text-t1'}>{n > 0 ? '+' : ''}{fmtNum(n)}</span>
+  }
+  const dur = d.seconds[1] - d.seconds[0]
+  return (
+    <section className="mx-6 mt-6 flex flex-col gap-2.5" aria-label="Perbandingan dengan eksekusi terakhir">
+      <h2 className={OVERLINE}>Dibandingkan dengan eksekusi terakhir</h2>
+      <div className="overflow-x-auto rounded-panel border bg-surface">
+        <Table>
+          <TableHeader><TableRow>
+            <TableHead>ASPEK</TableHead>
+            <TableHead className="text-right">{a.ref ?? 'lama'} · {fmtTime(a.at)}</TableHead>
+            <TableHead className="text-right">{b.ref ?? 'terakhir'} · {fmtTime(b.at)}</TableHead>
+            <TableHead className="text-right">SELISIH</TableHead>
+          </TableRow></TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell className="text-t2">Spesifikasi</TableCell>
+              <TableCell className={NUM}>{a.ref ?? '-'}</TableCell>
+              <TableCell className={NUM}>{b.ref ?? '-'}</TableCell>
+              <TableCell className="text-right text-caption text-t2">{d.sameSpec == null ? 'sha tidak tercatat' : d.sameSpec ? 'isi sama' : 'isi berbeda'}</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell className="text-t2">Status</TableCell>
+              <TableCell className="text-right"><RunStatusBadge view={summaryLevel(a)} className="justify-end text-caption" /></TableCell>
+              <TableCell className="text-right"><RunStatusBadge view={summaryLevel(b)} className="justify-end text-caption" /></TableCell>
+              <TableCell />
+            </TableRow>
+            <TableRow>
+              <TableCell className="text-t2">Durasi</TableCell>
+              <TableCell className={NUM}>{fmtDur(d.seconds[0])}</TableCell>
+              <TableCell className={NUM}>{fmtDur(d.seconds[1])}</TableCell>
+              <TableCell className={NUM}>{dur === 0 ? <span className="text-t3">0</span> : `${dur > 0 ? '+' : '−'}${fmtDur(Math.abs(dur))}`}</TableCell>
+            </TableRow>
+            {d.outputs.map((o) => (
+              <TableRow key={o.name}>
+                <TableCell className="font-mono text-xs text-t1">{o.name} <span className="font-sans text-t3">baris</span></TableCell>
+                <TableCell className={NUM}>{o.a == null ? <span className="text-t3">-</span> : fmtNum(o.a)}</TableCell>
+                <TableCell className={NUM}>{o.b == null ? <span className="text-t3">-</span> : fmtNum(o.b)}</TableCell>
+                <TableCell className={NUM}>{delta(o.a, o.b)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <div className="flex flex-wrap gap-x-6 gap-y-1 text-caption">
+        <span className={d.newlyFailed.length ? 'text-error' : 'text-t3'}>Baru gagal: {d.newlyFailed.length ? d.newlyFailed.join(', ') : 'tidak ada'}</span>
+        <span className={d.resolved.length ? 'text-success' : 'text-t3'}>Sudah lolos: {d.resolved.length ? d.resolved.join(', ') : 'tidak ada'}</span>
+        {(d.blockedA.length > 0 || d.blockedB.length > 0) && <span className="text-t2">Output dilewati: {d.blockedA.length} → {d.blockedB.length}</span>}
+      </div>
+    </section>
   )
 }

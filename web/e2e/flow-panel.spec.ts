@@ -56,7 +56,7 @@ test('desain baru: lineage, toolbar node, density, semantic zoom, layar sempit',
   await expect(page.locator('.fnode.st-dim, .fnode.sel').first()).toBeVisible()
   await expect(page.getByRole('tab')).toHaveCount(2)
   await expect(page.locator('details[data-section]')).toHaveCount(4)
-  await page.getByRole('button', { name: 'Run terakhir' }).click()
+  await page.getByRole('button', { name: 'Eksekusi terakhir' }).click()
   await expect(page.locator('details[data-section="run"]')).toHaveAttribute('open', '')
   await page.getByRole('button', { name: 'Batalkan pilihan node' }).click()
   await expect(page.locator('.fnode.sel')).toHaveCount(0)

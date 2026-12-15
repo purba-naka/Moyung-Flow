@@ -105,11 +105,11 @@ describe('context chip', () => {
   it('names the project, the last run and the selected node; the cross drops the node', async () => {
     const { user, onClearNode, rerender } = setup({ selected: { id: 'step:long', label: 'long', kind: 'unpivot' } })
     const chip = await screen.findByRole('group', { name: 'Konteks percakapan' })
-    expect(chip).toHaveTextContent('rkap·run v1·node: long')
+    expect(chip).toHaveTextContent('rkap·eksekusi v1·membahas node long')
     await user.click(within(chip).getByRole('button', { name: 'Hapus node dari konteks' }))
     expect(onClearNode).toHaveBeenCalled()
     rerender(null)
-    expect(screen.getByRole('group', { name: 'Konteks percakapan' })).toHaveTextContent('rkap·run v1')
+    expect(screen.getByRole('group', { name: 'Konteks percakapan' })).toHaveTextContent('rkap·eksekusi v1')
     expect(screen.getByRole('group', { name: 'Konteks percakapan' })).not.toHaveTextContent('node:')
   })
 
@@ -365,7 +365,7 @@ describe('run request card: only a person starts a run', () => {
     const done = { ...RUN, ref: 'v3', at: '2026-12-02T10:01:00Z', warnings: 2 }
     setup({ job: job({ spec_version: 3, runs: [RUN, done] }), chat: msgs(), report: { ...REPORT, ref: 'v3', warnings: [UNREAD, TOTAL] } })
     const card = await screen.findByRole('region', { name: 'Co-pilot meminta run' })
-    expect(within(card).getByText('ok · 2 peringatan')).toBeInTheDocument()
+    expect(within(card).getByText('Berhasil · 2 peringatan')).toBeInTheDocument()
     expect(within(card).getByRole('link', { name: 'Lihat di Eksekusi' })).toHaveAttribute('href', '#/rkap/runs')
     expect(within(card).queryByRole('button', { name: 'Run' })).toBeNull()
   })

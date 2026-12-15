@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NodeStat, Notice, RunReport, RunSummary } from './api'
-import {
+import { compareRuns, issueNodeId,
   buildSuggestionPatch, describeNotice, executionRows, lostByNode, noticeNodeId, normalizeNotices, readCoverage, reportLevel, rowChange,
   runLevel, suggestionLabel, summaryLevel, waterfall,
 } from './runModel'
@@ -22,26 +22,26 @@ const v1 = (over: Partial<RunReport> = {}): RunReport => ({
 
 describe('run status has three levels', () => {
   it.each([
-    [{ status: 'ok', warnings: 0, lost: 0, blocked: 0 }, 'ok', 'ok'],
-    [{ status: 'ok', warnings: 2, lost: 0, blocked: 0 }, 'warn', 'ok · 2 peringatan'],
-    [{ status: 'ok', warnings: 2, lost: 5, blocked: 0 }, 'warn', 'ok · 2 peringatan'],
-    [{ status: 'ok', warnings: 0, lost: 5, blocked: 0 }, 'warn', 'ok · 5 kolom hilang'],
+    [{ status: 'ok', warnings: 0, lost: 0, blocked: 0 }, 'ok', 'Berhasil'],
+    [{ status: 'ok', warnings: 2, lost: 0, blocked: 0 }, 'warn', 'Berhasil · 2 peringatan'],
+    [{ status: 'ok', warnings: 2, lost: 5, blocked: 0 }, 'warn', 'Berhasil · 2 peringatan'],
+    [{ status: 'ok', warnings: 0, lost: 5, blocked: 0 }, 'warn', 'Berhasil · 5 kolom hilang'],
     [{ status: 'partial', warnings: 0, lost: 0, blocked: 1 }, 'warn', '1 output dilewati'],
     [{ status: 'partial', warnings: 1, lost: 0, blocked: 1 }, 'warn', '1 output dilewati · 1 peringatan'],
-    [{ status: 'failed', warnings: 3, lost: 0, blocked: 0 }, 'failed', 'gagal'],
+    [{ status: 'failed', warnings: 3, lost: 0, blocked: 0 }, 'failed', 'Gagal'],
   ] as const)('%j -> %s "%s"', (input, level, label) => {
     expect(runLevel({ ...input })).toEqual({ level, label })
   })
 
-  it('the balansitas v1 report is yellow "ok · 2 peringatan", never green', () => {
-    expect(reportLevel(v1())).toEqual({ level: 'warn', label: 'ok · 2 peringatan' })
-    expect(reportLevel(v1({ warnings: [], verify: null }))).toEqual({ level: 'ok', label: 'ok' })
+  it('the balansitas v1 report is yellow "Berhasil · 2 peringatan", never green', () => {
+    expect(reportLevel(v1())).toEqual({ level: 'warn', label: 'Berhasil · 2 peringatan' })
+    expect(reportLevel(v1({ warnings: [], verify: null }))).toEqual({ level: 'ok', label: 'Berhasil' })
   })
 
   it('history lines without counts (older runs) read as their status; with counts they are yellow too', () => {
     const base: RunSummary = { at: 'x', ref: 'v1', status: 'ok', seconds: 1, rows: {}, checks_failed: [], blocked: [], drift: '' }
-    expect(summaryLevel(base)).toEqual({ level: 'ok', label: 'ok' })
-    expect(summaryLevel({ ...base, warnings: 2 })).toEqual({ level: 'warn', label: 'ok · 2 peringatan' })
+    expect(summaryLevel(base)).toEqual({ level: 'ok', label: 'Berhasil' })
+    expect(summaryLevel({ ...base, warnings: 2 })).toEqual({ level: 'warn', label: 'Berhasil · 2 peringatan' })
     expect(summaryLevel({ ...base, status: 'failed' }).level).toBe('failed')
   })
 })
@@ -187,5 +187,21 @@ describe('execution table and waterfall', () => {
   })
   it('never lets the axis end before the work does', () => {
     expect(waterfall(executionRows(v1()), 0.01).span).toBeCloseTo(0.08, 6)
+  })
+})
+
+describe('issueNodeId and compareRuns', () => {
+  it.each([
+    ['steps.clean', 'step:clean'], ['step clean', 'step:clean'], ['checks.ada_baris', 'check:ada_baris'],
+    ['sources.sales', 'src:sales'], ['outputs.hasil', 'out:hasil'], ['spec', null], ['', null],
+  ])('%s -> %s', (where, id) => { expect(issueNodeId(where)).toBe(id) })
+
+  it('keeps missing values null and lists new and resolved check failures', () => {
+    const base = { at: 'x', ref: 'v1', status: 'ok' as const, seconds: 1, rows: {}, checks_failed: [], blocked: [], drift: '' }
+    const d = compareRuns({ ...base, rows: { a: 5 }, checks_failed: ['x'] }, { ...base, ref: 'v2', seconds: 2, rows: { a: 7, b: 1 }, checks_failed: ['y'] })
+    expect(d.outputs).toEqual([{ name: 'a', a: 5, b: 7 }, { name: 'b', a: null, b: 1 }])
+    expect(d.newlyFailed).toEqual(['y'])
+    expect(d.resolved).toEqual(['x'])
+    expect(d.sameSpec).toBeNull()
   })
 })

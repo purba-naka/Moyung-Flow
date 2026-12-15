@@ -42,13 +42,14 @@ test('BUG-E003 first upload into an empty project keeps showing the empty state'
   await expect(page.getByText('Unggah file dulu')).toHaveCount(0)
 })
 
-test('Peta, Profil and Contoh data tabs show the csv', async ({ page, request }, info) => {
+test('Data, Struktur and Profil tabs show the csv', async ({ page, request }, info) => {
   const id = jobId(info)
   await createJob(request, id)
   await upload(request, id, 'sales.csv', SALES_CSV, 'sales')
   await goJob(page, id, 'discovery')
   await expect(page.getByRole('heading', { name: 'sales.csv', level: 1 })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'Peta' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Data', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: 'Struktur' }).click()
   await expect(page.getByText('Item', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('Qty', { exact: true }).first()).toBeVisible()
 
@@ -63,7 +64,7 @@ test('Peta, Profil and Contoh data tabs show the csv', async ({ page, request },
   await expect(table.getByRole('row').filter({ hasText: 'Item' }).getByRole('img')).toHaveCount(0)
   await expect(page.getByText(/F1 \(csv\).*sha [0-9a-f]{12}/)).toBeVisible()
 
-  await page.getByRole('tab', { name: 'Contoh data' }).click()
+  await page.getByRole('tab', { name: 'Data', exact: true }).click()
   await expect(page.getByText('pen', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('pad', { exact: true }).first()).toBeVisible()
 })

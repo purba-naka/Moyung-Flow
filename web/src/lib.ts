@@ -184,3 +184,24 @@ export function useRun(job: { id: string; spec_version: number | null }, reload:
 export function useConnectivityDown() {
   return useSyncExternalStore(connectivity.subscribe, connectivity.isDown)
 }
+
+const NARROW = '(max-width: 767px)'
+
+/** Phones and narrow tablets: side columns become drawers over the content instead of squeezing it. */
+export function useNarrow() {
+  return useSyncExternalStore(
+    (cb) => {
+      if (typeof matchMedia === 'undefined') return () => {}
+      const m = matchMedia(NARROW)
+      m.addEventListener?.('change', cb)
+      return () => m.removeEventListener?.('change', cb)
+    },
+    () => typeof matchMedia !== 'undefined' && !!matchMedia(NARROW)?.matches,
+    () => false,
+  )
+}
+
+/** "Penjualan Bulanan 2026" -> "penjualan-bulanan-2026" (same rule the ID field enforces). */
+export function suggestId(title: string) {
+  return title.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48)
+}

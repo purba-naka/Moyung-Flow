@@ -25,7 +25,7 @@ const STATUS_TONE: Record<string, string> = {
   ok: 'text-success', partial: 'text-warning', waiting: 'text-warning', failed: 'text-error', blocked: 'text-error',
   running: 'text-link', idle: 'text-t3', agent: 'text-agent',
 }
-const STATUS_LABEL: Record<string, string> = { idle: 'belum run', blocked: 'ditahan', waiting: 'menunggu' }
+const STATUS_LABEL: Record<string, string> = { idle: 'belum dijalankan', blocked: 'ditahan', waiting: 'menunggu' }
 
 /** Coloured dot + label. Colour is never the only signal: the label always says the state. */
 export function Status({ s, children, className }: { s: string; children?: ReactNode; className?: string }) {
@@ -92,7 +92,7 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
 export function Tabs<T extends string>({ tabs, value, onChange, className, extra, page }: { extra?: ReactNode; tabs: [T, ReactNode][]; value: T; onChange: (t: T) => void; className?: string; page?: boolean }) {
   return (
     <TabsRoot value={value} onValueChange={(v) => onChange(v as T)} className={cn('flex-none gap-0', className)}>
-      <TabsList variant="line" className={cn('h-10 w-full justify-start gap-4 rounded-none border-b px-4 py-0', page && 'gap-5 px-6')}>
+      <TabsList variant="line" className={cn('scrollbar-none h-10 w-full justify-start gap-4 overflow-x-auto overflow-y-hidden rounded-none border-b px-4 py-0', page && 'gap-5 px-4 sm:px-6')}>
         {tabs.map(([k, label]) => (
           <TabsTrigger key={k} value={k} className="h-full flex-none px-0.5 after:!bottom-0">{label}</TabsTrigger>
         ))}
@@ -264,7 +264,7 @@ export function Kpi({ icon: Icon, value, label, tone = 'neutral', hint, mono = t
       <span className={cn('grid size-9 flex-none place-items-center rounded-lg', TONE_BG[tone])}><Icon className={cn('size-4', TONE_ICON[tone])} /></span>
       <div className="min-w-0">
         <AnimatedValue value={value} className={cn('block text-xl leading-tight font-semibold tracking-tight tabular-nums', mono && 'font-mono', TONE_TEXT[tone])} />
-        <div className="mt-0.5 truncate text-xs text-t3">{label}</div>
+        <div className="mt-0.5 text-xs leading-snug text-t3">{label}</div>
       </div>
     </>
   )
@@ -280,6 +280,7 @@ export function Kpi({ icon: Icon, value, label, tone = 'neutral', hint, mono = t
 
 /** One bordered strip of KPI cells split by thin dividers. `cols` = number of Kpi children. */
 export function KpiStrip({ children, cols = 5, className }: { children: ReactNode; cols?: 3 | 4 | 5; className?: string }) {
-  const grid = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5' }[cols]
-  return <div className={cn('mx-6 mt-5 grid gap-3', grid, className)}>{children}</div>
+  void cols
+  // Auto-fit: as many columns as fit at >=168px each, so labels never collapse at narrow panel widths.
+  return <div className={cn('mx-4 mt-5 grid grid-cols-[repeat(auto-fit,minmax(168px,1fr))] gap-3 sm:mx-6', className)}>{children}</div>
 }

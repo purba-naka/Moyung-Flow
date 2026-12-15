@@ -3,7 +3,7 @@ import {
   Background, BackgroundVariant, MiniMap, Panel, ReactFlow, useReactFlow, type Edge, type Node, type NodeChangeset, type NodeMouseHandler, type Viewport,
 } from '@xyflow/react'
 import {
-  Braces, CheckCircle2, CircleAlert, Lock, PanelLeft, PanelLeftClose, Play, Workflow, Bot,
+  Braces, CheckCircle2, CircleAlert, ListOrdered, Lock, PanelLeft, PanelLeftClose, Play, Workflow,
 } from 'lucide-react'
 import { cn } from '@/utils'
 import { Button } from '@/components/ui/button'
@@ -24,14 +24,17 @@ import { Inspector, type InspectorSection, type InspectorTab } from '../componen
 import { CanvasBar } from '../components/flow/CanvasBar'
 import { FIT_VIEW } from '../components/flow/fitView'
 import { RunRequestBanner } from '../components/flow/RunRequestBanner'
+import { NodeSearch } from '../components/flow/NodeSearch'
+import { StepList } from '../components/flow/StepList'
+import { EmptyPipeline } from '../components/flow/EmptyPipeline'
 import { WorkflowActionsSlot, WorkflowBar, WorkflowStatus } from '../components/flow/WorkflowBar'
 import { createPortal } from 'react-dom'
 import type { Step } from '../components/NodeForm'
 import { layout } from '../flowLayout'
-import { buildAdjacency, lineageOf } from '../lineage'
+import { buildAdjacency, lineageSplit } from '../lineage'
 import type { FlowNodeCategory, FlowNodeDensity, FlowNodeType } from '../components/FlowNode'
-import { Empty, ErrorBox, Loading } from '../ui'
-import { toast, toastError, useAsync, useKey, useRun } from '../lib'
+import { ErrorBox, Loading } from '../ui'
+import { toast, toastError, useAsync, useKey, useNarrow, useRun } from '../lib'
 import { confirm } from '@/confirm'
 
 type PlacedNode = FlowNodeType & { selected: boolean }
@@ -59,16 +62,22 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const selectedNow = useRef(selected)
   useEffect(() => { selectedNow.current = selected }, [selected])
   const onDirtyChange = useCallback((d: boolean) => { formDirty.current = d }, [])
-  const setSelected = useCallback(async (id: string | null) => {
-    if (id === selectedNow.current) return
+  /** Resolves false when the user keeps unsaved edits (selection unchanged). */
+  const setSelected = useCallback(async (id: string | null): Promise<boolean> => {
+    if (id === selectedNow.current) return true
     if (formDirty.current && !(await confirm({
       title: 'Buang perubahan konfigurasi?',
       description: 'Konfigurasi node ini punya perubahan yang belum disimpan sebagai versi baru.',
-      confirmLabel: 'Buang', tone: 'danger',
-    }))) return
+      confirmLabel: 'Buang perubahan', tone: 'danger',
+    }))) return false
     formDirty.current = false
+    selectedNow.current = id
     setSelectedRaw(id); setCtxCleared(false)
+    return true
   }, [])
+  const [reveal, setReveal] = useState(0)
+  const narrow = useNarrow()
+  const [view, setView] = useState<'diagram' | 'list'>(() => (narrow ? 'list' : 'diagram'))
   const [tab, setTab] = useState<InspectorTab>('detail')
   const [focus, setFocus] = useState<{ section: InspectorSection; n: number } | null>(null)
   const [seed, setSeed] = useState<{ text: string; n: number } | null>(null)
@@ -94,7 +103,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const [dims, setDims] = useState<Record<string, { width: number; height: number }>>({})
   // Lineage of the selection: every table upstream and downstream of it. Everything else is dimmed.
   const adjacency = useMemo(() => buildAdjacency(laid.edges), [laid.edges])
-  const lineage = useMemo(() => (selected ? lineageOf(adjacency, selected) : null), [selected, adjacency])
+  const lineage = useMemo(() => (selected ? lineageSplit(adjacency, selected) : null), [selected, adjacency])
   // Identity caches: an unchanged node/edge keeps its object, so memoized FlowNode/FlowEdge skip rendering on a click.
   const [nodeCache] = useState(() => new Map<string, { key: string; src: FlowNodeType; node: PlacedNode }>())
   const [edgeCache] = useState(() => new Map<string, { key: string; src: Edge; edge: Edge }>())
@@ -102,16 +111,17 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
     () => laid.nodes.map((n) => {
       const d = dims[n.id]
       const pos = moved[n.id] ?? n.position
-      const dim = !!lineage && !lineage.has(n.id)
       const sel = n.id === selected
-      const key = `${pos.x},${pos.y}|${d?.width},${d?.height}|${+dim}|${+sel}`
+      const rel = !lineage || sel ? undefined : lineage.up.has(n.id) ? 'up' as const : lineage.down.has(n.id) ? 'down' as const : undefined
+      const dim = !!lineage && !sel && !rel
+      const key = `${pos.x},${pos.y}|${d?.width},${d?.height}|${+dim}|${+sel}|${rel}`
       const hit = nodeCache.get(n.id)
       if (hit && hit.src === n && hit.key === key) return hit.node
       const node: PlacedNode = {
         ...n,
         position: pos,
         selected: sel,
-        data: dim ? { ...n.data, dim: true } : n.data,
+        data: dim ? { ...n.data, dim: true } : rel ? { ...n.data, rel } : n.data,
         ...(d ? { measured: d } : {}),
       }
       nodeCache.set(n.id, { key, src: n, node })
@@ -127,16 +137,17 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const edges = useMemo(
     () => laid.edges.map((raw) => {
       const e = lite && raw.animated ? { ...raw, animated: false } : raw
-      if (!lineage) return e
-      const on = lineage.has(e.source) && lineage.has(e.target)
-      const key = on ? 'on' : 'dim'
+      if (!lineage || !selected) return e
+      const upE = lineage.up.has(e.source) && (e.target === selected || lineage.up.has(e.target))
+      const downE = lineage.down.has(e.target) && (e.source === selected || lineage.down.has(e.source))
+      const key = upE ? 'e-active e-up' : downE ? 'e-active e-down' : 'e-dim'
       const hit = edgeCache.get(e.id)
       if (hit && hit.src === e && hit.key === key) return hit.edge
-      const edge = { ...e, className: cn(e.className, on ? 'e-active' : 'e-dim') }
+      const edge = { ...e, className: cn(e.className, key) }
       edgeCache.set(e.id, { key, src: e, edge })
       return edge
     }),
-    [laid.edges, lineage, edgeCache, lite],
+    [laid.edges, lineage, selected, edgeCache, lite],
   )
   const onNodesChange = useCallback((changes: NodeChangeset<FlowNodeType & { selected: boolean }>) => {
     const dim = changes.getByType('dimensions').filter((c) => c.dimensions)
@@ -150,9 +161,15 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
       setLive((l) => { const r = { ...l }; done.forEach((c) => delete r[c.id]); return r })
     }
   }, [])
-  const onNode: NodeMouseHandler = useCallback((_, n) => { setSelected(n.id); setTab('detail') }, [setSelected])
-  const onAction = useCallback((action: NodeAction, id: string) => {
-    setSelected(id)
+  const onNode: NodeMouseHandler = useCallback((_, n) => { void setSelected(n.id).then((ok) => { if (ok) setTab('detail') }) }, [setSelected])
+  const pickNode = useCallback(async (id: string) => {
+    const ok = await setSelected(id)
+    if (ok) { setTab('detail'); setReveal((r) => r + 1) }
+    return ok
+  }, [setSelected])
+  const onAction = useCallback(async (action: NodeAction, id: string) => {
+    if (!(await setSelected(id))) return
+    setReveal((r) => r + 1)
     if (action === 'copilot') {
       const label = laid.nodes.find((n) => n.id === id)?.data.label ?? id
       setSeed((x) => ({ text: `Tentang node "${label}": `, n: (x?.n ?? 0) + 1 }))
@@ -194,13 +211,14 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   }, [data.data, selNode])
 
   const suggestionView = useMemo(() => {
-    if (!sug || !data.data || inspected !== sug.nodeId) return undefined
-    const built = buildSuggestionPatch(data.data.spec, sug.notice)
-    const d = describeNotice(sug.notice)
+    if (!sug?.notice || !data.data || inspected !== sug.nodeId) return undefined
+    const notice = sug.notice
+    const built = buildSuggestionPatch(data.data.spec, notice)
+    const d = describeNotice(notice)
     return {
       title: d.title,
       impact: d.impact,
-      label: suggestionLabel(sug.notice) ?? 'Terapkan saran',
+      label: suggestionLabel(notice) ?? 'Terapkan saran',
       preview: 'preview' in built ? built.preview : '',
       error: 'error' in built ? built.error : undefined,
       onApply: async () => {
@@ -276,9 +294,10 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
           <div className={cn('flow-wrap', lod && 'lod')}>
             {data.loading && !data.data ? <Loading /> : data.error ? <ErrorBox error={data.error} onRetry={data.reload} />
               : !laid.nodes.length ? (
-                <Empty center icon={Workflow} title="Belum ada pipeline" action={<Button size="md" onClick={() => setTab('copilot')}><Bot />Minta co-pilot membuat spec</Button>}>
-                  Unggah file di Eksplorasi, lalu tulis spec lewat Edit JSON atau minta co-pilot.
-                </Empty>
+                <EmptyPipeline files={job.files.length} onUpload={() => go(job.id, 'discovery')}
+                  onCopilot={() => { setTab('copilot'); setReveal((r) => r + 1) }} onJson={() => setEditing(true)} />
+              ) : view === 'list' ? (
+                <StepList nodes={laid.nodes} edges={laid.edges} selected={selected} onPick={pickNode} />
               ) : (
                 <NodeActions.Provider value={onAction}>
                 <ReactFlow
@@ -298,10 +317,14 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                   onlyRenderVisibleElements={laid.nodes.length > virtualizeAbove(lite)}
                 >
                   <FitOnChange deps={[density, laid.nodes.length, layoutTick, Object.keys(dims).length]} />
+                  <CanvasKeys />
+                  <Panel position="top-left" className="!m-3">
+                    <NodeSearch nodes={laid.nodes} onPick={pickNode} />
+                  </Panel>
                   <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--grid-dot)" />
                   {minimap && !lite && (
                     <MiniMap position="bottom-left" className="!mb-[68px] !ml-4" pannable zoomable
-                      maskColor="rgb(13 16 20 / 0.7)" nodeColor={minimapColor} nodeBorderRadius={3} />
+                      maskColor="color-mix(in srgb, var(--canvas-deep) 70%, transparent)" nodeColor={minimapColor} nodeBorderRadius={3} />
                   )}
                   <Panel position="bottom-left" className="!m-4">
                     <CanvasBar minimap={minimap} onMinimap={toggleMinimap}
@@ -311,11 +334,21 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                 </ReactFlow>
                 </NodeActions.Provider>
               )}
+            {laid.nodes.length > 0 && (
+              <div className="absolute top-3 right-3 z-10 inline-flex rounded-control border border-border-strong bg-surface p-0.5 shadow-[var(--shadow-pop)]" role="radiogroup" aria-label="Tampilan pipeline">
+                {([['diagram', 'Diagram', Workflow], ['list', 'Daftar langkah', ListOrdered]] as const).map(([k, l, I]) => (
+                  <button key={k} type="button" role="radio" aria-checked={view === k} onClick={() => setView(k)}
+                    className={cn('inline-flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-body transition-colors', view === k ? 'bg-raised font-medium text-t1' : 'text-t2 hover:text-t1')}>
+                    <I className="size-4" aria-hidden />{l}
+                  </button>
+                ))}
+              </div>
+            )}
             {job.run_requests.length > 0 && <RunRequestBanner job={job} reload={reload} blockers={gates} />}
           </div>
           <SideBar
             id="flow-inspector" label="panel samping" ariaLabel="Panel samping" side="left" icon={PanelLeft} defaultWidth="lg"
-            className="order-first" onLayout={() => setLayoutTick((n) => n + 1)}
+            className="order-first" onLayout={() => setLayoutTick((n) => n + 1)} openSignal={reveal}
           >
             {({ close }) => (
             <Inspector
@@ -375,6 +408,16 @@ function RunButton({ job, reload, blockers: gates, shortcut }: { job: JobCtx['jo
       </Button>
     </Tip>
   )
+}
+
+/** Canvas shortcuts (never while typing or in a dialog, see useKey): F fit, + / - zoom. */
+function CanvasKeys() {
+  const rf = useReactFlow()
+  useKey('f', useCallback(() => { void rf.fitView({ ...FIT_VIEW, duration: 200 }) }, [rf]))
+  useKey('+', useCallback(() => { void rf.zoomIn({ duration: 150 }) }, [rf]))
+  useKey('=', useCallback(() => { void rf.zoomIn({ duration: 150 }) }, [rf]))
+  useKey('-', useCallback(() => { void rf.zoomOut({ duration: 150 }) }, [rf]))
+  return null
 }
 
 /** Fit once the canvas has its real size and again when the node geometry changes (density, new graph). */

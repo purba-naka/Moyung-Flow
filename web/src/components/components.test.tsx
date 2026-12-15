@@ -18,13 +18,13 @@ function renderNode(data: FlowNodeData, selected = false) {
 
 describe('FlowNode', () => {
   it.each([
-    [{ kind: 'source csv', category: 'source', subkind: 'csv', label: 'rkap', status: 'ok', rows: 1234 }, 'Sumber · csv, rkap, ok, 1.234 baris'],
-    [{ kind: 'step', category: 'step', subkind: 'filter', label: 'clean', status: 'failed' }, 'Transformasi · filter, clean, gagal'],
-    [{ kind: 'check', category: 'check', subkind: 'check', label: 'nn', status: 'blocked' }, 'Validasi, nn, dilewati'],
-    [{ kind: 'output', category: 'output', subkind: 'output', label: 'hasil', status: 'waiting' }, 'Keluaran, hasil, menunggu persetujuan'],
-    [{ kind: 'load', category: 'load', subkind: 'load', label: 'DW.T' }, 'Muat, DW.T, belum dijalankan'],
-    [{ kind: 'x', label: 'plain' }, 'Transformasi, plain, belum dijalankan'],
-    [{ kind: 'ml', category: 'ml', subkind: 'ml', label: 'ml', rows: 0 }, 'ML, ml, belum dijalankan, 0 baris'],
+    [{ kind: 'source csv', category: 'source', subkind: 'csv', label: 'rkap', status: 'ok', rows: 1234 }, 'Sumber · csv, rkap, Berhasil, 1.234 baris'],
+    [{ kind: 'step', category: 'step', subkind: 'filter', label: 'clean', status: 'failed' }, 'Transformasi · filter, clean, Gagal'],
+    [{ kind: 'check', category: 'check', subkind: 'check', label: 'nn', status: 'blocked' }, 'Validasi, nn, Dilewati'],
+    [{ kind: 'output', category: 'output', subkind: 'output', label: 'hasil', status: 'waiting' }, 'Keluaran, hasil, Menunggu persetujuan'],
+    [{ kind: 'load', category: 'load', subkind: 'load', label: 'DW.T' }, 'Muat, DW.T, Belum dijalankan'],
+    [{ kind: 'x', label: 'plain' }, 'Transformasi, plain, Belum dijalankan'],
+    [{ kind: 'ml', category: 'ml', subkind: 'ml', label: 'ml', rows: 0 }, 'ML, ml, Belum dijalankan, 0 baris'],
   ] as [FlowNodeData, string][])('aria-label for %j is %j', (data, label) => {
     renderNode(data)
     expect(screen.getByRole('group', { name: label })).toBeInTheDocument()

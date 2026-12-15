@@ -138,9 +138,9 @@ describe('AutomationPage', () => {
     const kpi = (label: string) => screen.getByText(label).previousElementSibling?.textContent
     expect(kpi('file dipungut, 7 hari')).toBe('5')
     expect(kpi('drift, 7 hari')).toBe('1')
-    expect(kpi('run diminta, 7 hari')).toBe('1')
+    expect(kpi('eksekusi diminta, 7 hari')).toBe('1')
     expect(screen.getByText(/Bentuk sama persis dengan file sebelumnya/)).toBeInTheDocument()
-    expect(screen.getByText('run diminta')).toBeInTheDocument()
+    expect(screen.getByText('eksekusi diminta')).toBeInTheDocument()
     expect(screen.getAllByText(/Bentuk file berubah \(drift\)/)).toHaveLength(2)
     expect(screen.getByText(/Ekstensi tidak diterima/)).toBeInTheDocument()
     expect(screen.getByText('File dicatat; belum ada spec untuk dijalankan.')).toBeInTheDocument()

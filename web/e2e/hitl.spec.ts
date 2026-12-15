@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
-  API, SALES_EXTRA_CSV, approve, gates, getJob, goJob, jobId, jobWithSpec, runAndWait, upload,
-} from './helpers'
+  API, SALES_EXTRA_CSV, approve, gates, getJob, goJob, jobId, jobWithSpec, runAndWait, upload, CHECKPOINT_TITLE } from './helpers'
 
 async function sendChat(page: Page, text: string) {
   await page.getByRole('tab', { name: /Co-pilot/ }).click()
@@ -17,8 +16,8 @@ test('run is refused before approvals and the reason is shown', async ({ page, r
   expect(ran).toBe(false)
   expect(job.last_run_error.text).toContain('after_propose_datasets')
   await goJob(page, id)
-  await page.getByRole('button', { name: /Run terakhir ditolak moyung/ }).click()
-  const callout = page.getByRole('alert').filter({ hasText: 'Run terakhir ditolak moyung' })
+  await page.getByRole('button', { name: /Eksekusi terakhir ditolak moyung/ }).click()
+  const callout = page.getByRole('alert').filter({ hasText: 'Eksekusi terakhir ditolak moyung' })
   await expect(callout).toBeVisible()
   await expect(callout).toContainText("after_propose_datasets needs a person's approval")
   await callout.getByRole('link', { name: 'Buka Persetujuan' }).click()
@@ -34,12 +33,12 @@ test('approvals list shows each blocking gate with its ref and approving unblock
   expect(blocking.length).toBeGreaterThan(0)
   await expect(list.getByRole('option')).toHaveCount(blocking.length)
   for (const g of blocking) {
-    await expect(list.getByRole('option').filter({ hasText: g.checkpoint })).toContainText(`ref ${g.ref} · menahan run`)
+    await expect(list.getByRole('option').filter({ hasText: CHECKPOINT_TITLE[g.checkpoint] })).toContainText(`${g.ref} · menahan eksekusi`)
   }
   await expect(page.getByText('Belum disetujui.')).toBeVisible()
   await page.getByRole('button', { name: 'Setujui v1' }).click()
   await expect(page.getByRole('heading', { name: 'Tidak ada yang menunggu' })).toBeVisible()
-  await expect(page.getByText('after_propose_datasets', { exact: true })).toBeVisible()
+  await expect(page.getByText('Persetujuan dataset', { exact: true })).toBeVisible()
   expect((await gates(request, id)).filter((g) => g.blocking)).toHaveLength(0)
   const { ran, job } = await runAndWait(request, id)
   expect(ran).toBe(true)
@@ -61,16 +60,16 @@ test('drift on rebind is gated with column diff until approved', async ({ page, 
   expect(refused.job.last_run_error.text).toContain('drifted')
 
   await goJob(page, id, 'approvals')
-  const option = page.getByRole('option').filter({ hasText: 'on_rebind_drift' })
-  await expect(option).toContainText(`ref ${drift!.ref}`)
+  const option = page.getByRole('option').filter({ hasText: 'Perubahan struktur sumber' })
+  await expect(option).toContainText(`${drift!.ref} · menahan eksekusi`)
   await option.click()
-  await expect(page.getByRole('heading', { name: 'Sumber berubah bentuk' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Perubahan struktur sumber' })).toBeVisible()
   await expect(page.getByText('columns added: Extra', { exact: false }).first()).toBeVisible()
   await page.getByRole('button', { name: `Setujui ${drift!.ref}` }).click()
   const confirmDlg = page.getByRole('alertdialog')
-  await expect(confirmDlg).toContainText(`Setujui on_rebind_drift untuk ${drift!.ref}?`)
+  await expect(confirmDlg).toContainText(`Setujui perubahan struktur sumber untuk ${drift!.ref}?`)
   await confirmDlg.getByRole('button', { name: `Setujui ${drift!.ref}` }).click()
-  await expect(page.getByRole('option').filter({ hasText: 'on_rebind_drift' })).toHaveCount(0)
+  await expect(page.getByRole('option').filter({ hasText: 'Perubahan struktur sumber' })).toHaveCount(0)
   const after = await runAndWait(request, id)
   expect(after.ran).toBe(true)
 })
@@ -83,7 +82,7 @@ test('ask_human question is answered in Approvals and lands in qa_log', async ({
   await expect(page.getByRole('link', { name: 'Agent menunggu jawaban Anda · Buka Persetujuan' })).toBeVisible({ timeout: 15_000 })
   await page.getByRole('link', { name: 'Agent menunggu jawaban Anda · Buka Persetujuan' }).click()
   const option = page.getByRole('option').filter({ hasText: 'Satuan qty?' })
-  await expect(option).toContainText('ask_human q1')
+  await expect(option).toContainText('Pertanyaan agent')
   await option.click()
   await expect(page.getByRole('button', { name: 'ton', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'kg', exact: true }).click()

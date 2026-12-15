@@ -15,6 +15,20 @@ export function buildAdjacency(edges: Pick<Edge, 'source' | 'target'>[]): Adjace
   return { fwd, rev }
 }
 
+function walk(next: Map<string, string[]>, start: string): Set<string> {
+  const walked = new Set<string>()
+  const todo = [start]
+  while (todo.length) {
+    for (const to of next.get(todo.pop()!) ?? []) if (!walked.has(to) && to !== start) { walked.add(to); todo.push(to) }
+  }
+  return walked
+}
+
+/** Upstream (feeds `start`) and downstream (fed by `start`) separately, `start` excluded. */
+export function lineageSplit({ fwd, rev }: Adjacency, start: string): { up: Set<string>; down: Set<string> } {
+  return { up: walk(rev, start), down: walk(fwd, start) }
+}
+
 /** Every node upstream and downstream of `start` (including it): O(V+E). */
 export function lineageOf({ fwd, rev }: Adjacency, start: string): Set<string> {
   const seen = new Set<string>([start])

@@ -9,50 +9,74 @@
 .react-flow__attribution { background: transparent; font-size: 10px; opacity: 0.6; }
 .react-flow__attribution a { color: var(--t3); }
 
-/* ---------- node ---------- */
-.fnode { --accent: var(--t3); --state: var(--state-idle); width: var(--node-w); background: var(--node-bg); border: 1px solid var(--border);
-  border-radius: 10px; position: relative; box-shadow: var(--shadow-card); transition: border-color var(--ease), background var(--ease), box-shadow var(--ease), transform var(--ease); cursor: pointer; }
-.fnode::before { content: ''; position: absolute; left: 10px; right: 10px; top: -1px; height: 1px; border-radius: 1px; opacity: 0.7;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent); }
-.fnode:hover { background: var(--node-bg-hover); border-color: var(--border-strong); box-shadow: var(--shadow-pop); transform: translateY(-1px); }
-.fnode.sel { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), 0 0 0 5px color-mix(in srgb, var(--primary) 18%, transparent), var(--shadow-pop); }
+/* ---------- node ----------
+   Category = geometry + icon + accent (identity). Status = icon + label + border tone (outcome).
+   Selection and lineage use neutral/blue rings so a green accent never reads as "passed". */
+.fnode { --accent: var(--t3); --state: var(--state-idle); --r: var(--r-node); width: var(--node-w); background: var(--node-bg);
+  border: 1px solid var(--border-strong); border-radius: var(--r); position: relative; cursor: pointer;
+  transition: border-color var(--ease), background var(--ease), box-shadow var(--ease); }
+/* Accent slab: where the category draws its bar (sources left, outputs right, destinations top). */
+.fnode::before { content: ''; position: absolute; pointer-events: none; background: var(--accent); border-radius: 2px; }
+.fnode:hover { background: var(--node-bg-hover); border-color: var(--edge-strong); }
+.fnode.sel { border-color: var(--link); box-shadow: 0 0 0 1px var(--link), 0 0 0 4px color-mix(in srgb, var(--link) 22%, transparent); }
 .fnode.st-running { --state: var(--state-running); }
-.fnode.st-running::after { content: ''; position: absolute; inset: -1px; border-radius: 10px; pointer-events: none;
+.fnode.st-running::after { content: ''; position: absolute; inset: -1px; border-radius: var(--r); pointer-events: none;
   box-shadow: 0 0 0 1px var(--state-running); animation: node-pulse 1.4s ease-in-out infinite; }
 @keyframes node-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--state-running) 25%, transparent); } }
-.fnode.c-source { --accent: var(--cat-source); }
-.fnode.c-step { --accent: var(--cat-step); }
-.fnode.c-check { --accent: var(--cat-check); }
-.fnode.c-output { --accent: var(--cat-output); }
-.fnode.c-load { --accent: var(--cat-load); }
-.fnode.c-ml { --accent: var(--cat-ml); }
+
+/* Datasets (source): square table slab with a left bar. */
+.fnode.c-source { --accent: var(--cat-source); --r: 3px; }
+.fnode.c-source::before { left: -1px; top: -1px; bottom: -1px; width: 3px; border-radius: 3px 0 0 3px; }
+/* Operations (step): rounded, tinted header, no slab. */
+.fnode.c-step { --accent: var(--cat-step); --r: 12px; }
+.fnode.c-step::before { display: none; }
+.fnode.c-step .row1 { background: color-mix(in srgb, var(--accent) 7%, transparent); border-radius: 11px 11px 0 0; }
+.fnode.c-step:not(:has(.more)) .row1 { border-radius: 11px; }
+/* Checkpoints (check): diamond marker, dashed rule under the header. */
+.fnode.c-check { --accent: var(--cat-check); --r: 6px; }
+.fnode.c-check::before { display: none; }
+.fnode.c-check .ico { transform: rotate(45deg); border-radius: 4px; width: 20px; height: 20px; margin: 2px; }
+.fnode.c-check .ico .lucide { transform: rotate(-45deg); }
+.fnode.c-check .more { border-top-style: dashed; }
+/* Outputs: square slab with the bar on the right, where data leaves the pipeline. */
+.fnode.c-output { --accent: var(--cat-output); --r: 3px; }
+.fnode.c-output::before { right: -1px; top: -1px; bottom: -1px; width: 3px; border-radius: 0 3px 3px 0; }
+/* Destinations outside the pipeline (load, ml): top bar, round icon. */
+.fnode.c-load { --accent: var(--cat-load); --r: 3px; }
+.fnode.c-ml { --accent: var(--cat-ml); --r: 3px; }
+.fnode.c-load::before, .fnode.c-ml::before { left: -1px; right: -1px; top: -1px; height: 3px; border-radius: 3px 3px 0 0; }
+.fnode.c-load .ico, .fnode.c-ml .ico { border-radius: 999px; }
+
 .fnode.st-ok { --state: var(--state-ok); }
 .fnode.st-failed { --state: var(--state-failed); }
 .fnode.st-blocked { --state: var(--state-blocked); }
 .fnode.st-waiting { --state: var(--state-waiting); }
-.fnode.st-failed:not(.sel), .fnode.st-blocked:not(.sel) { border-color: color-mix(in srgb, var(--state) 65%, transparent); }
-.fnode.st-waiting:not(.sel) { border-color: color-mix(in srgb, var(--state) 50%, transparent); }
-.fnode.st-dim { opacity: 0.45; }
+.fnode.st-failed:not(.sel), .fnode.st-blocked:not(.sel) { border-color: var(--state); box-shadow: 0 0 0 1px color-mix(in srgb, var(--state) 35%, transparent); }
+.fnode.st-waiting:not(.sel) { border-color: color-mix(in srgb, var(--state) 70%, var(--border)); }
+.fnode.st-dim { opacity: 0.4; }
+.fnode.r-up:not(.sel), .fnode.r-down:not(.sel) { border-color: var(--edge-strong); }
 
-.fnode .row1 { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-width: 0; }
-.fnode .ico { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; flex: none;
-  color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); }
+.fnode .row1 { display: flex; align-items: center; gap: 10px; padding: 9px 12px; min-width: 0; }
+.fnode .ico { width: 24px; height: 24px; border-radius: 5px; display: grid; place-items: center; flex: none;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
 .fnode .ico .lucide { width: 14px; height: 14px; }
 .fnode .titles { min-width: 0; flex: 1; }
-.fnode .kind { font-size: var(--fs-micro); font-weight: 600; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--accent);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
-.fnode .id { font: 500 13px var(--mono); color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
+.fnode .kind { font-size: var(--fs-micro); font-weight: 600; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--t2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.25; }
+.fnode .rel { flex: none; font-size: var(--fs-micro); font-weight: 600; line-height: 1; padding: 2px 4px; border-radius: 3px;
+  color: var(--t1); background: var(--raised); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.fnode .id { font: 600 13px var(--sans); color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; margin-top: 1px; }
 .fnode .badge { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--state); }
-.fnode .badge .lucide { width: 13px; height: 13px; }
+.fnode .badge .lucide { width: 14px; height: 14px; }
 .fnode .badge .n { font: 500 11px var(--mono); color: var(--t2); font-variant-numeric: tabular-nums; }
 
-.fnode .more { border-top: 1px solid var(--border); padding: 8px 12px 10px; display: grid; gap: 6px; }
-.fnode .badge .st { font-size: 12px; font-weight: 500; color: var(--state); }
+.fnode .more { border-top: 1px solid var(--border); padding: 8px 12px 9px; display: grid; gap: 5px; }
+.fnode .badge .st { font-size: 12px; font-weight: 600; color: var(--state); }
 .fnode .head { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .fnode .head .kind { flex: 1; min-width: 0; }
 .fnode .delta .unit { font-family: var(--sans); color: var(--t3); font-weight: 400; }
 .fnode .delta .drop { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.fnode .foot { display: flex; gap: 10px; padding-top: 6px; border-top: 1px dashed var(--border); font: 500 11px var(--mono); color: var(--t3); font-variant-numeric: tabular-nums; }
+.fnode .foot { display: flex; gap: 10px; padding-top: 5px; border-top: 1px dashed var(--border); font: 500 11px var(--mono); color: var(--t3); font-variant-numeric: tabular-nums; }
 .fnode .line .extra { color: var(--t3); }
 .fnode .detail { font-size: var(--fs-meta); color: var(--t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -72,21 +96,26 @@
 .ntool button .lucide { width: 13px; height: 13px; }
 
 /* ---------- edges ---------- */
-.react-flow__edge-path { stroke: var(--edge); stroke-width: 1.5; transition: stroke var(--ease); }
-.react-flow__edge.e-active .react-flow__edge-path { stroke: var(--primary); stroke-width: 2; }
-.react-flow__edge.e-dim .react-flow__edge-path { opacity: 0.35; }
-.react-flow__edge.selected .react-flow__edge-path { stroke: var(--primary); }
+.react-flow__edge-path { stroke: var(--edge); stroke-width: 1.5; transition: stroke var(--ease), opacity var(--ease); }
+.edge-arrow { fill: var(--edge); transition: fill var(--ease), opacity var(--ease); }
+.react-flow__edge.e-up .react-flow__edge-path, .react-flow__edge.e-down .react-flow__edge-path,
+.react-flow__edge.selected .react-flow__edge-path { stroke: var(--link); stroke-width: 2; }
+.react-flow__edge.e-up .edge-arrow, .react-flow__edge.e-down .edge-arrow, .react-flow__edge.selected .edge-arrow { fill: var(--link); }
+.react-flow__edge.e-dim .react-flow__edge-path, .react-flow__edge.e-dim .edge-arrow { opacity: 0.25; }
 .react-flow__edge.e-waiting .react-flow__edge-path { stroke: var(--state-waiting); stroke-width: 1.75; }
-.react-flow__edge.e-blocked .react-flow__edge-path { stroke: var(--state-blocked); }
+.react-flow__edge.e-waiting .edge-arrow { fill: var(--state-waiting); }
+.react-flow__edge.e-blocked .react-flow__edge-path { stroke: var(--edge-failed); stroke-dasharray: 4 3; }
+.react-flow__edge.e-blocked .edge-arrow { fill: var(--edge-failed); }
 .react-flow__edge.animated .react-flow__edge-path { stroke-dasharray: 6 4; animation: dashdraw 0.6s linear infinite; }
-.react-flow__edge-text { font: 500 10.5px var(--mono); fill: var(--t2); }
-.react-flow__edge-textbg { fill: var(--canvas-deep); }
+.react-flow__edge-text { font: 500 11px var(--mono); fill: var(--t2); }
+.react-flow__edge-textbg { fill: var(--surface); }
 @keyframes dashdraw { to { stroke-dashoffset: -10; } }
 @media (prefers-reduced-motion: reduce) { .react-flow__edge.animated .react-flow__edge-path { animation: none; } .fnode, .react-flow__handle { transition: none; } .fnode.st-running::after, .ntool { animation: none; } }
-.react-flow__minimap { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; box-shadow: var(--shadow-card); }
+.react-flow__minimap { background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-panel); overflow: hidden; }
 
 /* semantic zoom: below ~55% only identity + state stay readable (class set by the page) */
-.flow-wrap.lod .fnode .more, .flow-wrap.lod .fnode .kind { display: none; }
+.flow-wrap.lod .fnode .more, .flow-wrap.lod .fnode .kind, .flow-wrap.lod .edge-label { display: none; }
+.flow-wrap.lod .fnode .id { font-size: 15px; }
 
 /* node body lines (config / rule / destination) */
 .fnode .line { font-size: 12px; color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -98,5 +127,6 @@
 .fnode .delta .arrow { width: 13px; height: 13px; color: var(--t3); }
 .fnode .delta .drop { margin-left: auto; color: var(--t3); }
 
-.edge-label { position: absolute; padding: 1px 5px; border-radius: 4px; background: var(--canvas-deep); color: var(--t2); font: 500 10.5px var(--mono);
-  font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
+/* Row-count labels: opaque chip on the last straight stretch, never on the junction. */
+.edge-label { position: absolute; padding: 1px 6px; border-radius: 4px; background: var(--surface); color: var(--t2); font: 500 11px var(--mono);
+  box-shadow: inset 0 0 0 1px var(--border); font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }

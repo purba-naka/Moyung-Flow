@@ -1,7 +1,7 @@
 import { SelHighlight } from '@/components/fx'
 import { SideBar } from '@/components/SideBar'
 import { BookA, BookOpen, Braces, CircleHelp, FileText, ListChecks, MessagesSquare, Table2, type LucideIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, type Knowledge } from '../api'
 import { toast, toastError, useAsync } from '../lib'
 import type { JobCtx } from '../route'
@@ -17,6 +17,16 @@ const GROUPS: [Group, string, LucideIcon][] = [
   ['brief', 'Ringkasan job', FileText], ['glossary', 'Istilah bisnis', BookA], ['rules', 'Aturan', ListChecks],
   ['target_schema', 'Schema target', Table2], ['examples', 'Contoh spec', Braces], ['qa_log', 'Jawaban Anda', MessagesSquare],
 ]
+
+const PURPOSE: Record<Group, string> = {
+  brief: 'Tujuan proyek dan konteks singkat untuk Co-pilot.',
+  glossary: 'Arti istilah bisnis yang muncul di data.',
+  rules: 'Aturan yang harus dipatuhi saat menyusun pipeline.',
+  target_schema: 'Kolom dan tipe yang diharapkan di output.',
+  examples: 'Contoh spesifikasi dari library. Hanya baca.',
+  qa_log: 'Jawaban Anda atas pertanyaan agent. Hanya baca.',
+}
+const READ_ONLY = new Set<Group>(['examples', 'qa_log'])
 
 function count(k: Knowledge, g: Group): string {
   if (g === 'brief') return k.brief ? '1' : '0'
@@ -35,12 +45,19 @@ export function KnowledgePage({ job, reload }: JobCtx) {
     setDirty(false)
     setGroup(g)
   }
+  useEffect(() => {
+    if (!dirty) return
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault() }
+    window.addEventListener('beforeunload', h)
+    return () => window.removeEventListener('beforeunload', h)
+  }, [dirty])
   const save = async (patch: Parameters<typeof api.patchKnowledge>[1]) => {
     try { await api.patchKnowledge(job.id, patch); toast('pengetahuan tersimpan'); setDirty(false); k.reload() } catch (e) { toastError(e) }
   }
   return (
     <>
       <SideBar id="knowledge" label="grup pengetahuan" title="Pengetahuan proyek" icon={BookOpen} defaultWidth="md">
+        <p className="m-0 border-b px-4 py-3 text-caption text-t2">Tambahkan konteks bisnis agar Co-pilot memahami istilah, aturan, dan struktur data proyek Anda.</p>
         <div className="flex flex-col gap-1 px-2 pt-2 pb-3">
           {k.data && GROUPS.map(([g, label, Icon]) => {
             const on = group === g
@@ -50,7 +67,7 @@ export function KnowledgePage({ job, reload }: JobCtx) {
                 onClick={() => pick(g)}
                 aria-current={on ? 'true' : undefined}
                 className={cn(
-                  'relative isolate flex w-full cursor-pointer items-center gap-3 rounded-lg p-2.5 text-left transition-colors',
+                  'relative isolate flex w-full cursor-pointer items-start gap-3 rounded-lg p-2.5 text-left transition-colors',
                   !on && 'hover:bg-raised/60',
                 )}
               >
@@ -58,9 +75,9 @@ export function KnowledgePage({ job, reload }: JobCtx) {
                 <span className={cn('grid size-7 flex-none place-items-center rounded-md', on ? 'bg-link/10 text-link' : 'bg-raised text-t3')}><Icon className="size-4" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-body font-medium text-t1">{label}</span>
-                  <span className="block truncate font-mono text-caption text-t3">{g}</span>
+                  <span className="block text-caption leading-snug text-t3" title={g}>{PURPOSE[g]}</span>
                 </span>
-                <Badge variant="neutral" className={cn('h-[18px] px-1.5 font-mono text-micro', count(k.data!, g) === '0' && 'opacity-40')}>{count(k.data!, g)}</Badge>
+                <Badge variant="neutral" className={cn('h-[18px] flex-none px-1.5 font-mono text-micro', count(k.data!, g) === '0' && 'opacity-60')} aria-label={`${count(k.data!, g)} entri${READ_ONLY.has(g) ? ', hanya baca' : ''}`}>{count(k.data!, g)}</Badge>
               </button>
             )
           })}

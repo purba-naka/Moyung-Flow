@@ -1,9 +1,10 @@
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, type ReactNode } from 'react'
 import { Info, ShieldCheck, ShieldOff, TriangleAlert } from 'lucide-react'
 import { SideBar } from '@/components/SideBar'
 import { api } from '../api'
 import { detectWeakDevice, type LiteSetting } from '../device'
 import { setLiteSetting, useLiteSetting } from '../deviceTuning'
+import { setTheme, useDensity, useTheme, type Density, type Theme } from '../theme'
 import { useAsync } from '../lib'
 import { Callout, ErrorBox, Loading, Meta, PageHeader, Section, Status } from '../ui'
 import { Badge } from '@/components/ui/badge'
@@ -19,20 +20,38 @@ function Row({ k, v, src = 'env' }: { k: string; v: string; src?: string }) {
 
 const Diagnostics = lazy(() => import('../components/diagnostics/Diagnostics'))
 
-function LiteMode() {
-  const v = useLiteSetting()
-  const opts: [LiteSetting, string][] = [['auto', 'Otomatis'], ['on', 'Hidup'], ['off', 'Mati']]
+function Choice<T extends string>({ label, hint, value, opts, onChange }: { label: string; hint: ReactNode; value: T; opts: [T, string][]; onChange: (v: T) => void }) {
   return (
     <div className="border-b py-2.5">
-      <div className="text-xs font-medium text-t2">Mode ringan</div>
-      <div className="mt-1 text-xs text-t3">Untuk laptop 4 inti / 4 GB: tanpa minimap dan animasi garis, node disederhanakan lebih awal, tanpa prefetch. Otomatis: {detectWeakDevice() ? 'perangkat ini terdeteksi terbatas' : 'perangkat ini cukup kuat'}.</div>
-      <div role="radiogroup" aria-label="Mode ringan" className="mt-2 flex gap-1.5">
-        {opts.map(([k, label]) => (
-          <button key={k} type="button" role="radio" aria-checked={v === k} onClick={() => setLiteSetting(k)}
-            className={`rounded-md border px-3 py-1 text-xs ${v === k ? 'border-accent bg-raised text-t1' : 'text-t2'}`}>{label}</button>
+      <div className="text-body font-medium text-t1">{label}</div>
+      <div className="mt-0.5 text-caption text-t3">{hint}</div>
+      <div role="radiogroup" aria-label={label} className="mt-2 inline-flex rounded-control border border-border-strong p-0.5">
+        {opts.map(([k, l]) => (
+          <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => onChange(k)}
+            className={`h-7 rounded-sm px-3 text-body transition-colors ${value === k ? 'bg-raised font-medium text-t1 shadow-[inset_0_0_0_1px_var(--border-strong)]' : 'text-t2 hover:text-t1'}`}>{l}</button>
         ))}
       </div>
     </div>
+  )
+}
+
+function Appearance() {
+  const [theme] = useTheme()
+  const [density, setDensity] = useDensity()
+  return (
+    <>
+      <Choice<Theme> label="Tema" hint="Disimpan di browser ini." value={theme} onChange={setTheme} opts={[['light', 'Terang'], ['dark', 'Gelap']]} />
+      <Choice<Density> label="Kepadatan tampilan" hint="Ringkas untuk tabel dan pipeline besar, Lega untuk target klik lebih besar. Detail node di kanvas diatur terpisah." value={density} onChange={setDensity}
+        opts={[['compact', 'Ringkas'], ['standard', 'Standar'], ['comfortable', 'Lega']]} />
+    </>
+  )
+}
+
+function LiteMode() {
+  const v = useLiteSetting()
+  return (
+    <Choice<LiteSetting> label="Mode ringan" value={v} onChange={setLiteSetting} opts={[['auto', 'Otomatis'], ['on', 'Hidup'], ['off', 'Mati']]}
+      hint={<>Untuk laptop 4 inti / 4 GB: tanpa minimap dan animasi garis, node disederhanakan lebih awal, tanpa prefetch. Otomatis: {detectWeakDevice() ? 'perangkat ini terdeteksi terbatas' : 'perangkat ini cukup kuat'}.</>} />
   )
 }
 
@@ -44,7 +63,7 @@ export function SettingsPage() {
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-        <PageHeader title="Pengaturan" description="Dibaca dari env saat server mulai. Ubah env lalu restart server; halaman ini hanya menampilkan." />
+        <PageHeader title="Pengaturan" description="Tampilan disimpan di browser ini. Nilai lain dibaca dari env saat server mulai: ubah env lalu restart server." />
         <div className="max-w-[720px] px-6 py-5">
           {(d.problems ?? []).length > 0 && (
             <Callout tone="warning" icon={TriangleAlert} role="alert" aria-label="Masalah konfigurasi" className="mb-5">
@@ -54,7 +73,13 @@ export function SettingsPage() {
               </ul>
             </Callout>
           )}
-          <h2 className="m-0 mb-1 text-sm font-semibold text-t1">Model</h2>
+          <h2 className="m-0 mb-1 text-sm font-semibold text-t1">Tampilan</h2>
+          <p className="m-0 text-caption text-t3">Bisa diubah di sini · disimpan di browser ini</p>
+          <Appearance />
+          <LiteMode />
+
+          <h2 className="m-0 mt-8 mb-1 text-sm font-semibold text-t1">AI &amp; Co-pilot</h2>
+          <p className="m-0 text-caption text-t3">Hanya baca · diatur lewat env server, perlu restart</p>
           <Row k="MOYUNG_FLOW_MODEL" v={d.model.MOYUNG_FLOW_MODEL} />
           <Row k="OPENAI_API_BASE" v={d.model.OPENAI_API_BASE} />
           <div className="border-b py-2.5">
@@ -63,15 +88,14 @@ export function SettingsPage() {
           </div>
           <div className="mt-2 text-xs text-t3">Nama model LiteLLM: provider/model, misalnya openai/gpt-4.1 atau anthropic/claude-sonnet-4-5.</div>
 
-          <h2 className="m-0 mt-8 mb-1 text-sm font-semibold text-t1">Batas agent</h2>
+          <h2 className="m-0 mt-8 mb-1 text-sm font-semibold text-t1">Batasan agent</h2>
           <div className="text-xs text-t3">Per giliran chat. Nilai bawaan di kode Agent.</div>
           <Row k="max_steps" v={String(d.agent.max_steps)} src="kode" />
           <Row k="max_parallel sub-agent" v={String(d.agent.max_parallel)} src="kode" />
           <Row k="token_budget" v={d.agent.token_budget.toLocaleString('id-ID')} src="kode" />
 
-          <h2 className="m-0 mt-8 mb-1 text-sm font-semibold text-t1">Lanjutan</h2>
-          <div className="mb-2 text-xs text-t3">Tidak perlu diubah untuk pemakaian biasa.</div>
-          <LiteMode />
+          <h2 className="m-0 mt-8 mb-1 text-sm font-semibold text-t1">Penyimpanan &amp; workspace</h2>
+          <div className="mb-2 text-caption text-t3">Hanya baca · tidak perlu diubah untuk pemakaian biasa.</div>
           <Meta rows={Object.entries(d.workspace).map(([k, v]) => [k, String(v ?? 'mati')])} />
           <Suspense fallback={null}><Diagnostics /></Suspense>
         </div>

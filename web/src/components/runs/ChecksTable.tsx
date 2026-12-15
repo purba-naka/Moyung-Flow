@@ -18,7 +18,7 @@ export function ChecksTable({ checks, facts }: { checks: CheckResult[]; facts: (
   if (!checks.length) return <p className="m-0 text-xs text-t3">Spec ini tidak punya pemeriksaan.</p>
   const showMessage = checks.some((c) => c.message)
   return (
-    <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
+    <div className="overflow-hidden rounded-panel border bg-surface">
       <Table>
         <TableHeader>
           <TableRow>

@@ -26,12 +26,12 @@ test('first-time user: create project, explore data, build a pipeline, get block
   await test.step('lands on the project list and creates a project', async () => {
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Proyek', level: 1 })).toBeVisible()
-    await page.getByRole('button', { name: 'Proyek baru' }).first().click()
+    await page.getByRole('button', { name: /^(Proyek baru|Buat proyek)$/ }).first().click()
     await page.getByLabel('ID').fill(id)
     await page.getByLabel('Judul').fill('Penjualan bulanan')
-    await page.getByRole('button', { name: 'Buat' }).click()
+    await page.getByRole('button', { name: 'Buat proyek' }).click()
     await expect(page).toHaveURL(new RegExp(`#/${id}/flow$`))
-    await expect(page.getByText('Belum ada pipeline')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Bangun pipeline pertama Anda' })).toBeVisible()
   })
 
   await test.step('tries to run an empty project and is not allowed to', async () => {
@@ -58,7 +58,7 @@ test('first-time user: create project, explore data, build a pipeline, get block
     const qty = page.getByRole('row').filter({ hasText: 'Qty' })
     await expect(qty.getByText('BIGINT')).toBeVisible()
     await expect(qty.getByText('0%')).toBeVisible()
-    await page.getByRole('tab', { name: 'Contoh data' }).click()
+    await page.getByRole('tab', { name: 'Data', exact: true }).click()
     await expect(page.getByText('pen', { exact: true }).first()).toBeVisible()
     await expect(page.getByText('pad', { exact: true }).first()).toBeVisible()
   })
@@ -130,19 +130,19 @@ test('first-time user: create project, explore data, build a pipeline, get block
     await nav(page).getByRole('link', { name: /^Alur/ }).click()
     await expect(page.getByRole('button', { name: /Jalankan v2/ })).toBeEnabled()
     await page.getByRole('button', { name: /Jalankan v2/ }).click()
-    await expect(page.getByText('Run terakhir v2: ok')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('Eksekusi terakhir v2: Berhasil')).toBeVisible({ timeout: 15_000 })
   })
 
   await test.step('reviews the result on Eksekusi', async () => {
-    await nav(page).getByRole('link', { name: /^Eksekusi/ }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Run terakhir')
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('ok')
+    await nav(page).getByRole('link', { name: 'Eksekusi', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Berhasil')
     const kpi = (label: string) => page.getByText(label, { exact: true }).locator('..')
     await expect(kpi('baris dibaca')).toContainText('3')
     await expect(kpi('baris ditulis')).toContainText('1')
     await expect(kpi('pemeriksaan lolos')).toContainText('1 / 1')
     await openHistory(page)
-    await expect(page.getByRole('navigation', { name: 'Riwayat run' }).getByRole('button')).toHaveCount(1)
+    await expect(page.getByRole('navigation', { name: 'Riwayat eksekusi' }).getByRole('button')).toHaveCount(1)
   })
 
   await test.step('browses the remaining tabs without hitting a dead end', async () => {
@@ -156,10 +156,10 @@ test('first-time user: create project, explore data, build a pipeline, get block
   await test.step('comes back later from the project list and finds the result', async () => {
     await page.goto('/')
     const row = page.getByRole('row').filter({ hasText: id })
-    await expect(row.getByText('ok', { exact: true })).toBeVisible()
+    await expect(row.getByText('Berhasil', { exact: true })).toBeVisible()
     await expect(row.getByText('v2')).toBeVisible()
-    await row.getByRole('link', { name: id, exact: true }).click()
-    await expect(page.getByText('Run terakhir v2: ok')).toBeVisible()
+    await row.getByRole('link').first().click()
+    await expect(page.getByText('Eksekusi terakhir v2: Berhasil')).toBeVisible()
   })
 
   expect(errors).toEqual([])
