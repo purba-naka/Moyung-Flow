@@ -44,6 +44,17 @@ export interface ColumnProfile {
   q25?: number; q75?: number; outliers?: number; top?: [string, number][]; len_min?: number; len_max?: number
   non_finite?: number; distinct_folded?: number
 }
+export interface OutputSample {
+  output: string; format: string; columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]
+  positions: number[]; matched: number; total: number; basis: string
+}
+export interface OutputTotals {
+  output: string; ref: string | null; rows: number; totals: Record<string, number>; steps: string[]
+  sources: { source: string; file?: string; sha256?: string; totals?: Record<string, number>; skipped?: string }[]
+  verify: RunReport['verify']
+}
+export type DownloadFormat = 'original' | 'csv' | 'xlsx'
+
 export interface Profile {
   file: string; ref: string; label: string; sha256: string
   rows: number; duplicate_rows: number; key_candidates: string[][]; columns: ColumnProfile[]
@@ -263,6 +274,14 @@ export const api = {
   gates: (id: string) => call<{ gates: Gate[]; errors: string[] }>('GET', `${j(id)}/gates`),
   profile: (id: string, file: string, ref = '') =>
     call<Profile>('GET', `${j(id)}/profile?file=${encodeURIComponent(file)}&ref=${encodeURIComponent(ref)}`),
+  outputSample: (id: string, name: string, q: { strategy?: string; n?: number; column?: string; where?: string } = {}) => {
+    const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
+    return call<OutputSample>('GET', `${j(id)}/outputs/${encodeURIComponent(name)}/sample?${p}`)
+  },
+  outputProfile: (id: string, name: string) => call<Profile>('GET', `${j(id)}/outputs/${encodeURIComponent(name)}/profile`),
+  outputTotals: (id: string, name: string) => call<OutputTotals>('GET', `${j(id)}/outputs/${encodeURIComponent(name)}/totals`),
+  /** A plain link: the browser downloads it with its own progress and file name. */
+  outputDownloadUrl: (id: string, name: string, format: DownloadFormat) => `/api${j(id)}/outputs/${encodeURIComponent(name)}/download?format=${format}`,
   nodes: () => call<NodeInfo[]>('GET', '/nodes'),
   settings: () => call<Settings>('GET', '/settings'),
   patchSpec: (id: string, patch: Record<string, unknown>, note: string) => call<ToolResult>('PATCH', `${j(id)}/spec`, { patch, note }),

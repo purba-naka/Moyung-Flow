@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Gate, Job, RunSummary } from '../api'
@@ -140,6 +140,78 @@ describe('LoadPage - warehouse', () => {
     expect(written).toHaveTextContent('1.200')
     expect(written).toHaveTextContent('Ditulis')
     expect(screen.getByText('extra').closest('tr')).toHaveTextContent('Dilewati')
+  })
+
+  const REPORT = {
+    status: 'ok', issues: [], warnings: [], seconds: 1, ref: 'v3', spec_sha256: 'a', engine_version: '1', checks: [], blocked: {},
+    verify: { status: 'ok', checked: 1, lost: [], excluded: [], values: [], skipped: [] },
+    nodes: [
+      { id: 'sales', kind: 'source', node: 'csv', rows_in: 0, rows_out: 3, columns: 2, seconds: 0, note: '', schema_out: [] },
+      { id: 'big', kind: 'step', node: 'filter', rows_in: 3, rows_out: 2, columns: 2, seconds: 0, note: '', schema_out: [] },
+    ],
+    outputs: [{ name: 'big_out', path: 'big_out.parquet', format: 'parquet', rows: 2, columns: 2 }],
+  }
+  const OUT = '/api/jobs/rkap/outputs/big_out'
+  const viewer = (extra: Route[] = []) => mockFetch([
+    ...extra,
+    { path: '/api/jobs/rkap/runs/last', body: { text: '', report: REPORT } },
+    { path: `${OUT}/sample`, body: { output: 'big_out', format: 'parquet', columns: [{ name: 'Item', type: 'VARCHAR' }, { name: 'Qty', type: 'BIGINT' }], rows: [['pen', 2], ['pad', null]], positions: [1, 2], matched: 2, total: 2, basis: 'head' } },
+    { path: `${OUT}/totals`, body: { output: 'big_out', ref: 'v3', rows: 2, totals: { Qty: 5 }, steps: ['big'], sources: [{ source: 'sales', file: 's.csv', totals: { Qty: 6 } }], verify: REPORT.verify } },
+  ])
+
+  it('an output opens like a dataset: its rows, a NULL shown as kosong, and the scope', async () => {
+    const { calls } = viewer()
+    const user = userEvent.setup()
+    render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
+    await user.click(await screen.findByRole('button', { name: 'Lihat data big_out' }))
+    expect(screen.getByRole('heading', { name: 'big_out' })).toBeInTheDocument()
+    const grid = await screen.findByRole('table')
+    expect(within(grid).getByRole('cell', { name: 'pen' })).toBeInTheDocument()
+    expect(within(grid).getByText('kosong')).toBeInTheDocument()
+    expect(screen.getByText(/seluruh 2 baris output/)).toBeInTheDocument()
+    expect(calls.some((c) => c.url === `${OUT}/sample?strategy=head&n=50`)).toBe(true)
+    await user.click(screen.getByRole('button', { name: /Semua output/ }))
+    expect(await screen.findByText('big_out.parquet')).toBeInTheDocument()
+  })
+
+  it('Unduh offers the original file, CSV and Excel as plain download links', async () => {
+    viewer()
+    const user = userEvent.setup()
+    render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
+    await user.click(await screen.findByRole('button', { name: 'Lihat data big_out' }))
+    await user.click(screen.getByRole('button', { name: 'Unduh' }))
+    const list = screen.getByRole('list', { name: 'Format unduhan' })
+    expect(within(list).getByRole('link', { name: /File asli/ })).toHaveAttribute('href', `${OUT}/download?format=original`)
+    expect(within(list).getByRole('link', { name: /CSV/ })).toHaveAttribute('href', `${OUT}/download?format=csv`)
+    expect(within(list).getByRole('link', { name: /Excel/ })).toHaveAttribute('href', `${OUT}/download?format=xlsx`)
+    await user.click(within(list).getByRole('link', { name: /CSV/ }))
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Format unduhan' })).toBeNull())
+  })
+
+  it('Rekonsiliasi shows moyung verification and output vs source totals with the difference', async () => {
+    viewer()
+    const user = userEvent.setup()
+    render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
+    await user.click(await screen.findByRole('button', { name: 'Lihat data big_out' }))
+    await user.click(screen.getByRole('tab', { name: 'Rekonsiliasi' }))
+    expect(await screen.findByText(/semua kolom angka sumber terlacak ke output/)).toBeInTheDocument()
+    const row = screen.getByRole('cell', { name: 'Qty' }).closest('tr')!
+    expect(row).toHaveTextContent('5')
+    expect(row).toHaveTextContent('6')
+    expect(row).toHaveTextContent('−1')
+  })
+
+  it('Lineage lists the source and steps that built the output with rows in and out', async () => {
+    viewer()
+    const user = userEvent.setup()
+    render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
+    await user.click(await screen.findByRole('button', { name: 'Lihat data big_out' }))
+    await user.click(screen.getByRole('tab', { name: 'Lineage' }))
+    const steps = within(await screen.findByRole('list', { name: 'Lineage output' })).getAllByRole('listitem')
+    expect(steps.map((s) => s.textContent)).toEqual([
+      expect.stringContaining('sales'), expect.stringContaining('big'), expect.stringContaining('2 baris ditulis'),
+    ])
+    expect(steps[1]).toHaveTextContent('(−1)')
   })
 
   it('record result: rows required for ok, then posts the record', async () => {
