@@ -12,13 +12,13 @@ test('canvas renders one node per spec item with statuses after a partial run', 
   for (const n of ids) await expect(node(page, n)).toBeVisible()
   await expect(page.locator('.react-flow__node')).toHaveCount(ids.length)
   const blocked = node(page, 'out:big_out').getByRole('group')
-  await expect(blocked).toHaveAttribute('aria-label', /big_out, dilewati/)
+  await expect(blocked).toHaveAttribute('aria-label', /big_out, Dilewati/)
   await expect(blocked).toHaveClass(/st-blocked/)
-  const rgb = await blocked.getByText('dilewati', { exact: true }).evaluate((el) => getComputedStyle(el).color.match(/[\d.]+/g)!.map(Number))
+  const rgb = await blocked.getByText('Dilewati', { exact: true }).evaluate((el) => getComputedStyle(el).color.match(/[\d.]+/g)!.map(Number))
   expect(rgb[0]).toBeGreaterThan(rgb[1] + 50)
   expect(rgb[0]).toBeGreaterThan(rgb[2] + 50)
-  await expect(node(page, 'out:all_out').getByRole('group')).toHaveAttribute('aria-label', /all_out, ok/)
-  await expect(page.getByText('Run terakhir v1: 1 output dilewati')).toBeVisible()
+  await expect(node(page, 'out:all_out').getByRole('group')).toHaveAttribute('aria-label', /all_out, Berhasil/)
+  await expect(page.getByText('Eksekusi terakhir v1: 1 output dilewati')).toBeVisible()
 })
 
 test('clicking a step node shows its config form in the inspector', async ({ page, request }, info) => {
@@ -93,7 +93,7 @@ test('Run is blocked while a gate blocks and runs with R after approval', async 
   await expect(page.getByRole('button', { name: /Jalankan v1/ })).toBeEnabled()
   await page.keyboard.press('r')
   await expect.poll(async () => (await getJob(request, id)).runs.length, { timeout: 15_000 }).toBe(1)
-  await expect(page.getByText('Run terakhir v1: ok')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByText('Eksekusi terakhir v1: Berhasil')).toBeVisible({ timeout: 10_000 })
 })
 
 test('JSON editor formats, reports validation errors and saves a new version', async ({ page, request }, info) => {

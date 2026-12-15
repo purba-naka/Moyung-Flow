@@ -5,7 +5,7 @@ type Panel = { name: string; tab: string; label: string; side: 'left' | 'right';
 const PANELS: Panel[] = [
   { name: 'Alur', tab: 'flow', label: 'panel samping', side: 'left' },
   { name: 'Eksplorasi', tab: 'discovery', label: 'daftar file', side: 'left' },
-  { name: 'Eksekusi', tab: 'runs', label: 'riwayat run', side: 'left', open: true },
+  { name: 'Eksekusi', tab: 'runs', label: 'riwayat eksekusi', side: 'left', open: true },
   { name: 'Persetujuan', tab: 'approvals', label: 'daftar persetujuan', side: 'left' },
   { name: 'Pengetahuan', tab: 'knowledge', label: 'grup pengetahuan', side: 'left' },
   { name: 'Otomasi', tab: 'automation', label: 'panel konfigurasi', side: 'left' },

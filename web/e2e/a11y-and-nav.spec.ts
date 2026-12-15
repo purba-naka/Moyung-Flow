@@ -29,11 +29,11 @@ test('hash deep link survives reload', async ({ page, request }, info) => {
   const id = jobId(info)
   await jobWithSpec(request, id)
   await page.goto(`/#/${id}/runs`)
-  await expect(page.getByRole('link', { name: 'Eksekusi' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('link', { name: 'Eksekusi', exact: true })).toHaveAttribute('aria-current', 'page')
   await page.reload()
   await expect(page).toHaveURL(new RegExp(`#/${id}/runs$`))
-  await expect(page.getByRole('link', { name: 'Eksekusi' })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('button', { name: 'Buka riwayat run' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Eksekusi', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('button', { name: 'Buka riwayat eksekusi' })).toBeVisible()
   await page.goto('/#/settings')
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()
@@ -58,7 +58,7 @@ test('no console errors or uncaught exceptions on any page', async ({ page, requ
   await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()
   for (const [label, tab] of TABS) {
     await goJob(page, id, tab)
-    await expect(page.getByRole('link', { name: new RegExp(`^${label}`) })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('navigation', { name: 'Halaman proyek' }).getByRole('link', { name: new RegExp(`^${label}`) })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('status').filter({ hasText: 'Memuat' })).toHaveCount(0, { timeout: 10_000 })
   }
   await page.getByRole('tab', { name: 'Persiapan ML' }).click()

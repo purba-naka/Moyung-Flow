@@ -46,12 +46,12 @@ test('context chip follows the node clicked on the canvas and can be dropped', a
   await expect(chip).not.toContainText('node:')
   await node(page, 'step:big').click()
   await side.getByRole('tab', { name: /Co-pilot/ }).click()
-  await expect(chip).toContainText('node: big')
+  await expect(chip).toContainText('membahas node big')
   await chip.getByRole('button', { name: 'Hapus node dari konteks' }).click()
   await expect(chip).not.toContainText('node:')
   await node(page, 'out:big_out').click()
   await side.getByRole('tab', { name: /Co-pilot/ }).click()
-  await expect(chip).toContainText('node: big_out')
+  await expect(chip).toContainText('membahas node big_out')
 })
 
 test('full flow: ask for a change, see the diff, the spec stays until Terapkan, then request a run and press Run', async ({ page, request }, info) => {
@@ -86,7 +86,7 @@ test('full flow: ask for a change, see the diff, the spec stays until Terapkan, 
   expect((await getJob(request, id)).runs).toHaveLength(0)
 
   await runCard.getByRole('button', { name: 'Run' }).click()
-  await expect(runCard.getByText(/^ok|gagal|sebagian|output dilewati/)).toBeVisible({ timeout: 20_000 })
+  await expect(runCard.getByText(/^Berhasil|Gagal|sebagian|output dilewati/)).toBeVisible({ timeout: 20_000 })
   await expect(runCard.getByRole('link', { name: 'Lihat di Eksekusi' })).toBeVisible()
   expect((await getJob(request, id)).runs).toHaveLength(1)
 })

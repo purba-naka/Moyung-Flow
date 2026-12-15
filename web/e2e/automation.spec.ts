@@ -31,7 +31,7 @@ test('watch folder: wrong folder errors, scan picks csv, refuses txt, logs drift
     const log = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'keterangan' }) })
     const nov = log.getByRole('row').filter({ hasText: 'nov.csv' })
     await expect(nov).toContainText('ok')
-    await expect(nov).toContainText('run diminta')
+    await expect(nov).toContainText('eksekusi diminta')
     const txt = log.getByRole('row').filter({ hasText: 'catatan.txt' })
     await expect(txt).toContainText('ditolak')
     await expect(txt).toContainText('Ekstensi tidak diterima')

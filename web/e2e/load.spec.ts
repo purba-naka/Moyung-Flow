@@ -23,10 +23,10 @@ test('load plan is refused before before_load approval, then SQL is planned and 
 
   await checkRow.getByRole('link', { name: 'Setujui' }).click()
   await expect(page).toHaveURL(new RegExp(`#/${id}/approvals$`))
-  await page.getByRole('option').filter({ hasText: 'before_load' }).click()
+  await page.getByRole('option').filter({ hasText: 'Persetujuan pemuatan data' }).click()
   await page.getByRole('button', { name: 'Setujui v1' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Setujui v1' }).click()
-  await expect(page.getByRole('option').filter({ hasText: 'before_load' })).toHaveCount(0)
+  await expect(page.getByRole('option').filter({ hasText: 'Persetujuan pemuatan data' })).toHaveCount(0)
 
   await page.getByRole('link', { name: 'Muat & ML' }).click()
   await page.getByLabel('Database').fill('DB')
@@ -55,5 +55,7 @@ test('load page without a load output shows the empty state', async ({ page, req
   const id = jobId(info)
   await jobWithSpec(request, id)
   await goJob(page, id, 'load')
+  await expect(page.getByRole('tab', { name: 'Hasil data' })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: 'Muat ke warehouse' }).click()
   await expect(page.getByText('Belum ada output dengan load')).toBeVisible()
 })

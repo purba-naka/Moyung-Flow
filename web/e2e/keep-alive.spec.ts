@@ -15,8 +15,8 @@ test('kembali ke Alur tanpa memasang ulang halaman, pilihan tetap, dan tab terse
   await node(page, 'step:big').click()
 
   const nav = page.getByRole('navigation', { name: 'Halaman proyek' })
-  await nav.getByRole('link', { name: /^Eksekusi/ }).click()
-  await expect(nav.getByRole('link', { name: /^Eksekusi/ })).toHaveAttribute('aria-current', 'page')
+  await nav.getByRole('link', { name: 'Eksekusi', exact: true }).click()
+  await expect(nav.getByRole('link', { name: 'Eksekusi', exact: true })).toHaveAttribute('aria-current', 'page')
   // Flow is hidden: out of the accessibility tree and out of the layout.
   await expect(page.getByRole('button', { name: /^Validasi/ })).toHaveCount(0)
   await expect(nodes.first()).toBeHidden()
@@ -41,8 +41,8 @@ test('mode ringan hanya menyimpan tab aktif: Alur dipasang ulang saat kembali', 
   await expect(page.locator('.react-flow__node').first()).toBeVisible()
   await page.evaluate(() => { document.querySelector('.flow-wrap')!.setAttribute('data-mark', 'kept') })
   const nav = page.getByRole('navigation', { name: 'Halaman proyek' })
-  await nav.getByRole('link', { name: /^Eksekusi/ }).click()
-  await expect(nav.getByRole('link', { name: /^Eksekusi/ })).toHaveAttribute('aria-current', 'page')
+  await nav.getByRole('link', { name: 'Eksekusi', exact: true }).click()
+  await expect(nav.getByRole('link', { name: 'Eksekusi', exact: true })).toHaveAttribute('aria-current', 'page')
   await nav.getByRole('link', { name: /^Alur/ }).click()
   await expect(page.locator('.react-flow__node').first()).toBeVisible()
   await expect(page.locator('.flow-wrap[data-mark="kept"]')).toHaveCount(0)

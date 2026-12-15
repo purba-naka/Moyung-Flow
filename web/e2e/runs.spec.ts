@@ -14,7 +14,7 @@ test('runs page shows metrics, timeline, checks and history', async ({ page, req
   expect(job.runs[1].at).not.toBe(job.runs[0].at)
   await goJob(page, id, 'runs')
 
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Run terakhir')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('output dilewati')
   await expect(kpi(page, 'baris dibaca')).toContainText('3')
   await expect(kpi(page, 'baris ditulis')).toContainText('3')
@@ -34,15 +34,15 @@ test('runs page shows metrics, timeline, checks and history', async ({ page, req
   await expect(few).toContainText('expected at least 10')
 
   await openHistory(page)
-  const history = page.getByRole('navigation', { name: 'Riwayat run' })
+  const history = page.getByRole('navigation', { name: 'Riwayat eksekusi' })
   await expect(history.getByRole('button')).toHaveCount(2)
   await expect(history.getByRole('button').first()).toContainText('terakhir')
   await expect(history.getByRole('button').nth(1)).toContainText('1 pemeriksaan gagal')
   await history.getByRole('button').nth(1).click()
-  await expect(page.getByText('ringkasan run lama')).toBeVisible()
+  await expect(page.getByText('ringkasan eksekusi lama')).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'big_out' })).toContainText('dilewati')
-  await page.getByRole('button', { name: 'Ke run terakhir' }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Run terakhir')
+  await page.getByRole('button', { name: 'Ke eksekusi terakhir' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
 })
 
 test('BUG-E005 an older run started in the same second as the latest cannot be opened', async ({ page, request }, info) => {
@@ -57,10 +57,10 @@ test('BUG-E005 an older run started in the same second as the latest cannot be o
   expect(runs.at(-1)!.at).toBe(runs.at(-2)!.at)
   await goJob(page, id, 'runs')
   await openHistory(page)
-  const history = page.getByRole('navigation', { name: 'Riwayat run' })
+  const history = page.getByRole('navigation', { name: 'Riwayat eksekusi' })
   await expect(history.getByRole('button')).toHaveCount(runs.length)
   await history.getByRole('button').nth(1).click()
-  await expect(page.getByText('ringkasan run lama')).toBeVisible({ timeout: 3_000 })
+  await expect(page.getByText('ringkasan eksekusi lama')).toBeVisible({ timeout: 3_000 })
 })
 
 test('runs page empty state before any run', async ({ page, request }, info) => {
@@ -76,11 +76,11 @@ test('revisiting a loaded tab shows no skeleton (stale-while-revalidate)', async
   await approve(request, id, 'after_propose_datasets')
   await runAndWait(request, id)
   await goJob(page, id, 'runs')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Run terakhir')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
   await page.getByRole('link', { name: /^Pengetahuan/ }).click()
   await expect(page.getByRole('link', { name: /^Pengetahuan/ })).toHaveAttribute('aria-current', 'page')
-  await page.getByRole('link', { name: /^Eksekusi/ }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Run terakhir')
+  await page.getByRole('link', { name: 'Eksekusi', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
   await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0)
 })
 
