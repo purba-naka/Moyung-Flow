@@ -30,7 +30,7 @@ from moyung.tools import _ERRORS as MOYUNG_TOOL_ERRORS
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
-from moyung_flow import host, pools, telemetry
+from moyung_flow import host, outputs, pools, telemetry
 from moyung_flow.agent import NEVER_FOR_MODELS, SUBAGENT_TOOLS, Agent
 from moyung_flow.breaker import Breaker
 from moyung_flow.cache import _stat
@@ -589,6 +589,52 @@ def create_app(
         st = t.job.state
         report = st.last_run.model_dump(mode="json") if st.last_run else None
         return {"report": report, "text": t.last_run().get("text", "")}
+
+    # ---- outputs of the last run: read-only views (sample, profile, totals, download) ----
+    @app.get("/api/jobs/{job_id}/outputs/{name}/sample")
+    @pools.heavy
+    def output_sample(
+        job_id: JobId,
+        name: str,
+        strategy: str = "head",
+        n: int = Query(50, ge=1, le=200),
+        column: str = "",
+        where: str = "",
+    ) -> dict:
+        return host_call(outputs.sample, tools(job_id), name, strategy, n, column, where)
+
+    @app.get("/api/jobs/{job_id}/outputs/{name}/profile")
+    @pools.heavy
+    def output_profile(job_id: JobId, name: str) -> dict:
+        return host_call(outputs.profile, tools(job_id), name)
+
+    @app.get("/api/jobs/{job_id}/outputs/{name}/totals")
+    @pools.heavy
+    def output_totals(job_id: JobId, name: str) -> dict:
+        return host_call(outputs.totals, tools(job_id), name)
+
+    @app.get("/api/jobs/{job_id}/outputs/{name}/download")
+    @pools.heavy
+    def output_download(
+        job_id: JobId, name: str, format: str = Query("original", pattern="^(original|csv|xlsx)$")
+    ) -> Response:
+        path, filename, temporary = host_call(outputs.download, tools(job_id), name, format)
+        media = {
+            "csv": "text/csv",
+            "parquet": "application/vnd.apache.parquet",
+            "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }
+        try:
+            body = path.read_bytes()
+        finally:
+            if temporary:
+                path.unlink(missing_ok=True)
+                path.parent.rmdir()
+        return Response(
+            body,
+            media_type=media.get(filename.rsplit(".", 1)[-1], "application/octet-stream"),
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     @app.post("/api/jobs/{job_id}/runs", status_code=202)
     def confirm_run(job_id: JobId) -> dict:
