@@ -1,3 +1,4 @@
+import { RUN_STATUS_LABEL } from '@/labels'
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, CheckCircle2, CircleDashed, ClipboardCheck, Copy, DatabaseZap, FileCode2, Lock, Play, TriangleAlert } from 'lucide-react'
 import { api } from '@/api'
@@ -43,9 +44,9 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
   // Mirrors moyung's plan_load preconditions so the button can say why it is locked.
   const checks: Check[] = [
     !last ? { key: 'run', ok: false, label: 'Belum ada run', detail: 'Jalankan pipeline dulu.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Buka Alur</a></Button> }
-      : last.status === 'failed' ? { key: 'run', ok: false, label: <>Run terakhir <span className="font-mono">{last.ref}</span> gagal</>, detail: 'Perbaiki lalu jalankan ulang.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/runs`}>Lihat run</a></Button> }
-      : current && last.ref !== current ? { key: 'run', ok: false, label: <>Run terakhir untuk <span className="font-mono">{last.ref}</span>, spec sekarang <span className="font-mono">{current}</span></>, detail: 'Rencana dibuat dari run versi yang sama. Jalankan ulang dulu.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Jalankan di Alur</a></Button> }
-      : { key: 'run', ok: true, label: <>Run terakhir <span className="font-mono">{last.ref}</span>: {last.status}</>, detail: fmtTime(last.at) },
+      : last.status === 'failed' ? { key: 'run', ok: false, label: <>Eksekusi terakhir <span className="font-mono">{last.ref}</span> gagal</>, detail: 'Perbaiki lalu jalankan ulang.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/runs`}>Lihat run</a></Button> }
+      : current && last.ref !== current ? { key: 'run', ok: false, label: <>Eksekusi terakhir untuk <span className="font-mono">{last.ref}</span>, spec sekarang <span className="font-mono">{current}</span></>, detail: 'Rencana dibuat dari run versi yang sama. Jalankan ulang dulu.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Jalankan di Alur</a></Button> }
+      : { key: 'run', ok: true, label: <>Eksekusi terakhir <span className="font-mono">{last.ref}</span>: {RUN_STATUS_LABEL[last.status] ?? last.status}</>, detail: fmtTime(last.at) },
     ...loadGates.map((g): Check => g.blocking
       ? { key: g.checkpoint, ok: false, label: <span className="font-mono">{g.checkpoint}</span>, detail: gateReason(g.reason), title: g.reason,
           action: <Button size="sm" variant="outline" className="h-7 border-warning/40 text-xs text-warning hover:bg-warning/10 hover:text-warning" asChild><a href={approvals}>Setujui<ArrowRight className="size-3" /></a></Button> }
@@ -86,7 +87,7 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
   if (spec.error) return <ErrorBox error={spec.error} onRetry={spec.reload} />
   if (!loadable.length) {
     return (
-      <Empty center icon={DatabaseZap} title="Belum ada output dengan load">
+      <Empty center icon={DatabaseZap} title="Belum ada output dengan load" action={<Button size="md" variant="outline" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}>Buka Alur untuk Edit JSON</a></Button>}>
         Tambahkan <code className="font-mono">load: {'{table, mode}'}</code> pada output di spec (Edit JSON di Alur). Database, schema, dan stage tidak ditulis di spec; diisi di sini.
       </Empty>
     )
@@ -137,7 +138,7 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
       <section className="min-w-0 flex-1 overflow-auto">
         <div className="w-full max-w-5xl px-8 py-6">
           <Step n={1} title="Pemeriksaan sebelum muat" state={ready ? 'done' : 'active'} meta={`${checks.length - blockers.length}/${checks.length} terpenuhi`}>
-            <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)] divide-y">
+            <div className="overflow-hidden rounded-panel border bg-surface divide-y">
               {checks.map((c) => (
                 <div key={c.key} className={cn('flex items-center gap-3 px-3 py-2.5', !c.ok && 'bg-warning/[0.04]')}>
                   {c.ok ? <CheckCircle2 className="size-4 flex-none text-success" /> : <CircleDashed className="size-4 flex-none text-warning" />}
@@ -199,7 +200,7 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
 
           <Step n={4} title="Riwayat muat" state={job.loads.length ? 'done' : 'todo'} meta={job.loads.length ? `${job.loads.length} catatan` : undefined}>
             {job.loads.length === 0 ? <p className="m-0 text-xs text-t3">Belum ada.</p> : (
-              <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
+              <div className="overflow-hidden rounded-panel border bg-surface">
                 <Table>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">

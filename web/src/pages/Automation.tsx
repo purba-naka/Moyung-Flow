@@ -22,8 +22,8 @@ const RULES: [string, string][] = [
   ['File baru', 'add_file dengan role di atas'],
   ['Hash sama', 'dilewati'],
   ['Ekstensi lain', 'ditolak dan dicatat'],
-  ['Rebind exact / shifted', 'buat permintaan run'],
-  ['Rebind drift', 'masuk Persetujuan, run ditahan'],
+  ['Rebind exact / shifted', 'buat permintaan eksekusi'],
+  ['Rebind drift', 'masuk Persetujuan, eksekusi ditahan'],
 ]
 
 type Filter = 'all' | 'drift' | 'refused'
@@ -57,7 +57,7 @@ function Detail({ text, runRequested }: { text: string; runRequested?: boolean }
       <span tabIndex={0} className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-relaxed text-t2">
         {body}
         {replaced && <span className="text-t3">· digantikan file berikutnya di scan ini</span>}
-        {runRequested && <Badge variant="agent" className="h-[18px] px-1.5 text-micro"><Play />run diminta</Badge>}
+        {runRequested && <Badge variant="agent" className="h-[18px] px-1.5 text-micro"><Play />eksekusi diminta</Badge>}
       </span>
     </Tip>
   )
@@ -121,6 +121,20 @@ export function AutomationPage({ job, reload }: JobCtx) {
     <>
       <SideBar id="automation" label="panel konfigurasi" title="Konfigurasi" icon={Settings2} defaultWidth="lg"
         actions={<Badge variant={w ? 'success' : 'neutral'} dot>{w ? 'memantau' : 'tidak memantau'}</Badge>}>
+        <Section title="Cara kerja">
+          <ol className="m-0 flex list-none flex-col gap-2 p-0 text-body">
+            {[
+              ['Ketika', 'file baru ditemukan di folder yang dipantau,'],
+              ['Kemudian', 'file itu ditambahkan sebagai sumber proyek dengan role di bawah,'],
+              ['Selanjutnya', 'dibuat permintaan eksekusi bila strukturnya cocok. Perubahan struktur masuk Persetujuan.'],
+            ].map(([k, v], i) => (
+              <li key={k} className="flex gap-2.5">
+                <span className="grid size-5 flex-none place-items-center rounded-full border border-border-strong font-mono text-caption text-t2">{i + 1}</span>
+                <span className="text-t2"><span className="font-medium text-t1">{k}</span> {v}</span>
+              </li>
+            ))}
+          </ol>
+        </Section>
         <Section title={TERM.trigger}>
           <form className="flex flex-col gap-4" onSubmit={save}>
             <Field label="Folder dipantau" htmlFor="watch-folder" hint="Hanya dibaca. File di folder ini tidak pernah diubah atau dihapus.">
@@ -176,7 +190,9 @@ export function AutomationPage({ job, reload }: JobCtx) {
           </form>
         </Section>
         <Section title="Aturan" bordered={false}>
-          <dl className="m-0 flex flex-col gap-0.5 text-body">
+          <details>
+          <summary className="cursor-pointer text-caption text-t2 hover:text-t1">Aturan teknis per kejadian</summary>
+          <dl className="m-0 mt-1.5 flex flex-col gap-0.5 text-body">
             {RULES.map(([when, then]) => (
               <div key={when} className="flex items-center gap-2 rounded-md px-2 py-1">
                 <dt className="w-[170px] flex-none text-t1">{when}</dt>
@@ -185,11 +201,12 @@ export function AutomationPage({ job, reload }: JobCtx) {
               </div>
             ))}
           </dl>
+          </details>
           <div className="mt-2 flex items-start gap-2.5 rounded-md border border-link/25 bg-link/[0.06] px-3 py-2.5">
             <ShieldCheck className="mt-0.5 size-4 flex-none text-link" />
             <div className="min-w-0">
-              <div className="text-body font-medium text-t1">Run otomatis: tidak pernah</div>
-              <p className="m-0 mt-0.5 text-xs text-t2">Pengaman: folder pantauan hanya membuat permintaan run. Anda yang menekan Jalankan.</p>
+              <div className="text-body font-medium text-t1">Eksekusi otomatis: tidak pernah</div>
+              <p className="m-0 mt-0.5 text-xs text-t2">Folder pantauan tidak bisa memulai pipeline sendiri. Ia hanya membuat permintaan eksekusi; Anda yang menekan Jalankan.</p>
             </div>
           </div>
         </Section>
@@ -214,7 +231,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
           <Kpi icon={FileCheck2} value={String(week.filter((e) => e.result !== 'refused').length)} label="file dipungut, 7 hari" />
           <Kpi icon={GitCompareArrows} value={String(week.filter((e) => e.result === 'drift').length)} label="drift, 7 hari"
             tone={week.some((e) => e.result === 'drift') ? 'warning' : 'neutral'} />
-          <Kpi icon={Play} value={String(week.filter((e) => e.run_requested).length)} label="run diminta, 7 hari" />
+          <Kpi icon={Play} value={String(week.filter((e) => e.run_requested).length)} label="eksekusi diminta, 7 hari" />
         </KpiStrip>
 
         <div className="px-6 pt-6 pb-6">
@@ -243,7 +260,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
           {log.loading && !log.data ? <Loading /> : log.error && !log.data ? <ErrorBox error={log.error} onRetry={log.reload} /> : entries.length === 0 ? (
             <Empty center icon={FolderSync} title="Belum ada pemindaian">Simpan folder, lalu tekan {TERM.scanNow} atau tunggu interval server.</Empty>
           ) : (
-            <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
+            <div className="overflow-hidden rounded-panel border bg-surface">
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent"><TableHead>waktu</TableHead><TableHead>file</TableHead><TableHead>hasil</TableHead><TableHead>keterangan</TableHead><TableHead /></TableRow>
