@@ -5,11 +5,11 @@
 import type { FlowNodeCategory, FlowNodeStatus } from './components/FlowNode/types'
 
 export const STATUS_LABEL: Record<FlowNodeStatus, string> = {
-  ok: 'ok',
-  blocked: 'dilewati',
-  waiting: 'menunggu persetujuan',
-  failed: 'gagal',
-  idle: 'belum dijalankan',
+  ok: 'Berhasil',
+  blocked: 'Dilewati',
+  waiting: 'Menunggu persetujuan',
+  failed: 'Gagal',
+  idle: 'Belum dijalankan',
 }
 
 export const CATEGORY_LABEL: Record<FlowNodeCategory, string> = {
@@ -18,7 +18,7 @@ export const CATEGORY_LABEL: Record<FlowNodeCategory, string> = {
 
 export const RUN_STATUS_LABEL: Record<string, string> = {
   ok: 'Berhasil',
-  partial: 'Sebagian: ada output dilewati',
+  partial: 'Berhasil sebagian',
   failed: 'Gagal',
 }
 
@@ -63,9 +63,9 @@ export const TXT = {
 }
 
 export const RUN_LEVEL_LABEL = {
-  ok: 'ok',
-  partial: 'sebagian',
-  failed: 'gagal',
+  ok: 'Berhasil',
+  partial: 'Berhasil sebagian',
+  failed: 'Gagal',
   warnings: (n: number) => `${n} peringatan`,
   lost: (n: number) => `${n} kolom hilang`,
   blocked: (n: number) => `${n} output dilewati`,

@@ -75,13 +75,13 @@ describe('FlowPage canvas', () => {
   it('loads, then renders a node per table with status and rows', async () => {
     setup()
     expect(screen.getByText('Memuat…')).toBeInTheDocument()
-    expect(await screen.findByLabelText('Sumber · csv, rkap, ok, 19 baris')).toBeInTheDocument()
-    expect(screen.getByLabelText('Transformasi · filter, clean, ok, 17 baris')).toBeInTheDocument()
-    expect(screen.getByLabelText('Validasi, pos, gagal, 2 baris')).toBeInTheDocument()
-    expect(screen.getByLabelText('Keluaran, hasil, dilewati')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Sumber · csv, rkap, Berhasil, 19 baris')).toBeInTheDocument()
+    expect(screen.getByLabelText('Transformasi · filter, clean, Berhasil, 17 baris')).toBeInTheDocument()
+    expect(screen.getByLabelText('Validasi, pos, Gagal, 2 baris')).toBeInTheDocument()
+    expect(screen.getByLabelText('Keluaran, hasil, Dilewati')).toBeInTheDocument()
     expect(screen.getByRole('toolbar', { name: 'Kontrol kanvas' })).toBeInTheDocument()
     expect(screen.getByText('spec v3')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Run terakhir v3: 1 output dilewati' })).toHaveAttribute('href', '#/rkap/runs')
+    expect(screen.getByRole('link', { name: 'Eksekusi terakhir v3: 1 output dilewati' })).toHaveAttribute('href', '#/rkap/runs')
   })
 
   it('canvas toolbar buttons all have accessible names', async () => {
@@ -111,9 +111,9 @@ describe('FlowPage canvas', () => {
 
   it('a rejected last run is a toolbar chip whose popover explains it and links to approvals', async () => {
     const { user } = setup(job({ last_run_error: { at: '2026-11-30T10:00:00Z', text: 'gate after_spec belum disetujui' } }))
-    await user.click(await screen.findByRole('button', { name: /Run terakhir ditolak moyung/ }))
+    await user.click(await screen.findByRole('button', { name: /Eksekusi terakhir ditolak moyung/ }))
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Run terakhir ditolak moyung')
+    expect(alert).toHaveTextContent('Eksekusi terakhir ditolak moyung')
     expect(alert).toHaveTextContent('gate after_spec belum disetujui')
     expect(within(alert).getByRole('link', { name: 'Buka Persetujuan' })).toHaveAttribute('href', '#/rkap/approvals')
   })
@@ -196,7 +196,7 @@ describe('FlowPage inspector', () => {
     expect(stat('node')).toBe('4')
     expect(stat('persetujuan tertunda')).toBe('1')
     expect(stat('gagal / dilewati')).toBe('2')
-    expect(stat('run terakhir')).toBe('ok')
+    expect(stat('eksekusi terakhir')).toBe('Berhasil')
     expect(screen.getByText('1 sumber')).toBeInTheDocument()
   })
 
@@ -251,7 +251,7 @@ describe('FlowPage inspector', () => {
     expect(await screen.findByText('2 baris negatif')).toBeInTheDocument()
     expect(screen.getByText(/"kind": "range"/)).toBeInTheDocument()
     expect(await screen.findByText('gagal, 2 baris')).toBeInTheDocument()
-    fireEvent.click(screen.getByLabelText(/hasil/))
+    fireEvent.click(screen.getByLabelText(/Keluaran, hasil/))
     expect(await screen.findByText('dilewati karena pos')).toBeInTheDocument()
   })
 })
@@ -389,7 +389,7 @@ describe('FlowPage redesign', () => {
     expect(within(clean).getByText('−2 baris (10,5%)')).toBeInTheDocument()
     expect(within(clean).getByText('2 kolom')).toBeInTheDocument()
     expect(within(clean).getByText('Saring')).toBeInTheDocument()
-    const src = screen.getByLabelText('Sumber · csv, rkap, ok, 19 baris')
+    const src = screen.getByLabelText('Sumber · csv, rkap, Berhasil, 19 baris')
     expect(within(src).getAllByText('19').length).toBeGreaterThan(0)
     await user.click(screen.getByRole('button', { name: 'Detail node' }))
     expect(within(await screen.findByLabelText(/clean/)).queryByText('kondisi: nilai > 0')).toBeNull()
@@ -400,11 +400,11 @@ describe('FlowPage redesign', () => {
   it('selection dims everything outside its lineage and highlights its edges', async () => {
     setup()
     fireEvent.click(await screen.findByLabelText(/pos/))
-    await waitFor(() => expect(screen.getByLabelText(/hasil/)).toHaveClass('st-dim'))
+    await waitFor(() => expect(screen.getByLabelText(/Keluaran, hasil/)).toHaveClass('st-dim'))
     expect(screen.getByLabelText(/clean/)).not.toHaveClass('st-dim')
     expect(screen.getByLabelText(/rkap/)).not.toHaveClass('st-dim')
     fireEvent.click(screen.getByRole('button', { name: 'Batalkan pilihan node' }))
-    await waitFor(() => expect(screen.getByLabelText(/hasil/)).not.toHaveClass('st-dim'))
+    await waitFor(() => expect(screen.getByLabelText(/Keluaran, hasil/)).not.toHaveClass('st-dim'))
   })
 
   it('one page per node: profile derives retention and column types from the run, schema says so when the run has none', async () => {
@@ -414,8 +414,8 @@ describe('FlowPage redesign', () => {
     expect(screen.getByText('89.5%')).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Pemeriksaan pada tabel ini' })).toBeInTheDocument()
     expect(screen.getByRole('cell', { name: 'nilai' })).toBeInTheDocument()
-    fireEvent.click(screen.getByLabelText('Sumber · csv, rkap, ok, 19 baris'))
-    expect(await screen.findByText('Run terakhir tidak melaporkan schema untuk node ini.')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Sumber · csv, rkap, Berhasil, 19 baris'))
+    expect(await screen.findByText('Eksekusi terakhir tidak melaporkan schema untuk node ini.')).toBeInTheDocument()
   })
 
   it('long schemas are cut to 8 columns until asked for', async () => {
@@ -433,7 +433,7 @@ describe('FlowPage redesign', () => {
     setup()
     await screen.findByLabelText(/rkap/)
     expect(screen.getByText('Pilih node')).toBeInTheDocument()
-    expect(screen.getByText('Run terakhir (pipeline)')).toBeInTheDocument()
+    expect(screen.getByText('Eksekusi terakhir (pipeline)')).toBeInTheDocument()
     expect(screen.queryByText('Konfigurasi')).toBeNull()
   })
 

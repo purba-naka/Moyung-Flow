@@ -84,7 +84,7 @@ export function RunLog({ text, filename }: { text: string; filename: string }) {
               className="flex w-full cursor-pointer items-center gap-1.5 px-3 py-1 text-left font-mono text-xs text-t3 hover:text-t2"
             >
               <ChevronRight className={cn('size-3.5 transition-transform', openHistory && 'rotate-90')} />
-              <span className="truncate">run sebelumnya ({s.body.length}) — sama dengan Riwayat run di kiri</span>
+              <span className="truncate">run sebelumnya ({s.body.length}) — sama dengan Riwayat eksekusi di kiri</span>
             </button>
             {openHistory && <pre className={cn(pre, 'pt-1')}>{[s.title, ...s.body].map((l, k) => <div key={k}>{highlight(l)}</div>)}</pre>}
           </div>

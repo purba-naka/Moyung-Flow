@@ -22,26 +22,26 @@ const v1 = (over: Partial<RunReport> = {}): RunReport => ({
 
 describe('run status has three levels', () => {
   it.each([
-    [{ status: 'ok', warnings: 0, lost: 0, blocked: 0 }, 'ok', 'ok'],
-    [{ status: 'ok', warnings: 2, lost: 0, blocked: 0 }, 'warn', 'ok · 2 peringatan'],
-    [{ status: 'ok', warnings: 2, lost: 5, blocked: 0 }, 'warn', 'ok · 2 peringatan'],
-    [{ status: 'ok', warnings: 0, lost: 5, blocked: 0 }, 'warn', 'ok · 5 kolom hilang'],
+    [{ status: 'ok', warnings: 0, lost: 0, blocked: 0 }, 'ok', 'Berhasil'],
+    [{ status: 'ok', warnings: 2, lost: 0, blocked: 0 }, 'warn', 'Berhasil · 2 peringatan'],
+    [{ status: 'ok', warnings: 2, lost: 5, blocked: 0 }, 'warn', 'Berhasil · 2 peringatan'],
+    [{ status: 'ok', warnings: 0, lost: 5, blocked: 0 }, 'warn', 'Berhasil · 5 kolom hilang'],
     [{ status: 'partial', warnings: 0, lost: 0, blocked: 1 }, 'warn', '1 output dilewati'],
     [{ status: 'partial', warnings: 1, lost: 0, blocked: 1 }, 'warn', '1 output dilewati · 1 peringatan'],
-    [{ status: 'failed', warnings: 3, lost: 0, blocked: 0 }, 'failed', 'gagal'],
+    [{ status: 'failed', warnings: 3, lost: 0, blocked: 0 }, 'failed', 'Gagal'],
   ] as const)('%j -> %s "%s"', (input, level, label) => {
     expect(runLevel({ ...input })).toEqual({ level, label })
   })
 
-  it('the balansitas v1 report is yellow "ok · 2 peringatan", never green', () => {
-    expect(reportLevel(v1())).toEqual({ level: 'warn', label: 'ok · 2 peringatan' })
-    expect(reportLevel(v1({ warnings: [], verify: null }))).toEqual({ level: 'ok', label: 'ok' })
+  it('the balansitas v1 report is yellow "Berhasil · 2 peringatan", never green', () => {
+    expect(reportLevel(v1())).toEqual({ level: 'warn', label: 'Berhasil · 2 peringatan' })
+    expect(reportLevel(v1({ warnings: [], verify: null }))).toEqual({ level: 'ok', label: 'Berhasil' })
   })
 
   it('history lines without counts (older runs) read as their status; with counts they are yellow too', () => {
     const base: RunSummary = { at: 'x', ref: 'v1', status: 'ok', seconds: 1, rows: {}, checks_failed: [], blocked: [], drift: '' }
-    expect(summaryLevel(base)).toEqual({ level: 'ok', label: 'ok' })
-    expect(summaryLevel({ ...base, warnings: 2 })).toEqual({ level: 'warn', label: 'ok · 2 peringatan' })
+    expect(summaryLevel(base)).toEqual({ level: 'ok', label: 'Berhasil' })
+    expect(summaryLevel({ ...base, warnings: 2 })).toEqual({ level: 'warn', label: 'Berhasil · 2 peringatan' })
     expect(summaryLevel({ ...base, status: 'failed' }).level).toBe('failed')
   })
 })

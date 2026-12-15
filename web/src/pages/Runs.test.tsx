@@ -195,14 +195,14 @@ const v1Routes = (): Route[] => [
 ]
 
 describe('RunsPage: a run that finished but warns', () => {
-  it('is yellow "ok · 2 peringatan" in the header and in the history, never plain green', async () => {
+  it('is yellow "Berhasil · 2 peringatan" in the header and in the history, never plain green', async () => {
     const { user } = setup(v1Job(), [], v1Routes())
     await user.click(screen.getByRole('button', { name: 'Buka riwayat run' }))
     const head = (await screen.findByText('Run terakhir')).closest('h1')!
-    const badge = within(head).getByText('ok · 2 peringatan').closest('[data-level]')!
+    const badge = within(head).getByText('Berhasil · 2 peringatan').closest('[data-level]')!
     expect(badge).toHaveAttribute('data-level', 'warn')
     const item = within(screen.getByRole('navigation', { name: 'Riwayat run' })).getByRole('button')
-    expect(within(item).getByText('ok · 2 peringatan').closest('[data-level]')).toHaveAttribute('data-level', 'warn')
+    expect(within(item).getByText('Berhasil · 2 peringatan').closest('[data-level]')).toHaveAttribute('data-level', 'warn')
   })
 
   it('shows the warnings right under the header, before the KPI cards, with impact and fix buttons', async () => {
@@ -295,6 +295,6 @@ describe('RunsPage: history panel', () => {
     const opts = within(screen.getByRole('navigation', { name: 'Riwayat run' })).getAllByRole('button')
     const level = (o: HTMLElement) => o.querySelector('[data-level]')!.getAttribute('data-level')
     expect(opts.map(level)).toEqual(['ok', 'failed', 'warn'])
-    expect(within(opts[2]).getByText('ok · 2 peringatan')).toBeInTheDocument()
+    expect(within(opts[2]).getByText('Berhasil · 2 peringatan')).toBeInTheDocument()
   })
 })

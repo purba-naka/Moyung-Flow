@@ -37,7 +37,7 @@ describe('RunPanel', () => {
     expect(screen.queryByText('Verifikasi angka')).toBeNull()
   })
 
-  it.each([['partial', 'Sebagian: ada output dilewati'], ['failed', 'Gagal']] as const)('status %s reads %s', (s, text) => {
+  it.each([['partial', 'Berhasil sebagian'], ['failed', 'Gagal']] as const)('status %s reads %s', (s, text) => {
     render(<RunPanel report={report({ status: s })} />)
     expect(screen.getByText(text)).toBeInTheDocument()
   })

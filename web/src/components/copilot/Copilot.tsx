@@ -41,9 +41,7 @@ export function AgentOrb({ size = 'md', busy }: { size?: 'sm' | 'md' | 'lg'; bus
   const icon = { sm: 'size-3', md: 'size-3.5', lg: 'size-6' }[size]
   return (
     <span className={cn('relative grid flex-none place-items-center', box)} aria-hidden>
-      <span className={cn('absolute inset-0 rounded-full bg-[conic-gradient(from_0deg,#3b6ff5,#8b5cf6,#14b8a6,#3b6ff5)]', busy && 'animate-spin [animation-duration:2.4s]')} />
-      <span className="absolute inset-[2px] rounded-full bg-surface" />
-      <span className="absolute inset-[2px] rounded-full bg-gradient-to-br from-[#3b6ff5]/25 to-[#8b5cf6]/25" />
+      <span className={cn('absolute inset-0 rounded-md border border-agent/40 bg-agent/10', busy && 'border-agent')} />
       <Sparkles className={cn('relative text-agent', icon)} />
     </span>
   )
@@ -61,34 +59,42 @@ export function toolIcon(tool: string): LucideIcon {
 /* ---------------- empty state ---------------- */
 
 function EmptyState({ suggestions, onPick }: { suggestions: Suggestion[]; onPick: (s: Suggestion) => void }) {
+  const settings = useAsync(() => api.settings(), [])
+  const problems = settings.data?.problems ?? []
   return (
-    <div className="relative flex flex-col gap-5 overflow-hidden p-5">
-      <div className="pointer-events-none absolute -top-16 left-1/2 h-40 w-72 -translate-x-1/2 rounded-full bg-gradient-to-r from-[var(--glow-1)] via-[var(--glow-2)] to-[var(--glow-3)] opacity-20 blur-3xl" aria-hidden />
-      <div className="relative flex flex-col items-center gap-3 pt-4 text-center duration-500 animate-in fade-in slide-in-from-bottom-2">
-        <AgentOrb size="lg" />
+    <div className="flex flex-col gap-4 p-4">
+      <div className="flex items-start gap-3">
+        <AgentOrb size="md" />
         <div>
-          <h2 className="m-0 text-base font-semibold tracking-tight text-t1">{T.title}</h2>
-          <p className="m-0 mt-0.5 text-body text-t3">Asisten untuk membaca data dan menyusun pipeline.</p>
+          <h2 className="m-0 text-sm font-semibold text-t1">{T.title}</h2>
+          <p className="m-0 mt-0.5 text-body text-t2">Asisten untuk membaca data dan menyusun pipeline.</p>
         </div>
       </div>
-      <ul className="relative m-0 flex list-none flex-col gap-1.5 rounded-xl border bg-surface/70 p-3 text-body text-t1" aria-label="Kemampuan co-pilot">
+      {problems.length > 0 && (
+        <div className="rounded-panel border border-warning/40 bg-warning/[0.06] px-3 py-2.5 text-body" role="status">
+          <div className="font-semibold text-t1">Co-pilot mungkin tidak berjalan</div>
+          <p className="m-0 mt-0.5 text-t2">{problems[0]} Edit JSON, validasi, dan eksekusi tetap bisa dipakai tanpa AI.</p>
+          <a href="#/settings" className="mt-1.5 inline-block text-caption font-medium">Buka Pengaturan</a>
+        </div>
+      )}
+      <ul className="m-0 flex list-none flex-col gap-1.5 rounded-panel border bg-surface p-3 text-body text-t1" aria-label="Kemampuan co-pilot">
         <li className="flex items-start gap-2"><span className="mt-px grid size-4 flex-none place-items-center rounded-full bg-success/15"><Check className="size-3 text-success" aria-hidden /></span>{T.can.join(' · ')}</li>
         <li className="flex items-start gap-2"><span className="mt-px grid size-4 flex-none place-items-center rounded-full bg-error/15"><X className="size-3 text-error" aria-hidden /></span><span className="text-t2">{T.cannot}</span></li>
       </ul>
-      <div className="relative flex flex-col gap-2">
+      <div className="flex flex-col gap-2">
         <h3 className={cn(OVERLINE, 'text-t2')}>{T.suggestionsHeading}</h3>
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {suggestions.map((s, i) => (
-            <li key={s.id} className="duration-500 animate-in fade-in slide-in-from-bottom-2 fill-mode-both" style={{ animationDelay: `${80 + i * 60}ms` }}>
+        <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+          {suggestions.map((s) => (
+            <li key={s.id}>
               <button
                 type="button"
                 data-suggestion
                 onClick={() => onPick(s)}
-                className="group flex w-full cursor-pointer items-center gap-3 rounded-xl border bg-surface px-3 py-2.5 text-left text-body text-t1 shadow-[var(--shadow-card)] transition-all hover:-translate-y-px hover:border-agent/40 hover:shadow-[var(--shadow-pop)]"
+                className="group flex w-full cursor-pointer items-center gap-2.5 rounded-control border bg-surface px-3 py-2 text-left text-body text-t1 transition-colors hover:border-agent/50 hover:bg-raised"
               >
-                <span className="grid size-7 flex-none place-items-center rounded-lg bg-agent/10 text-agent transition-colors group-hover:bg-agent group-hover:text-white" aria-hidden><Lightbulb className="size-3.5" /></span>
+                <Lightbulb className="size-4 flex-none text-agent" aria-hidden />
                 <span className="min-w-0 flex-1">{s.title}</span>
-                <ArrowUpRight className="size-4 flex-none -translate-x-1 text-t3 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" aria-hidden />
+                <ArrowUpRight className="size-4 flex-none text-t3 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
               </button>
             </li>
           ))}
@@ -107,11 +113,11 @@ function ContextChips({ job, selected, onClearNode }: { job: JobCtx['job']; sele
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Konteks percakapan">
       <span className={chip}><Boxes className="size-3 text-t3" aria-hidden /><span className="truncate">{job.id}</span></span>
       <span className="sr-only">·</span>
-      <span className={chip}><History className="size-3 text-t3" aria-hidden /><span>{last?.ref ? `run ${last.ref}` : 'belum ada run'}</span></span>
+      <span className={chip}><History className="size-3 text-t3" aria-hidden /><span>{last?.ref ? `eksekusi ${last.ref}` : 'belum dijalankan'}</span></span>
       {selected && (
         <span className={cn(chip, 'bg-link/10 text-link')}>
           <span className="sr-only">·</span>
-          <span className="truncate">node: {selected.label}</span>
+          <span className="truncate">membahas node {selected.label}</span>
           <button type="button" onClick={onClearNode} className="ml-0.5 grid size-4 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-link hover:bg-link/20" aria-label={T.clearNode}><X className="size-3" /></button>
         </span>
       )}
@@ -216,7 +222,7 @@ function Working({ job }: { job: string }) {
         </div>
         {pct != null && (
           <div className="h-1 overflow-hidden rounded-full bg-raised" aria-hidden>
-            <div className="h-full rounded-full bg-gradient-to-r from-[#3b6ff5] to-[#8b5cf6] transition-[width] duration-500" style={{ width: `${pct}%` }} />
+            <div className="h-full rounded-full bg-agent transition-[width] duration-300" style={{ width: `${pct}%` }} />
           </div>
         )}
         {items.length > 0 && (
@@ -426,7 +432,7 @@ export function Copilot({ ctx, seed, report, onClearNode, onSelectNode }: Props)
           {nextBefore != null && <Button variant="outline" size="md" className="flex-none self-center rounded-full" disabled={pagingBusy} onClick={() => void showEarlier()}>{T.earlier}</Button>}
           {msgs.map((m, i) => m.role === 'user' ? (
           <div key={keys[i]} className="cv-auto flex flex-col items-end gap-1.5">
-            <div className="max-w-[88%] rounded-2xl rounded-br-sm bg-gradient-to-br from-[#3b6ff5] to-[#6d5cf6] px-3.5 py-2 text-body leading-relaxed whitespace-pre-wrap text-white shadow-[0_6px_16px_-8px_#3b6ff5] duration-300 animate-in fade-in slide-in-from-bottom-1">
+            <div className="max-w-[88%] rounded-lg border border-border-strong bg-raised px-3 py-2 text-body leading-relaxed whitespace-pre-wrap text-t1 duration-150 animate-in fade-in">
               {m.content}
             </div>
             {m.failed && (
@@ -501,7 +507,7 @@ export function Copilot({ ctx, seed, report, onClearNode, onSelectNode }: Props)
                 type="submit"
                 variant={canSend ? 'default' : 'secondary'}
                 size="icon-md"
-                className={cn('size-8 rounded-full transition-all', canSend ? 'bg-gradient-to-br from-[#3b6ff5] to-[#6d5cf6] text-white shadow-[0_4px_12px_-4px_#3b6ff5] hover:scale-105' : 'bg-raised text-t3 shadow-none')}
+                className={cn('size-8 rounded-control transition-colors', canSend ? 'bg-primary text-primary-foreground hover:bg-[var(--primary-hover)]' : 'bg-raised text-t3')}
                 disabled={!canSend}
                 aria-label={T.send}
               ><ArrowUp className="size-4" /></Button>
