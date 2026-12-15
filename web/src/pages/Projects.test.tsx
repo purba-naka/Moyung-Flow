@@ -29,14 +29,14 @@ describe('ProjectsPage', () => {
     expect(await screen.findByText('2 proyek di workspace')).toBeInTheDocument()
     const row = (await screen.findByText('F1 rkap.csv')).closest('tr')!
     const r = within(row)
-    expect(r.getByRole('link', { name: 'rkap' })).toHaveAttribute('href', '#/rkap/flow')
+    expect(r.getByRole('link', { name: 'RKAP 2026' })).toHaveAttribute('href', '#/rkap/flow')
+    expect(r.getByText('rkap')).toBeInTheDocument()
     expect(r.getByText('1 output dilewati')).toBeInTheDocument()
     expect(r.getByText(/1,25 s/)).toBeInTheDocument()
     expect(r.getByText('v3')).toBeInTheDocument()
     expect(r.getByText('2 ditulis, 1 dilewati')).toBeInTheDocument()
     expect(r.getByText('2 menunggu')).toBeInTheDocument()
     const other = (await screen.findByText('belum ada file')).closest('tr')!
-    expect(within(other).getByText('belum pernah')).toBeInTheDocument()
     expect(within(other).getByText('belum dijalankan')).toBeInTheDocument()
     expect(calls).toHaveLength(1)
   })
@@ -53,8 +53,8 @@ describe('ProjectsPage', () => {
   it('empty workspace shows an empty state with a create action', async () => {
     mockFetch([{ path: '/api/jobs', body: [] }])
     render(<ProjectsPage />)
-    expect(await screen.findByText('Belum ada proyek')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Proyek baru' })).toHaveLength(2)
+    expect(await screen.findByRole('heading', { name: 'Mulai proyek data pertama Anda' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /Buat proyek|Proyek baru/ })).toHaveLength(1)
   })
 
   it('a failed list shows an alert and retry reloads', async () => {
@@ -64,7 +64,7 @@ describe('ProjectsPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('disk penuh')
     routes[0] = { path: '/api/jobs', body: [] }
     await userEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
-    expect(await screen.findByText('Belum ada proyek')).toBeInTheDocument()
+    expect(await screen.findByText('Mulai proyek data pertama Anda')).toBeInTheDocument()
     expect(calls.filter((c) => c.url === '/api/jobs')).toHaveLength(2)
   })
 
@@ -72,11 +72,11 @@ describe('ProjectsPage', () => {
     const user = userEvent.setup()
     const { calls } = mockFetch([{ path: '/api/jobs', body: [] }, { method: 'POST', path: '/api/jobs', body: { id: 'rkap-2026' } }])
     render(<ProjectsPage />)
-    await screen.findByText('Belum ada proyek')
-    await user.click(screen.getAllByRole('button', { name: 'Proyek baru' })[0])
+    await screen.findByText('Mulai proyek data pertama Anda')
+    await user.click(screen.getByRole('button', { name: 'Buat proyek' }))
     await user.type(screen.getByLabelText('ID'), 'RKAP-2026')
     await user.type(screen.getByLabelText('Judul'), 'Balansitas')
-    await user.click(screen.getByRole('button', { name: 'Buat' }))
+    await user.click(screen.getByRole('button', { name: 'Buat proyek' }))
     await waitFor(() => expect(location.hash).toBe('#/rkap-2026/flow'))
     expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ id: 'rkap-2026', title: 'Balansitas' })
   })
@@ -85,14 +85,14 @@ describe('ProjectsPage', () => {
     const user = userEvent.setup()
     const { calls } = mockFetch([{ path: '/api/jobs', body: [] }])
     render(<ProjectsPage />)
-    await screen.findByText('Belum ada proyek')
-    await user.click(screen.getAllByRole('button', { name: 'Proyek baru' })[0])
-    await user.click(screen.getByRole('button', { name: 'Buat' }))
+    await screen.findByText('Mulai proyek data pertama Anda')
+    await user.click(screen.getByRole('button', { name: 'Buat proyek' }))
+    await user.click(screen.getByRole('button', { name: 'Buat proyek' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Wajib diisi')
     await user.type(screen.getByLabelText('ID'), 'rkap 2026')
     expect(screen.getByRole('alert')).toHaveTextContent('Hanya huruf kecil')
     expect(screen.getByLabelText('ID')).toHaveAttribute('aria-invalid', 'true')
-    await user.click(screen.getByRole('button', { name: 'Buat' }))
+    await user.click(screen.getByRole('button', { name: 'Buat proyek' }))
     expect(calls.some((c) => c.method === 'POST')).toBe(false)
   })
 
@@ -100,13 +100,60 @@ describe('ProjectsPage', () => {
     const user = userEvent.setup()
     mockFetch([{ path: '/api/jobs', body: [] }, { method: 'POST', path: '/api/jobs', status: 409, body: { detail: 'job rkap already exists' } }])
     render(<ProjectsPage />)
-    await screen.findByText('Belum ada proyek')
-    await user.click(screen.getAllByRole('button', { name: 'Proyek baru' })[0])
+    await screen.findByText('Mulai proyek data pertama Anda')
+    await user.click(screen.getByRole('button', { name: 'Buat proyek' }))
     await user.type(screen.getByLabelText('ID'), 'rkap')
-    await user.click(screen.getByRole('button', { name: 'Buat' }))
+    await user.click(screen.getByRole('button', { name: 'Buat proyek' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('job rkap already exists')
     await user.click(screen.getByRole('button', { name: 'Batal' }))
     expect(screen.queryByLabelText('ID')).toBeNull()
+  })
+
+  it('suggests an editable ID from the title until the ID is edited by hand', async () => {
+    const user = userEvent.setup()
+    mockFetch([{ path: '/api/jobs', body: [] }])
+    render(<ProjectsPage />)
+    await user.click(await screen.findByRole('button', { name: 'Buat proyek' }))
+    await user.type(screen.getByLabelText('Judul'), 'Penjualan Bulanan 2026')
+    expect(screen.getByLabelText('ID')).toHaveValue('penjualan-bulanan-2026')
+    await user.clear(screen.getByLabelText('ID'))
+    await user.type(screen.getByLabelText('ID'), 'jual')
+    await user.type(screen.getByLabelText('Judul'), '!')
+    expect(screen.getByLabelText('ID')).toHaveValue('jual')
+  })
+
+  it('search matches source filenames; filters narrow the list and say when nothing matches', async () => {
+    const user = userEvent.setup()
+    const j = job()
+    mockFetch([{ path: '/api/jobs', body: [
+      { id: 'rkap', title: 'RKAP 2026', files: j.files, spec_version: 3, last_run: RUN, decisions: 2 },
+      { id: 'kosong', title: 'Tanpa run', files: [], spec_version: null, last_run: null, decisions: 0 },
+    ] }])
+    render(<ProjectsPage />)
+    await screen.findByText('2 proyek di workspace')
+    await user.type(screen.getByLabelText('Cari proyek'), 'rkap.csv')
+    expect(screen.getByText('1 dari 2 proyek')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Tanpa run' })).toBeNull()
+    await user.clear(screen.getByLabelText('Cari proyek'))
+    await user.click(screen.getByRole('radio', { name: 'Belum dijalankan' }))
+    expect(screen.getAllByRole('link', { name: 'Tanpa run' }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('link', { name: 'RKAP 2026' })).toBeNull()
+    await user.type(screen.getByLabelText('Cari proyek'), 'zzz')
+    expect(screen.getByText('Tidak ada proyek yang cocok.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Hapus pencarian dan filter' }))
+    expect(screen.getAllByRole('link', { name: 'RKAP 2026' }).length).toBeGreaterThan(0)
+  })
+
+  it('the decision and problem metrics filter the list', async () => {
+    const user = userEvent.setup()
+    mockFetch([{ path: '/api/jobs', body: [
+      { id: 'rkap', title: 'RKAP 2026', files: [], spec_version: 3, last_run: RUN, decisions: 2 },
+      { id: 'kosong', title: 'Tanpa run', files: [], spec_version: null, last_run: null, decisions: 0 },
+    ] }])
+    render(<ProjectsPage />)
+    await user.click(await screen.findByRole('button', { name: /Perlu keputusan/ }))
+    expect(screen.getByRole('radio', { name: 'Perlu keputusan' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByText('1 dari 2 proyek')).toBeInTheDocument()
   })
 })
 
