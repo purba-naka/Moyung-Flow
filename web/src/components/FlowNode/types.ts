@@ -39,6 +39,8 @@ export type FlowNodeData = {
   density?: FlowNodeDensity
   /** Not on the path of the selected node: drawn dimmed. */
   dim?: boolean
+  /** Relation to the selected node: feeds it (up) or is fed by it (down). Independent of status. */
+  rel?: 'up' | 'down'
 }
 
 export type FlowNodeType = Node<FlowNodeData, 'flow'>

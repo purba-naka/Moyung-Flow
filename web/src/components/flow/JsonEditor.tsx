@@ -26,7 +26,7 @@ export function JsonEditor({ job, onClose }: { job: Job; onClose: (saved: boolea
   const lines = value.split('\n').length
 
   const close = async () => {
-    if (!dirty || await confirm({ title: 'Buang perubahan yang belum disimpan?', description: 'Isi editor akan kembali ke spec yang tersimpan.', confirmLabel: 'Buang', tone: 'danger' })) onClose(false)
+    if (!dirty || await confirm({ title: 'Buang perubahan yang belum disimpan?', description: 'Isi editor akan kembali ke spec yang tersimpan.', confirmLabel: 'Buang perubahan', tone: 'danger' })) onClose(false)
   }
   const check = () => act(async () => {
     try { setResult(await api.validate(job.id, body)) } catch (e) { setResult({ ok: false, text: (e as Error).message }) }
