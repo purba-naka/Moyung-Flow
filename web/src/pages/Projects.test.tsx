@@ -37,7 +37,7 @@ describe('ProjectsPage', () => {
     expect(r.getByText('2 menunggu')).toBeInTheDocument()
     const other = (await screen.findByText('belum ada file')).closest('tr')!
     expect(within(other).getByText('belum pernah')).toBeInTheDocument()
-    expect(within(other).getByText('belum run')).toBeInTheDocument()
+    expect(within(other).getByText('belum dijalankan')).toBeInTheDocument()
     expect(calls).toHaveLength(1)
   })
 

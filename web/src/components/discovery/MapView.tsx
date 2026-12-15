@@ -63,7 +63,7 @@ export function MapView({ map }: { map: TableMap }) {
       </Block>
 
       <Block icon={Rows3} title="Pratinjau data" meta={map.rows != null ? `${map.first.length} baris pertama dan ${map.last.length} baris terakhir dari ${fmtNum(map.rows)}` : undefined}>
-        <div className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
+        <div className="overflow-hidden rounded-panel border bg-surface">
           <Table>
             <TableHeader className="bg-surface">
               <TableRow className="hover:bg-transparent">
@@ -138,7 +138,7 @@ export function SourceBlock({ json }: { json: string }) {
     setCopied(true); toast('JSON source disalin'); window.setTimeout(() => setCopied(false), 1500)
   }, () => toast('Gagal menyalin', { error: true }))
   return (
-    <section className="overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]">
+    <section className="overflow-hidden rounded-panel border bg-surface">
       <div className="flex items-center gap-2 bg-surface pr-2">
         <button
           type="button"

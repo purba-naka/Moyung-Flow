@@ -23,6 +23,32 @@ export function setTheme(t: Theme) {
   listeners.forEach((l) => l())
 }
 
+/** Global display density (independent of the pipeline node detail control). */
+export type Density = 'compact' | 'standard' | 'comfortable'
+const DKEY = 'mf-density'
+const dListeners = new Set<() => void>()
+
+function readDensity(): Density {
+  const v = typeof localStorage !== 'undefined' ? localStorage.getItem(DKEY) : null
+  return v === 'compact' || v === 'comfortable' ? v : 'standard'
+}
+
+export function applyDensity(d: Density = readDensity()) {
+  if (d === 'standard') delete document.documentElement.dataset.density
+  else document.documentElement.dataset.density = d
+}
+
+export function setDensity(d: Density) {
+  localStorage.setItem(DKEY, d)
+  applyDensity(d)
+  dListeners.forEach((l) => l())
+}
+
+export function useDensity(): [Density, (d: Density) => void] {
+  const d = useSyncExternalStore((l) => { dListeners.add(l); return () => dListeners.delete(l) }, readDensity, () => 'standard' as Density)
+  return [d, setDensity]
+}
+
 export function useTheme(): [Theme, () => void] {
   const theme = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, read, () => 'dark' as Theme)
   const toggle = useCallback(() => setTheme(read() === 'dark' ? 'light' : 'dark'), [])

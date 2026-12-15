@@ -64,7 +64,7 @@ export function SpotlightCard({ className, children, ...rest }: HTMLAttributes<H
     el.style.setProperty('--my', `${e.clientY - r.top}px`)
   }
   return (
-    <div ref={ref} onPointerMove={onMove} className={cn('spotlight relative overflow-hidden rounded-xl border bg-surface shadow-[var(--shadow-card)]', className)} {...rest}>
+    <div ref={ref} onPointerMove={onMove} className={cn('spotlight relative overflow-hidden rounded-panel border bg-surface', className)} {...rest}>
       {children}
     </div>
   )
