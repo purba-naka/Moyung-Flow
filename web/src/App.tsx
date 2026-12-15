@@ -11,7 +11,6 @@ const FlowPage = lazy(() => import('./pages/Flow').then((m) => ({ default: m.Flo
 const KnowledgePage = lazy(() => import('./pages/Knowledge').then((m) => ({ default: m.KnowledgePage })))
 const LoadPage = lazy(() => import('./pages/Load').then((m) => ({ default: m.LoadPage })))
 const RunsPage = lazy(() => import('./pages/Runs').then((m) => ({ default: m.RunsPage })))
-const SwitcherMenu = lazy(() => import('./components/SwitcherMenu'))
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })))
 import { nextKept } from './keepTabs'
 import { TABS, parseHash, type JobCtx, type Tab } from './route'
@@ -21,13 +20,12 @@ import { summaryLevel } from './runModel'
 import { Callout, ErrorBoundary, ErrorBox, Loading, Toaster } from './ui'
 import { Tip } from '@/components/tip'
 import { Button } from '@/components/ui/button'
-import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmHost } from '@/components/confirm'
-import { AnimatePresence, motion } from 'motion/react'
-import { useTheme } from './theme'
+import { motion } from 'motion/react'
+import { ProjectSwitcher, ThemeToggle } from '@/components/nav'
 import {
-  BookOpen, Boxes, Moon, Sun, ChevronsUpDown, CircleAlert, RotateCw, DatabaseZap, FileSearch, FolderSync, History, Settings, ShieldCheck, Workflow,
+  BookOpen, Boxes, CircleAlert, RotateCw, DatabaseZap, FileSearch, FolderSync, History, Settings, ShieldCheck, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -46,8 +44,8 @@ export default function App() {
       <ConnectivityBanner />
       {route.page === 'job' ? <JobShell id={route.job} tab={route.tab} user={user} /> : (
         <>
-          <Nav user={user} settings={route.page === 'settings'} />
-          <ErrorBoundary key={route.page}><Suspense fallback={<Loading />}><FadeIn k={route.page} className="flex min-h-0 flex-1 flex-col">{route.page === 'settings' ? <SettingsPage /> : <ProjectsPage />}</FadeIn></Suspense></ErrorBoundary>
+          {route.page === 'settings' && <Nav user={user} settings />}
+          <ErrorBoundary key={route.page}><Suspense fallback={<Loading />}><FadeIn k={route.page} className="flex min-h-0 flex-1 flex-col">{route.page === 'settings' ? <SettingsPage /> : <ProjectsPage user={user} model={health.data?.model} />}</FadeIn></Suspense></ErrorBoundary>
         </>
       )}
       <Toaster />
@@ -92,55 +90,9 @@ function Nav({ user, job, tab, settings }: { user?: string; job?: string; tab?: 
   )
 }
 
-function ThemeToggle() {
-  const [theme, toggle] = useTheme()
-  const dark = theme === 'dark'
-  return (
-    <Button variant="ghost" size="icon-md" className="relative size-8 overflow-hidden rounded-lg text-t2" onClick={toggle} aria-label={dark ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}>
-      <AnimatePresence initial={false} mode="wait">
-        <motion.span key={theme} className="grid place-items-center" initial={{ y: -14, rotate: -90, opacity: 0 }} animate={{ y: 0, rotate: 0, opacity: 1 }} exit={{ y: 14, rotate: 90, opacity: 0 }} transition={{ duration: 0.2 }}>
-          {dark ? <Moon /> : <Sun />}
-        </motion.span>
-      </AnimatePresence>
-    </Button>
-  )
-}
-
-const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
-
 const TAB_ICON: Record<Tab, LucideIcon> = {
   flow: Workflow, discovery: FileSearch, runs: History, approvals: ShieldCheck,
   knowledge: BookOpen, automation: FolderSync, load: DatabaseZap,
-}
-
-/** Linear/Vercel-style project switcher: pill trigger now, the Command palette (cmdk + popover) loads on first open (Ctrl/Cmd+K or click). */
-function ProjectSwitcher({ current }: { current: string }) {
-  const [open, setOpen] = useState(false)
-  const [armed, setArmed] = useState(false)
-  const show = useCallback((v: boolean | ((o: boolean) => boolean)) => { setArmed(true); setOpen(v) }, [])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k') return
-      const t = e.target as HTMLElement | null
-      if (t?.closest?.('input, textarea, [contenteditable]:not([contenteditable="false"])') && !t.closest('[cmdk-root]')) return
-      e.preventDefault()
-      show((o) => !o)
-    }
-    const onOpen = () => show(true)
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('open-switcher', onOpen)
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('open-switcher', onOpen) }
-  }, [show])
-  const trigger = (
-    <button onClick={armed ? undefined : () => show(true)} className="inline-flex h-8 flex-none cursor-pointer items-center gap-2 rounded-lg border bg-surface pr-2 pl-[5px] text-xs font-medium text-t1 transition-colors hover:border-input hover:bg-raised data-[state=open]:border-input data-[state=open]:bg-raised focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none [&>svg]:text-t3" aria-label={`Proyek: ${current}. Ganti proyek`} aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}>
-          <span className="grid size-5 flex-none place-items-center rounded-control bg-success/20 text-caption font-semibold text-t1">{current.slice(0, 1).toUpperCase()}</span>
-          <span className="font-mono text-xs">{current}</span>
-          <KbdGroup className="hidden md:inline-flex">{IS_MAC ? <Kbd>⌘K</Kbd> : <><Kbd>Ctrl</Kbd><Kbd>K</Kbd></>}</KbdGroup>
-          <ChevronsUpDown />
-        </button>
-  )
-  if (!armed) return trigger
-  return <Suspense fallback={trigger}><SwitcherMenu current={current} open={open} onOpenChange={setOpen} trigger={trigger} /></Suspense>
 }
 
 /** Shown while the server cannot be reached; mutations are refused until it is back. */

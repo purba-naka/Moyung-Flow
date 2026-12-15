@@ -32,6 +32,9 @@ export interface JobListItem {
   id: string; title: string; error?: string
   files?: FileRef[]; spec_version?: number | null; last_run?: RunSummary | null; decisions?: number
 }
+export interface OverviewDay { date: string; ok: number; partial: number; failed: number }
+export interface OverviewRun { job_id: string; title: string; at: string; status: RunStatus; seconds: number }
+export interface Overview { days: OverviewDay[]; running: string[]; recent: OverviewRun[] }
 export interface Gate {
   checkpoint: string; mode: string; blocking: boolean; reason: string; ref: string | null
   blocks: 'run' | 'load'; approval: Approval | null
@@ -225,6 +228,7 @@ const j = (id: string) => `/jobs/${encodeURIComponent(id)}`
 export const api = {
   health: () => call<{ ok: boolean; user: string; model: string; llm?: Omit<LlmHealth, 'retryAfter'> }>('GET', '/health').then((h) => { setLlm(h.llm); return h }),
   jobs: () => call<JobListItem[]>('GET', '/jobs'),
+  overview: (days = 14) => call<Overview>('GET', `/overview?days=${days}`),
   createJob: (id: string, title: string) => call('POST', '/jobs', { id, title }),
   job: (id: string) => call<Job>('GET', j(id)),
   upload: (id: string, file: File, role: string) => {

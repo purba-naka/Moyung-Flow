@@ -38,7 +38,47 @@ describe('ProjectsPage', () => {
     const other = (await screen.findByText('belum ada file')).closest('tr')!
     expect(within(other).getByText('belum pernah')).toBeInTheDocument()
     expect(within(other).getByText('belum run')).toBeInTheDocument()
-    expect(calls).toHaveLength(1)
+    expect(calls.filter((c) => c.url === '/api/jobs')).toHaveLength(1)
+  })
+
+  it('maps every project around the workspace hub with overview panels', async () => {
+    mockFetch([
+      { path: '/api/jobs', body: [
+        { id: 'rkap', title: 'RKAP 2026', files: [], spec_version: 3, last_run: RUN, decisions: 2 },
+        { id: 'stok', title: 'Stok', files: [], spec_version: 1, last_run: { ...RUN, status: 'ok' }, decisions: 0 },
+      ] },
+      { path: '/api/overview', body: {
+        days: [{ date: '2026-12-13', ok: 3, partial: 0, failed: 1 }, { date: '2026-12-14', ok: 0, partial: 0, failed: 0 }],
+        running: ['stok'], recent: [{ job_id: 'stok', title: 'Stok', at: RUN.at, status: 'ok', seconds: 2 }],
+      } },
+    ])
+    render(<ProjectsPage />)
+    const map = await screen.findByRole('region', { name: 'Peta workspace' })
+    expect(within(map).getByRole('button', { name: 'Buka peta rkap' })).toHaveTextContent('2 keputusan')
+    expect(within(map).getByRole('button', { name: 'Buka peta stok' })).toHaveTextContent('berjalan')
+    expect(within(map).getByText('Workspace · 2 proyek')).toBeInTheDocument()
+    const summary = screen.getByRole('region', { name: 'Ringkasan' })
+    expect(await within(summary).findByText('75%')).toBeInTheDocument()
+    expect(within(summary).getByText('3/4 run sukses')).toBeInTheDocument()
+    expect(within(summary).getByRole('button', { name: /Keputusan berikutnya\s*rkap · 2 keputusan menunggu/ })).toBeInTheDocument()
+    expect(screen.getByText('4 run dalam 2 hari terakhir')).toBeInTheDocument()
+    const feed = screen.getByRole('region', { name: 'Butuh perhatian' })
+    expect(within(feed).getByText('1 berjalan · 2 perlu tindakan')).toBeInTheDocument()
+    await userEvent.click(within(feed).getByRole('tab', { name: 'Run terbaru' }))
+    await userEvent.click(within(feed).getByRole('button', { name: /stok/ }))
+    expect(location.hash).toBe('#/stok/runs')
+  })
+
+  it('empty run history shows a structured chart with a run CTA', async () => {
+    mockFetch([
+      { path: '/api/jobs', body: [{ id: 'rkap', title: 'RKAP', files: [], spec_version: 2, last_run: null, decisions: 0 }] },
+      { path: '/api/overview', body: { days: [{ date: '2026-12-14', ok: 0, partial: 0, failed: 0 }], running: [], recent: [] } },
+    ])
+    render(<ProjectsPage />)
+    expect(await screen.findByText('Belum ada run dalam 1 hari')).toBeInTheDocument()
+    expect(screen.getByText('Belum ada run')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Jalankan run' }))
+    expect(location.hash).toBe('#/rkap/flow')
   })
 
   it('a row that fails to load says so, and clicking a row opens the project', async () => {

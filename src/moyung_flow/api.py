@@ -14,7 +14,7 @@ import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
 from typing import Annotated, Any
@@ -382,6 +382,50 @@ def create_app(
                     {**entry, "error": str(e).splitlines()[0] if str(e) else type(e).__name__}
                 )
         return out
+
+    @app.get("/api/overview")
+    def overview(days: int = Query(14, ge=1, le=90)) -> dict:
+        """Workspace dashboard: runs per day (UTC) across every job, jobs running now and the
+        latest runs. Jobs that fail to load are skipped (the projects list reports them)."""
+        today = datetime.now(UTC).date()
+        start = today - timedelta(days=days - 1)
+        buckets = {
+            (start + timedelta(days=i)).isoformat(): {"ok": 0, "partial": 0, "failed": 0}
+            for i in range(days)
+        }
+        recent: list[dict] = []
+        running: list[str] = []
+        for entry in ws.list():
+            job_id = entry["id"]
+            if runner.busy(job_id):
+                running.append(job_id)
+            try:
+                runs = Job.open(job_id, ws.store).state.runs
+            except Exception:  # noqa: BLE001
+                telemetry.log.debug("overview.job_skipped", extra={"job_id": job_id})
+                continue
+            for r in runs:
+                d = r.model_dump(mode="json")
+                b = buckets.get(str(d.get("at", ""))[:10])
+                if b is not None and d.get("status") in b:
+                    b[d["status"]] += 1
+            for r in runs[-10:]:
+                d = r.model_dump(mode="json")
+                recent.append(
+                    {
+                        "job_id": job_id,
+                        "title": entry.get("title", job_id),
+                        "at": d.get("at"),
+                        "status": d.get("status"),
+                        "seconds": d.get("seconds"),
+                    }
+                )
+        recent.sort(key=lambda x: str(x["at"]), reverse=True)
+        return {
+            "days": [{"date": k, **v} for k, v in buckets.items()],
+            "running": running,
+            "recent": recent[:10],
+        }
 
     @app.post("/api/jobs", status_code=201)
     def create_job(body: NewJob) -> dict:

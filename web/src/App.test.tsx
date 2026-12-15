@@ -39,7 +39,7 @@ describe('App routing', () => {
   it.each([[''], ['#/']])('%j shows the project list with the user avatar', async (hash) => {
     start(hash)
     expect(await screen.findByRole('heading', { name: 'Proyek' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Proyek' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
     expect(await screen.findByRole('img', { name: 'Masuk sebagai budi' })).toHaveTextContent('B')
   })
 

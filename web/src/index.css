@@ -124,6 +124,7 @@
 .shimmer::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--t1) 8%, transparent), transparent); animation: shimmer 1.4s infinite; }
 @keyframes shimmer { to { transform: translateX(100%); } }
+@keyframes mf-dash { to { stroke-dashoffset: -8; } }
 
 .caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -2px; background: var(--agent); animation: caret 1s steps(1) infinite; }
 @keyframes caret { 50% { opacity: 0; } }
