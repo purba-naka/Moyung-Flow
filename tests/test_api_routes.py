@@ -519,3 +519,10 @@ def test_package_hello():
     import moyung_flow
 
     assert moyung_flow.hello() == "Hello from moyung-flow!"
+
+
+def test_overview_counts_runs_per_day(c):
+    body = c.get("/api/overview", params={"days": 7}).json()
+    assert len(body["days"]) == 7
+    assert set(body["days"][-1]) == {"date", "ok", "partial", "failed"}
+    assert body["running"] == [] and body["recent"] == []
