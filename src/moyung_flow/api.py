@@ -216,6 +216,8 @@ def create_app(
     strict_quality: bool = False,
     shared_reads: bool = False,
     focused_reads: bool = False,
+    evidence_first_facts: bool = False,
+    fact_tokens: int | None = None,
     quality_observer: Callable[[str, dict], None] | None = None,
 ) -> FastAPI:
     ws = Workspace(root or os.environ.get("MOYUNG_FLOW_HOME", Path.home() / ".moyung-flow"))
@@ -832,6 +834,8 @@ def create_app(
                 strict_quality=strict_quality,
                 shared_reads=shared_reads,
                 focused_reads=focused_reads,
+                evidence_first_facts=evidence_first_facts,
+                fact_tokens=fact_tokens,
                 breaker=breaker,
                 plan_first=body.plan_first,
             )

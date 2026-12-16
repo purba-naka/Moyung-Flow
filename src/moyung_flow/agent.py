@@ -26,7 +26,7 @@ from typing import Any, Literal
 
 from moyung.tools import JobTools
 
-from moyung_flow import telemetry
+from moyung_flow import factual, telemetry
 from moyung_flow.breaker import Breaker
 from moyung_flow.evidence import Evidence
 from moyung_flow.proposals import Staged
@@ -271,6 +271,8 @@ class Turn:
     read_stats: dict[str, int] = field(default_factory=dict)
     decision_accepted: bool = False
     decision_errors: list[str] = field(default_factory=list)
+    raw_decision: str | None = None
+    model_decision: dict | None = None
 
 
 TURN_DEADLINE_S = 600.0
@@ -302,8 +304,12 @@ class Agent:
         strict_quality: bool = False,
         shared_reads: bool = False,
         focused_reads: bool = False,
+        evidence_first_facts: bool = False,
+        fact_tokens: int | None = None,
     ) -> None:
         self.optimized = optimized
+        self.evidence_first_facts = evidence_first_facts
+        self.fact_tokens = fact_tokens
         self.strict_quality = strict_quality
         self.shared_reads = shared_reads
         self.focused_reads = focused_reads
@@ -793,6 +799,126 @@ class Agent:
         self._emit("agent_text", agent=tag, step=step, text=out.reply[:2000])
         return True
 
+    def _fact_first(
+        self,
+        plan: RequestPlan,
+        tools: dict[str, Callable],
+        evidence: Evidence,
+        version: int | None,
+        out: Turn,
+    ) -> Turn:
+        """Host reads the one allowlisted piece of evidence, the model answers once, and the
+        answer is shown only if it matches that evidence and the evidence is still current."""
+        tag, kind = "orchestrator", evidence.intent
+
+        def stop(reason: Literal["error", "cancelled"], text: str) -> Turn:
+            out.stopped = "cancelled" if self._cancelled() else reason
+            out.reply = "dihentikan oleh pengguna" if self._cancelled() else text
+            self._emit("agent_text", agent=tag, step=1, text=out.reply)
+            return out
+
+        def fresh() -> bool:
+            return (
+                not self._cancelled()
+                and self.tools.job.reload().version == version
+                and (
+                    plan.route != "explorer"
+                    or TurnReads(self._staged, self._cancelled).file_current(plan.file_id)
+                )
+            )
+
+        if self._cancelled():
+            return stop("cancelled", "")
+        args = json.dumps({"file": plan.file_id} if plan.file_id else {})
+        result = _invoke(tools, plan.tool, args)
+        out.trace.append(
+            {
+                "agent": tag,
+                "route": plan.route,
+                "origin": "host",
+                "tool": plan.tool,
+                "args": args,
+                "result": _short(result),
+                "at": _now(),
+            }
+        )
+        if (
+            not isinstance(result, dict)
+            or "error" in result
+            or result.get("ok") is False
+            or any(result.get(k) for k in ("partial", "truncated", "proposed"))
+            or result.get("next_offset") is not None
+            or not result.get("text")
+        ):
+            return stop("error", "Bukti tidak lengkap. Baca ulang data.")
+        evidence.observe(plan.tool, args, result)
+        truth = factual.expected(kind, evidence.request, result) if evidence.complete_fact else None
+        payload = factual.bundle(kind, evidence.request, result) if truth else None
+        if truth is None or payload is None or not fresh():
+            return stop(
+                "error",
+                "Bukti tidak lengkap atau berubah. Periksa kembali referensi dan versi data.",
+            )
+        if self.breaker is not None and not self.breaker.allow():
+            return stop("error", "LLM sementara dinonaktifkan (circuit breaker terbuka).")
+        self._emit("agent_step", agent=tag, step=1, max_steps=1)
+        t0 = time.perf_counter()
+        try:
+            resp = self._call(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": factual.PROMPT},
+                    {"role": "user", "content": payload},
+                ],
+                timeout=llm_timeout(),
+                num_retries=0,
+                **({"max_completion_tokens": self.fact_tokens} if self.fact_tokens else {}),
+            )
+        except _Cancelled:
+            if self.breaker is not None:
+                self.breaker.release()
+            return stop("cancelled", "")
+        except Exception as e:
+            if self.breaker is not None:
+                self.breaker.failure()
+            log.exception(
+                "llm.failed",
+                exc_info=False,
+                extra={"model": self.model, "error_type": type(e).__name__},
+            )
+            telemetry.observe_llm(str(self.model), time.perf_counter() - t0, "error")
+            return stop("error", _llm_failure(e))
+        if self.breaker is not None:
+            self.breaker.success()
+        telemetry.observe_llm(str(self.model), time.perf_counter() - t0, "ok", *_usage(resp))
+        out.tokens += _tokens(resp)
+        choice = resp.choices[0]
+        msg = choice.message
+        out.raw_decision = msg.content if isinstance(msg.content, str) else None
+        if (
+            getattr(choice, "finish_reason", None) != "stop"
+            or getattr(msg, "tool_calls", None)
+            or getattr(msg, "refusal", None)
+        ):
+            out.decision_errors.append("incomplete")
+            return stop("error", "Respons model tidak lengkap. Tugas belum selesai.")
+        decision, error = factual.check(kind, msg.content, truth)
+        out.model_decision = decision
+        if error:
+            out.decision_errors.append(error)
+            return stop("error", "Jawaban model tidak cocok dengan bukti. Tugas belum selesai.")
+        if not fresh():
+            out.decision_errors.append("stale")
+            return stop("error", "Bukti berubah sebelum jawaban selesai. Ulangi permintaan.")
+        out.decision_accepted = True
+        out.grounded = True
+        out.coverage_version = evidence.spec_version
+        out.reply = factual.render(decision)
+        if stream_enabled():
+            self._emit("agent_delta", agent=tag, step=1, text=out.reply, offset=0)
+        self._emit("agent_text", agent=tag, step=1, text=out.reply)
+        return out
+
     def _loop(
         self, system: str, messages: list[dict], tools: dict[str, Callable], tag: str
     ) -> Turn:
@@ -833,6 +959,8 @@ class Agent:
             evidence.answer = self._evidence.csv[0]
         focused = plan.route in {"builder", "explorer"}
         direct = plan.route == "quality" and "get_spec" in tools
+        if focused and self.evidence_first_facts and tag == "orchestrator":
+            return self._fact_first(plan, tools, evidence, initial_state_version, out)
         if direct:
             snapshot = {"version": self._staged.base_version, "text": self._staged.before}
             evidence.observe("get_spec", "{}", snapshot)
