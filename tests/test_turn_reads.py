@@ -225,3 +225,138 @@ def test_tool_contract_and_unshared_fallback(project):
     assert "error" in fetch() and "error" in fetch("missing")
     assert fetch("F1", limit=True) == tools.workbook_map("F1", limit=True)
     assert reads.stats["executed"] == 0
+
+
+@pytest.mark.parametrize(
+    "task", ["Read-only inspection", "Hanya baca spec", "Inspect without tools"]
+)
+def test_specialist_can_only_narrow_scope(project, task):
+    _, tools = project
+    script = Script(
+        reply(calls=[call("spawn_subagent", {"role": "builder", "task": task})]),
+        reply(calls=[call("get_spec", {}), call("edit_spec", {"patch_json": "{}"}, "edit")]),
+        reply("done"),
+    )
+    turn = Agent(tools, "m", script).turn([], "Periksa proyek")
+    assert "edit_spec" not in {s["function"]["name"] for s in script.sent[1].get("tools", [])}
+    assert turn.stopped == "error" and not turn.proposal
+    assert [entry["tool"] for entry in turn.trace] == ["spawn_subagent"]
+
+
+@pytest.mark.parametrize(
+    "request_text", ["Apa kondisi filter big?", "Susun pemeriksaan semua tabel"]
+)
+def test_grounded_mixed_batch_rejected(project, request_text):
+    _, tools = project
+    script = Script(
+        reply(calls=[call("get_spec", {}), call("request_run", {"reason": "go"}, "run")]),
+        reply("ok"),
+    )
+    turn = Agent(tools, "m", script).turn([], request_text)
+    assert not turn.trace and turn.stopped == "error" and not turn.run_request
+
+
+@pytest.mark.parametrize(
+    "prompt,tool,expected",
+    [
+        ("Apa kondisi filter big?", "get_spec", "Qty"),
+        ("Apa input output?", "get_spec", "big"),
+        ("Sebutkan nama CSV dan kolom F1", "workbook_map", "Item"),
+    ],
+)
+def test_minimal_evidence_plan(project, monkeypatch, prompt, tool, expected):
+    _, tools = project
+    monkeypatch.setenv("MOYUNG_FLOW_BRIEF", "1")
+    monkeypatch.setattr(tools, "node_catalog", lambda: pytest.fail("unrelated catalog"))
+    if tool == "get_spec":
+        monkeypatch.setattr(tools, "workbook_map", lambda *a, **kw: pytest.fail("unrelated map"))
+    script = Script(
+        reply(calls=[call(tool, {} if tool == "get_spec" else {"file": "F1"})]), reply("answer")
+    )
+    result = Agent(tools, "m", script, focused_reads=True, plan_first=False).turn([], prompt)
+    assert {s["function"]["name"] for s in script.sent[0]["tools"]} == {tool}
+    assert expected in result.reply and result.grounded
+    if tool == "workbook_map":
+        prompt_text = script.sent[0]["messages"][0]["content"]
+        assert "F1 is a registered file ID" in prompt_text and "sales.csv" not in prompt_text
+
+
+def test_explicit_delegation_keeps_orchestrator(project):
+    _, tools = project
+    script = Script(reply(""))
+    Agent(tools, "m", script, focused_reads=True).turn(
+        [], "Delegasikan ke Builder: apa kondisi filter big?"
+    )
+    assert "spawn_subagent" in {s["function"]["name"] for s in script.sent[0]["tools"]}
+
+
+@pytest.mark.parametrize("mode", ["stale", "partial", "missing"])
+def test_focused_rejects_unconfirmed_facts(project, monkeypatch, mode):
+    ws, tools = project
+    prompt = "Apa kondisi filter big pada spec tersimpan?"
+    if mode == "missing":
+        prompt = "Apa kondisi filter unknown?"
+    if mode == "partial":
+        original = tools.get_spec
+
+        @wraps(original)
+        def partial(version=0):
+            return {**original(version), "truncated": True}
+
+        monkeypatch.setattr(tools, "get_spec", partial)
+
+    def send(**kwargs):
+        if len(kwargs["messages"]) == 2:
+            return reply(calls=[call("get_spec", {})])
+        if mode == "stale":
+            ws.tools("job").save_spec(json.dumps({**SPEC, "checks": {}}), "changed")
+        return reply("ok")
+
+    turn = Agent(tools, "m", send, focused_reads=True, plan_first=False).turn([], prompt)
+    assert turn.stopped == "error" and not turn.grounded
+
+
+@pytest.mark.parametrize("mode", ["history", "context", "planning", "mixed"])
+def test_focused_fallback(project, mode):
+    _, tools = project
+    script = Script(reply(""))
+    prompt = (
+        "Apa kondisi filter big?"
+        if mode != "mixed"
+        else "Apa kondisi filter big dan tampilkan semua kolom?"
+    )
+    history = [{"role": "user", "content": "previous"}] if mode == "history" else []
+    Agent(tools, "m", script, focused_reads=True, plan_first=mode == "planning").turn(
+        history, prompt, "selection" if mode == "context" else ""
+    )
+    assert "spawn_subagent" in {s["function"]["name"] for s in script.sent[0]["tools"]}
+
+
+def test_focused_file_changed_before_final(project):
+    _, tools = project
+
+    def send(**kwargs):
+        if len(kwargs["messages"]) == 2:
+            return reply(calls=[call("workbook_map", {"file": "F1"})])
+        tools.provider.open(tools.job.state.files[0].id).write_bytes(CSV.replace(b"pen", b"pin"))
+        return reply("ok")
+
+    result = Agent(tools, "m", send, focused_reads=True, plan_first=False).turn(
+        [], "Show CSV filename and columns for F1"
+    )
+    assert result.stopped == "error" and not result.grounded
+
+
+@pytest.mark.parametrize(
+    "prompt,tool,args",
+    [
+        ("Apa kondisi filter big?", "get_spec", {"version": 1}),
+        ("Sebutkan nama CSV dan kolom F1", "workbook_map", {"file": "F2"}),
+        ("Show CSV filename and columns for F1", "workbook_map", {"file": "F1", "offset": 2}),
+    ],
+)
+def test_focused_rejects_mismatched_reference_before_read(project, prompt, tool, args):
+    _, tools = project
+    script = Script(reply(calls=[call(tool, args)]))
+    turn = Agent(tools, "m", script, focused_reads=True, plan_first=False).turn([], prompt)
+    assert turn.stopped == "error" and not turn.trace

@@ -50,6 +50,12 @@ class TurnReads:
                 return (*stamp, ref.id, digest)
         return None
 
+    def file_current(self, file: str) -> bool:
+        try:
+            return self._snapshot("workbook_map", {"file": file}) is not None
+        except (StateError, OSError):
+            return False
+
     def wrap(self, name: str, fn: Callable) -> Callable:
         if name not in SHARED_READS:
             return fn

@@ -1,0 +1,130 @@
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+
+from moyung_flow.evidence import Evidence, RequestScope
+
+PARALLEL_SAFE = frozenset(
+    {
+        "spawn_subagent",
+        "list_files",
+        "workbook_map",
+        "sheet_regions",
+        "render_range",
+        "profile_region",
+        "find_text",
+        "compare_sheets",
+        "formula_lineage",
+        "propose_datasets",
+        "node_catalog",
+        "lookup_knowledge",
+    }
+)
+READ_ONLY = PARALLEL_SAFE | {
+    "get_spec",
+    "validate_spec",
+    "sample_data",
+    "ml_candidates",
+    "spec_history",
+    "last_run",
+    "job_summary",
+    "relate_tables",
+    "source_for_region",
+    "pending_questions",
+}
+FACT_DENIED = frozenset(
+    {
+        "edit_spec",
+        "save_spec",
+        "request_run",
+        "apply_ml_preprocessing",
+        "rebind_sources",
+        "plan_load",
+        "verify_run",
+        "synthesize_table",
+    }
+)
+MIXED = re.compile(
+    r"\b(?:run|execute|jalankan|eksekusi|delegate|delegasikan|subagent|explorer|builder|loader|orchestrator|simpan|save|apply|hapus|delete|versi|version|v\d+|profiling|profile|join|transform|export|ekspor)\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class RequestPlan:
+    scope: RequestScope
+    factual: bool
+    route: str = "orchestrator"
+    tool: str | None = None
+    file_id: str = ""
+
+    @classmethod
+    def build(
+        cls, evidence: Evidence, tools: dict, *, standalone: bool, quality: bool, focused: bool
+    ) -> RequestPlan:
+        base = cls(evidence.scope, bool(evidence.intent or evidence.quality))
+        text = evidence.request.strip()
+        if not standalone or evidence.scope.no_tools or MIXED.search(text):
+            return base
+        if quality and evidence.draft_checks and "get_spec" in tools:
+            return cls(base.scope, True, "quality", "get_spec")
+        if not focused or not evidence.intent:
+            return base
+        patterns = {
+            "filter": r"(?:apa |what is (?:the )?)?(?:kondisi filter|filter (?:condition|predicate))(?: for)? [\w-]+(?: pada spec tersimpan| in the saved spec)?",
+            "outputs": r"(?:apa |tampilkan |show )?(?:input output|output inputs|input setiap output|inputs for all outputs)",
+            "csv": r"(?:sebutkan |tampilkan |show )?(?:nama csv dan kolom|csv filename and columns)(?: for)? F\d+",
+        }
+        if evidence.intent not in patterns or not re.fullmatch(
+            patterns[evidence.intent] + r"[.!?]?", text, re.IGNORECASE
+        ):
+            return base
+        role, tool = (
+            ("explorer", "workbook_map") if evidence.intent == "csv" else ("builder", "get_spec")
+        )
+        file_id = re.findall(r"F\d+", text, re.IGNORECASE)[-1].upper() if role == "explorer" else ""
+        return cls(base.scope, True, role, tool, file_id) if tool in tools else base
+
+    def accepts_arguments(self, arguments: str) -> bool:
+        try:
+            args = json.loads(arguments)
+        except ValueError:
+            return False
+        if not isinstance(args, dict):
+            return False
+        if self.file_id:
+            return str(args.get("file", "")).upper() == self.file_id and args.get("offset", 0) == 0
+        return args.get("version", 0) == 0
+
+    def delegated(self, task: str) -> RequestPlan:
+        child = RequestScope.parse(task)
+        parent = self.scope
+        return RequestPlan(
+            RequestScope(
+                parent.read_only or child.read_only,
+                parent.no_run or child.no_run,
+                parent.no_tools or child.no_tools,
+            ),
+            self.factual,
+        )
+
+    def allowed(self, tools: dict[str, Callable]) -> dict[str, Callable]:
+        if self.scope.no_tools:
+            return {}
+        return {
+            name: fn
+            for name, fn in tools.items()
+            if (not self.tool or name == self.tool)
+            and (not self.factual or name not in FACT_DENIED)
+            and (not self.scope.read_only or name in READ_ONLY)
+            and (not self.scope.no_run or name != "request_run")
+        }
+
+    def rejects(self, names: Iterable[str], tools: dict) -> bool:
+        restricted = (
+            self.scope.no_tools or self.scope.no_run or self.scope.read_only or self.factual
+        )
+        return restricted and any(name not in tools for name in names)

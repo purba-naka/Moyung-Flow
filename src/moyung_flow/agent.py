@@ -30,6 +30,7 @@ from moyung_flow import telemetry
 from moyung_flow.breaker import Breaker
 from moyung_flow.evidence import Evidence
 from moyung_flow.proposals import Staged
+from moyung_flow.routing import PARALLEL_SAFE, RequestPlan
 from moyung_flow.schema import QUALITY_QUESTIONS, quality_format, tool_schema
 from moyung_flow.turn_reads import TurnReads
 
@@ -77,23 +78,6 @@ SUBAGENT_TOOLS: dict[str, tuple[str, ...]] = {
     ),
     "loader": ("get_spec", "last_run", "verify_run", "plan_load", "lookup_knowledge"),
 }
-# Read-only tools that never touch the staged spec; safe to run side by side (W4-5).
-PARALLEL_SAFE = frozenset(
-    {
-        "spawn_subagent",
-        "list_files",
-        "workbook_map",
-        "sheet_regions",
-        "render_range",
-        "profile_region",
-        "find_text",
-        "compare_sheets",
-        "formula_lineage",
-        "propose_datasets",
-        "node_catalog",
-        "lookup_knowledge",
-    }
-)
 
 
 def parallel_tools() -> bool:
@@ -317,10 +301,12 @@ class Agent:
         optimized: bool = False,
         strict_quality: bool = False,
         shared_reads: bool = False,
+        focused_reads: bool = False,
     ) -> None:
         self.optimized = optimized
         self.strict_quality = strict_quality
         self.shared_reads = shared_reads
+        self.focused_reads = focused_reads
         self._reads: TurnReads | None = None
         self.plan_first = plan_first
         self.on_event = on_event
@@ -388,12 +374,14 @@ class Agent:
                 if self._spawned >= self.max_parallel:
                     return {"error": f"at most {self.max_parallel} sub-agents per turn"}
                 self._spawned += 1
+            specialist_tools = self._moyung_tools(SUBAGENT_TOOLS[role])
             if role == "quality" and self._evidence.quality:
+                specialist_tools = self._plan.delegated(task).allowed(specialist_tools)
                 task = self._evidence.request
             sub = self._loop(
                 SUB_PROMPT.format(role=role, guidance=ROLE_GUIDANCE[role]),
                 [{"role": "user", "content": task}],
-                self._moyung_tools(SUBAGENT_TOOLS[role]),
+                specialist_tools,
                 tag=f"sub:{role}",
             )
             self._sub_traces.append(sub)
@@ -601,24 +589,19 @@ class Agent:
         run_requests: list[dict] = []
         sent = f"{user_message}\n\n[UI context: {context}]" if context else user_message
         tools = self._orchestrator_tools(run_requests)
-        self._direct_quality = (
-            self.optimized
-            and not history
-            and not context
-            and not self._plan_first()
-            and self._evidence.draft_checks
-            and not re.search(
-                r"\b(?:run|execute|jalankan|eksekusi|delegate|delegasikan|subagent|explorer|builder|loader|orchestrator|simpan|save|apply|hapus|delete|versi|version|v\d+|profiling|profile|join|transform|export|ekspor)\b",
-                self._evidence.request,
-                re.IGNORECASE,
-            )
-            and "get_spec" in tools
-            and self._staged is not None
-            and self._staged.base_version is not None
-            and bool(self._staged.before)
-            and len(self._staged.before) <= 12000
+        self._plan = RequestPlan.build(
+            self._evidence,
+            tools,
+            standalone=not history and not context and not self._plan_first(),
+            quality=bool(
+                self.optimized
+                and self._staged
+                and self._staged.base_version is not None
+                and 0 < len(self._staged.before) <= 12000
+            ),
+            focused=self.focused_reads,
         )
-        brief = self._brief() if brief_enabled() and not self._direct_quality else ""
+        brief = self._brief() if brief_enabled() and not self._plan.tool else ""
         if brief:
             sent = f"[Job brief]\n{brief}\n[/Job brief]\n\n{sent}"
         messages = [*history, {"role": "user", "content": sent}]
@@ -815,45 +798,21 @@ class Agent:
     ) -> Turn:
         out = Turn()
         convo = [{"role": "system", "content": system}, *messages]
-        if self._evidence.intent or self._evidence.quality:
-            tools = {
-                name: fn
-                for name, fn in tools.items()
-                if name
-                not in {
-                    "edit_spec",
-                    "save_spec",
-                    "request_run",
-                    "apply_ml_preprocessing",
-                    "rebind_sources",
-                    "plan_load",
-                    "verify_run",
-                    "synthesize_table",
-                }
-            }
-        scope = self._evidence.scope
-        if scope.no_tools:
-            tools = {}
-        elif scope.read_only:
-            allowed = PARALLEL_SAFE | {
-                "get_spec",
-                "validate_spec",
-                "sample_data",
-                "profile_region",
-                "ml_candidates",
-                "spec_history",
-                "last_run",
-                "job_summary",
-                "relate_tables",
-                "source_for_region",
-                "pending_questions",
-            }
-            tools = {name: fn for name, fn in tools.items() if name in allowed}
+        plan = self._plan if tag == "orchestrator" else self._plan.delegated(messages[0]["content"])
+        tools = plan.allowed(tools)
+        if plan.tool and plan.route != "quality":
+            convo[0]["content"] = SUB_PROMPT.format(
+                role=plan.route, guidance=ROLE_GUIDANCE[plan.route]
+            )
+            if plan.file_id:
+                convo[0]["content"] += (
+                    f"\n{plan.file_id} is a registered file ID, not a cell address. "
+                    "Read its workbook_map before answering. Report the filename and all column names."
+                )
+        if plan.scope.read_only:
             convo[0]["content"] += (
                 "\nRead-only request. Inspect only; never propose changes, request execution or claim changes were applied."
             )
-        elif scope.no_run:
-            tools = {name: fn for name, fn in tools.items() if name != "request_run"}
         nudged = False
         failures: dict[str, str] = {}
         recovery_allowed = self._evidence.draft_checks and bool(
@@ -872,7 +831,8 @@ class Agent:
             evidence.report = self.tools.job.state.last_run
         if tag == "orchestrator" and len(self._evidence.csv) == 1:
             evidence.answer = self._evidence.csv[0]
-        direct = self._direct_quality and tag == "orchestrator" and "get_spec" in tools
+        focused = plan.route in {"builder", "explorer"}
+        direct = plan.route == "quality" and "get_spec" in tools
         if direct:
             snapshot = {"version": self._staged.base_version, "text": self._staged.before}
             evidence.observe("get_spec", "{}", snapshot)
@@ -1068,7 +1028,8 @@ class Agent:
                 ):
                     return out
                 if (
-                    evidence.complete_fact
+                    not focused
+                    and evidence.complete_fact
                     and evidence.answer
                     and len(out.trace) == 1
                     and not failures
@@ -1089,8 +1050,8 @@ class Agent:
                 self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
                 return out
             calls = [_normal_call(c) for c in getattr(msg, "tool_calls", None) or []]
-            if (scope.read_only or scope.no_run or scope.no_tools) and any(
-                c.name not in tools for c in calls
+            if plan.rejects((c.name for c in calls), tools) or (
+                focused and any(not plan.accepts_arguments(c.arguments) for c in calls)
             ):
                 out.stopped, out.reply = (
                     "error",
@@ -1115,6 +1076,20 @@ class Agent:
                 self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
                 return out
             if not calls:
+                if focused and (
+                    not evidence.complete_fact
+                    or not evidence.answer
+                    or self._cancelled()
+                    or self.tools.job.reload().version != initial_state_version
+                    or (
+                        plan.route == "explorer"
+                        and not TurnReads(self._staged, self._cancelled).file_current(plan.file_id)
+                    )
+                ):
+                    out.stopped = "cancelled" if self._cancelled() else "error"
+                    out.reply = "Bukti tidak lengkap atau berubah. Periksa kembali referensi dan versi data."
+                    self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
+                    return out
                 out.reply = msg.content or ""
                 if evidence.answer and (
                     not evidence.quality or out.reply.strip() not in ("", "(no summary)")
@@ -1154,6 +1129,7 @@ class Agent:
                 out.trace.append(
                     {
                         "agent": tag,
+                        **({"route": plan.route, "origin": "model"} if focused else {}),
                         "tool": call.name,
                         "args": call.arguments[:2000],
                         "result": _short(result),
@@ -1177,6 +1153,16 @@ class Agent:
                     )
                 ):
                     recovery_allowed = False
+                if focused and (
+                    result.get("partial")
+                    or result.get("truncated")
+                    or result.get("proposed")
+                    or result.get("next_offset") is not None
+                    or result.get("ok") is False
+                ):
+                    out.stopped, out.reply = "error", "Bukti tidak lengkap. Baca ulang data."
+                    self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
+                    return out
                 evidence.observe(call.name, call.arguments, result)
                 if call.name == "spawn_subagent" and result.get("grounded"):
                     evidence.answer = result["text"]
