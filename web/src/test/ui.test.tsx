@@ -1,10 +1,11 @@
+import { KindLabel } from '@/components/FlowNode/KindMark'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Boxes, History } from 'lucide-react'
 import { describe, expect, it, vi } from 'vitest'
 import { toast } from '../lib'
 import {
-  Callout, Empty, ErrorBoundary, ErrorBox, Field, Kpi, KpiStrip, Loading, Meta, Metric, Metrics, NativeSelect, PageHeader, PanelHeader, Section,
+  Callout, Empty, ErrorBoundary, ErrorBox, Field, Kpi, KpiStrip, Loading, Meta, MetaLine, Metric, Metrics, NativeSelect, PageHeader, PanelHeader, Section,
   SidePanel, Status, Tabs, Toaster,
 } from '../ui'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -102,7 +103,7 @@ describe('ui building blocks', () => {
       <Callout tone="info" icon={Boxes}>c</Callout>
       <Callout>c2</Callout>
       <NativeSelect aria-label="pilih"><option>a</option></NativeSelect>
-      <KpiStrip cols={3}><Kpi icon={Boxes} value="5" label="kpi" hint="tip" tone="warning" /><Kpi icon={Boxes} value="6" label="kpi2" /></KpiStrip>
+      <KpiStrip><Kpi value="5" label="kpi" hint="tip" tone="warning" /><Kpi value="6" label="kpi2" /></KpiStrip>
     </TooltipProvider>)
     expect(screen.getByRole('heading', { level: 1, name: 'Judul' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Bagian' })).toBeInTheDocument()
@@ -186,5 +187,22 @@ describe('side panels look and behave the same on every page', () => {
     render(<TooltipProvider><SideBar id="bare" label="panel bebas" icon={History}>{({ close }) => <button onClick={close}>tutup sendiri</button>}</SideBar></TooltipProvider>)
     await user.click(screen.getByRole('button', { name: 'tutup sendiri' }))
     expect(screen.getByRole('button', { name: 'Buka panel bebas' })).toBeInTheDocument()
+  })
+})
+
+describe('facts and category glyphs', () => {
+  it('colours a fact only when it is a problem', () => {
+    render(<TooltipProvider><KpiStrip label="fakta"><Kpi value="3" label="aman" /><Kpi value="1" label="masalah" tone="error" /></KpiStrip></TooltipProvider>)
+    expect(screen.getByText('aman').parentElement!.querySelector('svg')).toBeNull()
+    expect(screen.getByText('masalah').parentElement!.querySelector('svg')).not.toBeNull()
+  })
+  it('skips missing metadata', () => {
+    const { container } = render(<MetaLine items={['a', '', false, undefined, 'b']} />)
+    expect(container).toHaveTextContent(/^a·b$/)
+  })
+  it('a kind carries its canvas category', () => {
+    const { container } = render(<KindLabel category="source" kind="read_csv" />)
+    expect(container.querySelector('.kmark')).toHaveClass('c-source')
+    expect(screen.getByText('read_csv')).toBeInTheDocument()
   })
 })

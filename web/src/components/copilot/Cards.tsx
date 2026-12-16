@@ -136,7 +136,7 @@ export function ProposalCard({ p, ctx, onNode, onDone }: { p: Proposal; ctx: Job
         {p.status === 'applied' && p.applied_version != null && <span className="text-xs text-t1">{T.appliedAs(p.applied_version)}</span>}
         {p.status === 'stale' && <span className="text-xs text-t2">{T.staleHelp}</span>}
         {approval && (
-          <a className="ml-auto inline-flex items-center gap-1 text-xs" href={`#/${encodeURIComponent(job.id)}/approvals`}>
+          <a className="tap ml-auto inline-flex items-center gap-1 text-xs" href={`#/${encodeURIComponent(job.id)}/approvals`}>
             {approval.state === 'pending' ? <Clock className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
             {approval.state === 'pending' ? `${T.approvalPending} · ${approval.checkpoint}` : `${T.approvalDone} · ${approval.checkpoint}`}
             <span className="sr-only"> {T.approvalLink}</span>
@@ -182,7 +182,7 @@ export function RunRequestCard({ req, ctx, applied, report }: { req: RunRequest;
           <>
             <RunStatusBadge view={level} className="text-body" />
             <span className="font-mono text-caption text-t2">{run.ref} · {fmtTime(run.at)}</span>
-            <a className="ml-auto text-xs" href={`#/${encodeURIComponent(job.id)}/runs`}>{T.seeRun}</a>
+            <a className="tap ml-auto inline-flex items-center text-xs" href={`#/${encodeURIComponent(job.id)}/runs`}>{T.seeRun}</a>
           </>
         ) : job.running ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-t1"><RotateCw className="size-3.5 animate-spin" aria-hidden />{T.running}</span>

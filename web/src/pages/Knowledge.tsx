@@ -7,7 +7,6 @@ import { toast, toastError, useAsync } from '../lib'
 import type { JobCtx } from '../route'
 import { Callout, ErrorBox, Loading, Section } from '../ui'
 import { confirm } from '@/confirm'
-import { Badge } from '@/components/ui/badge'
 import { cn } from '@/utils'
 import { BriefEditor, MapEditor, ReadOnlyList, RulesEditor } from '@/components/knowledge/editors'
 import { Lookup } from '@/components/knowledge/Lookup'
@@ -77,7 +76,7 @@ export function KnowledgePage({ job, reload }: JobCtx) {
                   <span className="block truncate text-body font-medium text-t1">{label}</span>
                   <span className="block text-caption leading-snug text-t3" title={g}>{PURPOSE[g]}</span>
                 </span>
-                <Badge variant="neutral" className={cn('h-[18px] flex-none px-1.5 font-mono text-micro', count(k.data!, g) === '0' && 'opacity-60')} aria-label={`${count(k.data!, g)} entri${READ_ONLY.has(g) ? ', hanya baca' : ''}`}>{count(k.data!, g)}</Badge>
+                <span role="img" className="flex-none font-mono text-caption text-t3 tabular-nums" aria-label={`${count(k.data!, g)} entri${READ_ONLY.has(g) ? ', hanya baca' : ''}`}>{count(k.data!, g)}</span>
               </button>
             )
           })}

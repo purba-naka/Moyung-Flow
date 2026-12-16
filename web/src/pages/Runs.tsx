@@ -1,13 +1,13 @@
 import { motion } from 'motion/react'
 import {
-  ChevronDown, ChevronRight, CircleAlert, CheckCircle2, Columns3, FileClock, FileInput, FileOutput, History, Lock, Play, RotateCw,
-  ShieldCheck, TriangleAlert, Workflow,
+  ChevronDown, ChevronRight, FileClock, History, Lock, Play, RotateCw,
+  TriangleAlert, Workflow,
 } from 'lucide-react'
 import { SideBar } from '@/components/SideBar'
 import { useMemo, useState } from 'react'
 import { api, type Notice, type NodeStat, type RunReport, type RunSummary } from '../api'
 import { go, runBlockers, type JobCtx } from '../route'
-import { Empty, ErrorBox, Kpi, KpiStrip, Loading, PageHeader } from '../ui'
+import { Empty, ErrorBox, Kpi, KpiStrip, Loading, MetaLine, PageHeader } from '../ui'
 import { OVERLINE } from '../uiStyle'
 import { fmtDur, fmtNum, fmtTime, toastError, useAsync, useRun } from '../lib'
 import { checkRule } from '../nodeSummary'
@@ -188,14 +188,12 @@ function FullReport({ r, text, ctx }: { r: RunReport; text: string; ctx: JobCtx 
         title={<span className="flex items-center gap-2.5">Eksekusi terakhir<RunStatusBadge view={level} className="text-sm" /></span>}
         actions={<QuickActions ctx={ctx} />}
       >
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <Badge variant="neutral" className="font-mono">spec {r.ref}</Badge>
-          <Badge variant="neutral" className="font-mono">sha {r.spec_sha256.slice(0, 8)}</Badge>
-          <Badge variant="neutral" className="font-mono">moyung {r.engine_version}</Badge>
-          <Badge variant="neutral" className="font-mono">{fmtDur(r.seconds)}</Badge>
-          {started && <Badge variant="neutral" className="font-mono">mulai {started}</Badge>}
-          <Tip content="Di Moyung Flow sebuah run hanya dimulai dari klik pengguna; agent dan folder pantauan hanya bisa meminta."><Badge variant="neutral">pemicu: manual</Badge></Tip>
-        </div>
+        <MetaLine items={[
+          `spec ${r.ref}`, started && `mulai ${started}`, fmtDur(r.seconds),
+          <Tip content="Di Moyung Flow sebuah run hanya dimulai dari klik pengguna; agent dan folder pantauan hanya bisa meminta."><span tabIndex={0}>pemicu: manual</span></Tip>,
+          <span className="font-mono text-t3">sha {r.spec_sha256.slice(0, 8)}</span>,
+          <span className="font-mono text-t3">moyung {r.engine_version}</span>,
+        ]} />
       </PageHeader>
 
       <NoticePanel notices={notices} issues={r.issues} onFix={fix}
@@ -204,24 +202,22 @@ function FullReport({ r, text, ctx }: { r: RunReport; text: string; ctx: JobCtx 
         onOpenNode={(nodeId) => { stageSuggestion({ job: job.id, nodeId }); go(job.id, 'flow') }}
         onLog={() => { setLogOpen(true); window.setTimeout(() => document.getElementById('run-log')?.scrollIntoView({ block: 'start' }), 0) }} />
 
-      <KpiStrip>
+      <KpiStrip label="Ringkasan eksekusi">
         <Kpi
-          icon={cov.partial ? TriangleAlert : FileInput}
           value={cov.partial ? `${fmtNum(cov.read)} dari ${fmtNum(cov.detected)}` : fmtNum(cov.read)}
           label="baris dibaca"
           tone={cov.partial ? 'warning' : 'neutral'}
           hint={cov.partial ? `${fmtNum(cov.detected - cov.read)} baris terisi terdeteksi di bawah tabel tetapi tidak dibaca.` : undefined}
         />
-        <Kpi icon={FileOutput} value={fmtNum(written)} label="baris ditulis" />
-        <Kpi icon={Columns3} value={`${r.outputs.length} / ${r.outputs.length + blocked.length}`} label="output ditulis"
-          tone={blocked.length ? 'warning' : 'success'} hint={blocked.length ? `Dilewati: ${blocked.join(', ')}` : undefined} />
-        <Kpi icon={ShieldCheck} value={`${passed} / ${r.checks.length}`} label="pemeriksaan lolos"
-          tone={!r.checks.length ? 'neutral' : passed === r.checks.length ? 'success' : failedErr ? 'error' : 'warning'} />
+        <Kpi value={fmtNum(written)} label="baris ditulis" />
+        <Kpi value={`${r.outputs.length} / ${r.outputs.length + blocked.length}`} label="output ditulis"
+          tone={blocked.length ? 'warning' : 'neutral'} hint={blocked.length ? `Dilewati: ${blocked.join(', ')}` : undefined} />
+        <Kpi value={`${passed} / ${r.checks.length}`} label="pemeriksaan lolos"
+          tone={passed === r.checks.length ? 'neutral' : failedErr ? 'error' : 'warning'} />
         <Kpi
-          icon={lost.length ? CircleAlert : CheckCircle2}
           value={fmtNum(lost.length)}
           label="kolom hilang"
-          tone={lost.length ? 'warning' : 'success'}
+          tone={lost.length ? 'warning' : 'neutral'}
           hint={lost.length ? undefined : 'Semua kolom angka sumber terlacak.'}
           onClick={lost.length ? () => setLostOpen((v) => !v) : undefined}
           expanded={lost.length ? lostOpen : undefined}
@@ -263,7 +259,7 @@ function LostPanel({ lost, job }: { lost: string[]; job: string }) {
             <div className="mb-1 flex items-center gap-2">
               <code className="rounded bg-raised px-1.5 py-0.5 font-mono text-caption text-t2">{g.node}</code>
               <span className="font-mono text-caption text-t3">{g.columns.length} kolom</span>
-              {g.node !== '—' && <a className="ml-auto text-xs" href={`#/${encodeURIComponent(job)}/flow`}>Lihat di Alur</a>}
+              {g.node !== '—' && <a className="tap ml-auto inline-flex items-center text-xs" href={`#/${encodeURIComponent(job)}/flow`}>Lihat di Alur</a>}
             </div>
             <ul className="m-0 flex list-none flex-col p-0">
               {g.columns.map((c) => (
@@ -296,12 +292,11 @@ function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; on
           <Button variant="outline" size="md" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}><Workflow />Lihat di Alur</a></Button>
         </>}
       >
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <Badge variant="neutral" className="font-mono">{fmtTime(s.at)}</Badge>
-          {s.spec_sha256 && <Badge variant="neutral" className="font-mono">sha {s.spec_sha256.slice(0, 8)}</Badge>}
-          {s.engine_version && <Badge variant="neutral" className="font-mono">moyung {s.engine_version}</Badge>}
-          <Badge variant="neutral" className="font-mono">{fmtDur(s.seconds)}</Badge>
-        </div>
+        <MetaLine items={[
+          fmtTime(s.at), fmtDur(s.seconds),
+          s.spec_sha256 && <span className="font-mono text-t3">sha {s.spec_sha256.slice(0, 8)}</span>,
+          s.engine_version && <span className="font-mono text-t3">moyung {s.engine_version}</span>,
+        ]} />
       </PageHeader>
 
       <div className="mx-6 mt-5 flex items-start gap-2.5 rounded-lg border border-link/25 bg-link/[0.05] px-3 py-2.5 text-body text-t2">
@@ -309,14 +304,14 @@ function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; on
         Riwayat hanya menyimpan ringkasan: jumlah baris per node dan output, pemeriksaan yang gagal, dan file input. Waktu per node dan laporan lengkap tersedia untuk run terakhir.
       </div>
 
-      <KpiStrip>
-        <Kpi icon={FileOutput} value={fmtNum(outRows)} label="baris ditulis" />
-        <Kpi icon={Columns3} value={String(Object.keys(s.rows).length)} label="output ditulis" tone={s.blocked.length ? 'warning' : 'success'}
+      <KpiStrip label="Ringkasan eksekusi">
+        <Kpi value={fmtNum(outRows)} label="baris ditulis" />
+        <Kpi value={String(Object.keys(s.rows).length)} label="output ditulis" />
+        <Kpi value={String(s.blocked.length)} label="output dilewati" tone={s.blocked.length ? 'warning' : 'neutral'}
           hint={s.blocked.length ? `Dilewati: ${s.blocked.join(', ')}` : undefined} />
-        <Kpi icon={ShieldCheck} value={String(s.checks_failed.length)} label="pemeriksaan gagal" tone={s.checks_failed.length ? 'error' : 'success'}
+        <Kpi value={String(s.checks_failed.length)} label="pemeriksaan gagal" tone={s.checks_failed.length ? 'error' : 'neutral'}
           hint={s.checks_failed.length ? s.checks_failed.join(', ') : undefined} />
-        <Kpi icon={TriangleAlert} value={String(s.blocked.length)} label="output dilewati" tone={s.blocked.length ? 'warning' : 'success'} />
-        <Kpi icon={FileInput} value={String(Object.keys(s.files ?? {}).length || '-')} label="file input" />
+        <Kpi value={String(Object.keys(s.files ?? {}).length || '-')} label="file input" />
       </KpiStrip>
 
       {latest && latest !== s && <Compare a={s} b={latest} />}

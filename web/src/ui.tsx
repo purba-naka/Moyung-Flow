@@ -1,4 +1,4 @@
-import { CircleAlert, RotateCw, X, type LucideIcon } from 'lucide-react'
+import { CircleAlert, RotateCw, TriangleAlert, X, type LucideIcon } from 'lucide-react'
 import { Tip } from '@/components/tip'
 import { Component, useEffect, useState, type ReactNode } from 'react'
 import { setToastSink, type ToastMsg } from './lib'
@@ -146,14 +146,14 @@ export function PageHeader({ title, kicker, description, actions, children, clas
   title: ReactNode; kicker?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string
 }) {
   return (
-    <header className={cn('page-glow relative flex items-start gap-4 border-b px-6 pt-6 pb-5', className)}>
+    <header className={cn('page-glow relative flex items-start gap-4 border-b max-md:flex-col max-md:items-stretch max-md:gap-3 px-6 pt-6 pb-5', className)}>
       <div className="min-w-0 flex-1 duration-400 animate-in fade-in slide-in-from-bottom-1">
         {kicker && <div className="mb-1.5 font-mono text-xs text-t3">{kicker}</div>}
         <h1 className="m-0 text-xl leading-tight font-semibold tracking-tight text-t1">{title}</h1>
         {description && <p className="m-0 mt-1 text-body text-t3">{description}</p>}
         {children}
       </div>
-      {actions && <div className="flex flex-none items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-none items-center gap-2 max-md:flex-wrap">{actions}</div>}
     </header>
   )
 }
@@ -247,40 +247,48 @@ export function NativeSelect({ className, ...props }: React.SelectHTMLAttributes
   )
 }
 
-/* ---------- KPI strip (Eksekusi, Otomasi) ---------- */
+/* ---------- run facts and metadata, set as text ---------- */
 
-type Tone = 'neutral' | 'success' | 'warning' | 'error'
-const TONE_TEXT: Record<Tone, string> = { neutral: 'text-t1', success: 'text-success', warning: 'text-warning', error: 'text-error' }
-const TONE_BG: Record<Tone, string> = { neutral: 'bg-raised', success: 'bg-success/12', warning: 'bg-warning/12', error: 'bg-error/12' }
-const TONE_ICON: Record<Tone, string> = { neutral: 'text-t3', success: 'text-success/80', warning: 'text-warning', error: 'text-error' }
+type Tone = 'neutral' | 'warning' | 'error'
+const FACT_TONE: Record<Tone, string> = { neutral: 'text-t1', warning: 'text-warning', error: 'text-error' }
 
-export function Kpi({ icon: Icon, value, label, tone = 'neutral', hint, mono = true, onClick, expanded }: {
-  icon: LucideIcon; value: string; label: string; tone?: Tone; hint?: string; mono?: boolean
-  /** Makes the cell a button (the cell opens detail somewhere else on the page). */
+/** One number with its label. Only a problem gets a colour and an icon; a good result stays plain. */
+export function Kpi({ value, label, tone = 'neutral', hint, onClick, expanded }: {
+  value: string; label: string; tone?: Tone; hint?: string
+  /** Makes the fact a button (it opens detail somewhere else on the page). */
   onClick?: () => void; expanded?: boolean
 }) {
+  const Icon = tone === 'error' ? CircleAlert : TriangleAlert
   const inner = (
     <>
-      <span className={cn('grid size-9 flex-none place-items-center rounded-lg', TONE_BG[tone])}><Icon className={cn('size-4', TONE_ICON[tone])} /></span>
-      <div className="min-w-0">
-        <AnimatedValue value={value} className={cn('block text-xl leading-tight font-semibold tracking-tight tabular-nums', mono && 'font-mono', TONE_TEXT[tone])} />
-        <div className="mt-0.5 text-xs leading-snug text-t3">{label}</div>
-      </div>
+      {tone !== 'neutral' && <Icon className={cn('size-4 self-center', FACT_TONE[tone])} aria-hidden />}
+      <AnimatedValue value={value} className={cn('text-title font-semibold tabular-nums', FACT_TONE[tone])} />
+      <span className="text-body text-t2">{label}</span>
     </>
   )
-  const body = onClick ? (
-    <button type="button" onClick={onClick} aria-expanded={expanded} className="spotlight relative flex h-full w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border bg-surface px-4 py-3.5 text-left shadow-[var(--shadow-card)] transition-all hover:-translate-y-px hover:border-border-strong aria-expanded:border-link/50 aria-expanded:ring-2 aria-expanded:ring-link/15">
-      {inner}
-    </button>
-  ) : (
-    <div className="flex h-full min-w-0 items-center gap-3 rounded-xl border bg-surface px-4 py-3.5 shadow-[var(--shadow-card)]" tabIndex={hint ? 0 : undefined}>{inner}</div>
-  )
+  const cls = 'inline-flex items-baseline gap-1.5'
+  const body = onClick
+    ? <button type="button" onClick={onClick} aria-expanded={expanded} className={cn(cls, 'cursor-pointer rounded-sm underline decoration-border-strong underline-offset-4 hover:decoration-current')}>{inner}</button>
+    : <div className={cls} tabIndex={hint ? 0 : undefined}>{inner}</div>
   return hint ? <Tip content={hint}>{body}</Tip> : body
 }
 
-/** One bordered strip of KPI cells split by thin dividers. `cols` = number of Kpi children. */
-export function KpiStrip({ children, cols = 5, className }: { children: ReactNode; cols?: 3 | 4 | 5; className?: string }) {
-  void cols
-  // Auto-fit: as many columns as fit at >=168px each, so labels never collapse at narrow panel widths.
-  return <div className={cn('mx-4 mt-5 grid grid-cols-[repeat(auto-fit,minmax(168px,1fr))] gap-3 sm:mx-6', className)}>{children}</div>
+/** A single wrapping line of Kpi facts under a page header. */
+export function KpiStrip({ children, label = 'Ringkasan', className }: { children: ReactNode; label?: string; className?: string }) {
+  return <div role="group" aria-label={label} className={cn('mx-6 mt-5 flex flex-wrap items-baseline gap-x-7 gap-y-2', className)}>{children}</div>
+}
+
+/** Identifiers, sizes and dates as one quiet line of text. Pills are reserved for status. */
+export function MetaLine({ items, className }: { items: ReactNode[]; className?: string }) {
+  const shown = items.filter((x) => x != null && x !== false && x !== '')
+  return (
+    <div className={cn('mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-t2 tabular-nums', className)}>
+      {shown.map((x, i) => (
+        <span key={i} className="inline-flex items-center gap-2">
+          <span>{x}</span>
+          {i < shown.length - 1 && <span className="text-t3" aria-hidden>·</span>}
+        </span>
+      ))}
+    </div>
+  )
 }

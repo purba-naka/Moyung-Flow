@@ -57,3 +57,49 @@ test('mobile: projects list and settings fit the viewport', async ({ page, reque
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
   await fits(page)
 })
+
+for (const width of [360, 390]) {
+  test(`mobile ${width}px: titles are not covered, controls are 44px, hidden tabs are hinted`, async ({ page, request }, info) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width, height: 844 })
+    const id = jobId(info)
+    await jobWithSpec(request, id)
+    await approveBlocking(request, id)
+    await runAndWait(request, id)
+    const nav = page.getByRole('navigation', { name: 'Halaman proyek' })
+    const problems: string[] = []
+    for (const path of ['', 'settings', ...['flow', 'discovery', 'runs', 'approvals', 'knowledge', 'automation', 'load'].map((t) => `${id}/${t}`)]) {
+      await page.goto(`/#/${path}`)
+      await page.waitForTimeout(700)
+      await fits(page)
+      if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${width}-${path.split('/').pop() || 'projects'}.png` })
+      problems.push(...await page.evaluate((where) => {
+        const out: string[] = []
+        const name = (e: Element) => e.getAttribute('aria-label') || e.textContent?.trim().slice(0, 30)
+        for (const e of document.querySelectorAll('button, select, summary, .tap, nav a, input:not([type=file]), [data-slot=button]')) {
+          const r = e.getBoundingClientRect()
+          if (r.width <= 1 || r.height <= 1) continue
+          const grow = e.classList.contains('tap-inset') ? 28 : 0
+          if (r.width + grow < 43.5 || r.height + grow < 43.5) out.push(`${where}: ${name(e)} is ${Math.round(r.width)}x${Math.round(r.height)}`)
+        }
+        const h = document.querySelector('h1')
+        if (h) {
+          const range = document.createRange()
+          range.selectNodeContents(h)
+          const a = range.getBoundingClientRect()
+          for (const b of h.closest('header')?.querySelectorAll('button, a, input') ?? []) {
+            const r = b.getBoundingClientRect()
+            if (r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top) out.push(`${where}: ${name(b)} covers the title`)
+          }
+        }
+        return out
+      }, path))
+    }
+    expect(problems, problems.join('\n')).toEqual([])
+    await page.goto(`/#/${id}/flow`)
+    await expect(nav).toHaveAttribute('data-more-right', '')
+    await nav.getByRole('link', { name: 'Muat & ML' }).click()
+    await expect(nav).toHaveAttribute('data-more-left', '')
+    await expect(nav).not.toHaveAttribute('data-more-right', '')
+  })
+}

@@ -1,15 +1,12 @@
 import { CircleX, TriangleAlert } from 'lucide-react'
 import { Tip } from '@/components/tip'
-import { Badge } from '@/components/ui/badge'
+import { KindLabel } from '@/components/FlowNode/KindMark'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/utils'
 import { fmtDur, fmtNum } from '../../lib'
 import { ticks, waterfall, type ExecRow } from '../../runModel'
 
 const NUM = 'text-right font-mono tabular-nums'
-const TYPE_VARIANT: Record<ExecRow['type'], 'info' | 'agent' | 'success' | 'teal' | 'warning'> = {
-  source: 'info', step: 'agent', check: 'success', output: 'teal', ml: 'warning',
-}
 const ID_TICK = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 3 })
 const dash = <span className="text-t3">—</span>
 
@@ -73,7 +70,7 @@ export function ExecutionTable({ rows, total }: { rows: ExecRow[]; total: number
                     {r.name}
                   </span>
                 </TableCell>
-                <TableCell><Badge variant={TYPE_VARIANT[r.type]} className="font-mono text-micro">{r.detail}</Badge></TableCell>
+                <TableCell><KindLabel category={r.type} kind={r.detail} /></TableCell>
                 <TableCell className={NUM}>{r.rowsIn == null ? dash : fmtNum(r.rowsIn)}</TableCell>
                 <TableCell className={NUM}>{r.rowsOut == null ? dash : fmtNum(r.rowsOut)}</TableCell>
                 <TableCell className={cn('font-mono text-xs whitespace-normal', r.change === '—' ? 'text-t3' : 'text-t1')}>{r.change}</TableCell>
@@ -89,7 +86,7 @@ export function ExecutionTable({ rows, total }: { rows: ExecRow[]; total: number
           })}
           <TableRow data-row="overhead">
             <TableCell className="font-mono text-xs text-t2">overhead / IO</TableCell>
-            <TableCell><Badge variant="neutral" className="font-mono text-micro">sisa</Badge></TableCell>
+            <TableCell className="font-mono text-xs text-t3"><span className="pl-7">sisa</span></TableCell>
             <TableCell className={NUM}>{dash}</TableCell>
             <TableCell className={NUM}>{dash}</TableCell>
             <TableCell className="text-xs text-t3 whitespace-normal">

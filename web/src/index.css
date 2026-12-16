@@ -126,5 +126,23 @@
 /* Long chats: skip layout/paint of off-screen turns. */
 .cv-auto { content-visibility: auto; contain-intrinsic-size: auto 96px; }
 
+/* Project tabs on phones: fade the edge that still has tabs behind it. */
+.nav-scroll { --fade-l: 0px; --fade-r: 0px; }
+.nav-scroll[data-more-left] { --fade-l: 32px; }
+.nav-scroll[data-more-right] { --fade-r: 32px; }
+.nav-scroll[data-more-left], .nav-scroll[data-more-right] {
+  mask-image: linear-gradient(to right, transparent, black var(--fade-l), black calc(100% - var(--fade-r)), transparent); }
+
+/* Phones: every control is at least 44px. Unlayered on purpose, so it beats the dense desktop heights.
+   .tap marks standalone links; .tap-inset keeps a small glyph and grows only its hit area. */
+@media (width < 48rem) {
+  :root, :root[data-density] { --control-h: 44px; }
+  button:not(.tap-inset), .tap, [data-slot='button'] { min-width: 44px; min-height: 44px; }
+  select, summary, input:not([type='checkbox'], [type='radio'], [type='file']) { min-height: 44px; }
+  summary:not(.flex) { padding-block: 13px; }
+  .tap-inset::after { content: ''; position: absolute; inset: -14px; }
+  [data-slot='tabs-list'] { height: 45px; }
+}
+
 .scrollbar-none { scrollbar-width: none; }
 .scrollbar-none::-webkit-scrollbar { display: none; }

@@ -4,6 +4,7 @@ import { api } from '@/api'
 import { fmtDur, fmtNum, fmtTime, useAsync } from '@/lib'
 import { go, type JobCtx } from '@/route'
 import { Empty, ErrorBox, Loading } from '@/ui'
+import { KindLabel } from '@/components/FlowNode/KindMark'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -44,7 +45,7 @@ export function OutputsPanel({ job }: JobCtx) {
             {r.outputs.map((o) => (
               <TableRow key={o.name} className="group cursor-pointer hover:bg-raised/60" onClick={() => setOpen(o.name)}>
                 <TableCell className="font-mono text-xs text-t1">{o.name}</TableCell>
-                <TableCell><Badge variant="neutral" className="font-mono">{o.format}</Badge></TableCell>
+                <TableCell><KindLabel category="output" kind={o.format} /></TableCell>
                 <TableCell className="text-right font-mono text-xs tabular-nums">{fmtNum(o.rows)}</TableCell>
                 <TableCell className="text-right font-mono text-xs tabular-nums">{o.columns}</TableCell>
                 <TableCell className="max-w-[360px] truncate font-mono text-xs text-t2" title={o.path}>{o.path}</TableCell>

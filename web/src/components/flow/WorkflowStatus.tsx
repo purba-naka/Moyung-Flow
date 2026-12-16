@@ -24,7 +24,7 @@ export function WorkflowStatus({ job, level }: { job: Job; level?: Level }) {
       <span className="flex-none font-mono text-caption whitespace-nowrap text-t2 max-sm:hidden">{job.spec_version ? `spec v${job.spec_version}` : 'belum ada spec'}</span>
       {last && level && (
         <Tip content={`Dijalankan ${fmtTime(last.at)}, ${fmtDur(last.seconds)}`}>
-          <a href={href('runs')} className="inline-flex min-w-0 items-center gap-1.5 text-caption text-t2 no-underline hover:text-t1 hover:no-underline">
+          <a href={href('runs')} className="tap inline-flex min-w-0 max-sm:hidden items-center justify-center gap-1.5 text-caption text-t2 no-underline hover:text-t1 hover:no-underline">
             <span className={cn('size-2 flex-none rounded-full', TONE[level.level] ?? 'bg-warning')} aria-hidden />
             <span className="truncate max-md:sr-only">Eksekusi terakhir {last.ref ?? ''}: {level.label}</span>
           </a>

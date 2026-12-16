@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react'
 import { api, type FileRef } from '@/api'
 import { fileStats, TABULAR_KINDS } from '@/discovery'
 import { fmtNum, toast } from '@/lib'
-import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Tip } from '@/components/tip'
@@ -114,9 +113,7 @@ export function UploadDialog({ open, onOpenChange, jobId, onDone }: { open: bool
           <input ref={input} type="file" accept={ACCEPT} onChange={() => send()} disabled={busy} className="sr-only" />
           <span className="grid size-11 place-items-center rounded-full bg-link/10 text-link"><UploadIcon className="size-5" /></span>
           <span className="font-medium text-t1">{busy ? 'Mengunggah...' : 'Tarik file ke sini atau klik untuk memilih'}</span>
-          <span className="flex flex-wrap justify-center gap-1">
-            {ACCEPT.split(',').map((x) => <Badge key={x} variant="neutral" className="font-mono text-micro">{x}</Badge>)}
-          </span>
+          <span className="text-center font-mono text-caption text-t3">{ACCEPT.split(',').join('  ')}</span>
         </label>
         {error && (
           <Callout tone="error" icon={CircleAlert} role="alert">

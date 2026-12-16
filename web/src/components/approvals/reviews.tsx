@@ -5,6 +5,7 @@ import { riskOf, toast, useAction, useRun } from '@/lib'
 import { runBlockers, type JobCtx } from '@/route'
 import { confirm } from '@/confirm'
 import { gateReason } from '@/gates'
+import { KindMark } from '@/components/FlowNode/KindMark'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ActionBar, Block, Callout, Header } from './parts'
@@ -39,7 +40,7 @@ export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
         kickerTone="text-warning"
         title={title}
         meta={<>
-          <Badge variant="neutral" className="font-mono">versi {gate.ref}</Badge>
+          <span className="text-caption text-t2">versi {gate.ref}</span>
           <Badge variant={RISK_VARIANT[risk]} dot>Risiko {RISK_LABEL[risk].toLowerCase()}</Badge>
         </>}
       />
@@ -83,7 +84,7 @@ export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
 
         {gate.outputs && (
           <Block title="Output dengan muat">
-            <div className="flex flex-wrap gap-1.5">{gate.outputs.map((o) => <Badge key={o} variant="teal" className="font-mono">{o}</Badge>)}</div>
+            <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1.5 p-0">{gate.outputs.map((o) => <li key={o} className="inline-flex items-center gap-2 font-mono text-xs text-t1"><KindMark category="output" />{o}</li>)}</ul>
           </Block>
         )}
 
@@ -162,7 +163,7 @@ export function QuestionReview({ job, reload, q }: JobCtx & { q: Pending }) {
         title="Pertanyaan agent"
         meta={<>
           <Badge variant="agent">{q.kind}</Badge>
-          {q.ref && <Badge variant="neutral" className="font-mono">ref {q.ref}</Badge>}
+          {q.ref && <span className="font-mono text-caption text-t2">ref {q.ref}</span>}
         </>}
       />
       <div className="flex max-w-2xl flex-col gap-4 px-6 py-5">

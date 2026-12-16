@@ -60,7 +60,7 @@ export function DataGrid({ sample, scope }: { sample: ParsedSample; scope: strin
         <div className="relative w-56">
           <Search className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-t3" aria-hidden />
           <Input value={q} onChange={(e) => { setQ(e.target.value); setCell(null) }} placeholder="Cari di contoh ini" aria-label="Cari di contoh data" className="h-[var(--control-h)] pr-7 pl-7 text-body" />
-          {q && <button type="button" className="absolute top-1/2 right-1.5 -translate-y-1/2 text-t3 hover:text-t1" aria-label="Hapus pencarian" onClick={() => setQ('')}><X className="size-3.5" /></button>}
+          {q && <button type="button" className="tap-inset absolute top-1/2 right-1.5 -translate-y-1/2 text-t3 hover:text-t1" aria-label="Hapus pencarian" onClick={() => setQ('')}><X className="size-3.5" /></button>}
         </div>
         <span className="text-caption text-t2" aria-live="polite">
           <span className="font-mono tabular-nums">{view.length}</span>{q ? ` dari ${rows.length}` : ''} baris · {heads.length} kolom · <span className="text-t3">{scope}</span>

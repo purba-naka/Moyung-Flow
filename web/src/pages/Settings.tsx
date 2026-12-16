@@ -7,12 +7,11 @@ import { setLiteSetting, useLiteSetting } from '../deviceTuning'
 import { setTheme, useDensity, useTheme, type Density, type Theme } from '../theme'
 import { useAsync } from '../lib'
 import { Callout, ErrorBox, Loading, Meta, PageHeader, Section, Status } from '../ui'
-import { Badge } from '@/components/ui/badge'
 
 function Row({ k, v, src = 'env' }: { k: string; v: string; src?: string }) {
   return (
     <div className="border-b py-2.5">
-      <div className="flex items-center gap-2"><span className="text-xs font-medium text-t2">{k}</span><Badge variant={src === 'env' ? 'info' : 'neutral'} className="ml-auto">{src}</Badge></div>
+      <div className="flex items-center gap-2"><span className="text-xs font-medium text-t2">{k}</span><span className="ml-auto font-mono text-caption text-t3">{src}</span></div>
       <div className="mt-1 font-mono text-xs text-t1 tabular-nums">{v || <span className="text-t3">(tidak di-set)</span>}</div>
     </div>
   )
@@ -83,7 +82,7 @@ export function SettingsPage() {
           <Row k="MOYUNG_FLOW_MODEL" v={d.model.MOYUNG_FLOW_MODEL} />
           <Row k="OPENAI_API_BASE" v={d.model.OPENAI_API_BASE} />
           <div className="border-b py-2.5">
-            <div className="flex items-center gap-2"><span className="text-xs font-medium text-t2">API key</span><Badge variant="info" className="ml-auto">env</Badge></div>
+            <div className="flex items-center gap-2"><span className="text-xs font-medium text-t2">API key</span><span className="ml-auto font-mono text-caption text-t3">env</span></div>
             <div className="mt-1">{d.model.api_key_set ? <Status s="ok">terisi (nilainya tidak pernah dikirim ke UI)</Status> : <Status s="waiting">belum di-set: co-pilot tidak bisa memanggil model</Status>}</div>
           </div>
           <div className="mt-2 text-xs text-t3">Nama model LiteLLM: provider/model, misalnya openai/gpt-4.1 atau anthropic/claude-sonnet-4-5.</div>

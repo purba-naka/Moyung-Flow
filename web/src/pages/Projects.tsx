@@ -75,7 +75,7 @@ export function ProjectsPage() {
                 <div className="relative w-full sm:w-72">
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-t3" aria-hidden />
                   <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama, ID, atau file sumber" aria-label="Cari proyek" className="h-[var(--control-h)] pr-8 pl-8 text-body" />
-                  {q && <button type="button" className="absolute top-1/2 right-2 -translate-y-1/2 text-t3 hover:text-t1" aria-label="Hapus pencarian" onClick={() => setQ('')}><X className="size-4" /></button>}
+                  {q && <button type="button" className="tap-inset absolute top-1/2 right-2 -translate-y-1/2 text-t3 hover:text-t1" aria-label="Hapus pencarian" onClick={() => setQ('')}><X className="size-4" /></button>}
                 </div>
                 <div role="radiogroup" aria-label="Saring proyek" className="inline-flex flex-wrap rounded-control border border-border-strong bg-surface p-0.5">
                   {FILTERS.map(([k, l]) => (
@@ -132,9 +132,9 @@ function Files({ j }: { j: JobListItem }) {
   const files = j.files ?? []
   if (!files.length) return <span className="text-t3">belum ada file</span>
   return (
-    <div className="flex flex-wrap gap-1" title={files.map((f) => f.filename).join(', ')}>
-      {files.slice(0, 2).map((f, i) => <Badge key={f.id} variant="neutral" className="max-w-[180px] truncate font-mono">F{i + 1} {f.filename}</Badge>)}
-      {files.length > 2 && <Badge variant="neutral">+{files.length - 2}</Badge>}
+    <div className="max-w-[260px] truncate font-mono text-xs text-t2" title={files.map((f) => f.filename).join(', ')}>
+      {files.slice(0, 2).map((f, i) => <span key={f.id}>{i > 0 && ', '}<span>F{i + 1} {f.filename}</span></span>)}
+      {files.length > 2 && <span className="text-t3"> +{files.length - 2}</span>}
     </div>
   )
 }
@@ -215,7 +215,7 @@ function ProjectRow({ j }: { j: JobListItem }) {
     <TableRow className={rowCls} onClick={() => go(j.id)}>
       {cell(<Name j={j} />, 'max-w-[280px] pl-4')}
       {cell(<LastRun j={j} />)}
-      {cell(j.spec_version ? <Badge variant="neutral" className="font-mono tabular-nums">v{j.spec_version}</Badge> : <span className="text-t3">-</span>, 'text-right')}
+      {cell(j.spec_version ? <span className="font-mono text-xs text-t2 tabular-nums">v{j.spec_version}</span> : <span className="text-t3">-</span>, 'text-right')}
       {cell(<Files j={j} />)}
       {cell(outputsText(j), 'text-xs text-t2')}
       {cell(n ? <Badge variant="warning" dot>{n} menunggu</Badge> : <span className="text-t3">-</span>)}

@@ -113,7 +113,7 @@ Body          [side panel, resizable/collapsible] [main workspace]
 | Area | Components |
 |---|---|
 | Primitives (`components/ui`) | Button (`default`, `outline`, `secondary`, `ghost`, `link`, `destructive`, `blocked`; sizes `md`, `icon-md`, …), Badge, Input, Textarea, Checkbox, Tabs, Dialog, AlertDialog, Popover, Tooltip, Command, Kbd, Table |
-| Shared blocks (`ui.tsx`) | PageHeader, Section, Field, NativeSelect, Callout, Empty, ErrorBox, Loading, Status, Metric, Kpi/KpiStrip (auto-fit ≥168px), Tabs (scrolls when narrow), Toaster |
+| Shared blocks (`ui.tsx`) | PageHeader, Section, Field, NativeSelect, Callout, Empty, ErrorBox, Loading, Status, Metric, Kpi/KpiStrip (one wrapping line of facts), MetaLine (identifiers and dates as text), Tabs (scrolls when narrow), Toaster |
 | Shell | `App.tsx` Nav + BrandMark (replaceable logo) + ProjectSwitcher, `SideBar`, `flow/WorkflowBar` |
 | Flow | `FlowNode`, `FlowEdge`, `flow/CanvasBar`, `flow/NodeSearch`, `flow/StepList`, `flow/EmptyPipeline`, `inspector/Inspector`, `flow/JsonEditor` |
 | Data | `discovery/DataGrid`, `discovery/Quality`, `ProfileTable`, `discovery/MapView`, `discovery/Files` |
@@ -148,6 +148,13 @@ Status words: **Berhasil**, **Berhasil sebagian**, **Gagal**, **Dilewati**, **Me
 | Validasi (check) | diamond icon tile, dashed body rule | `--cat-check` |
 | Keluaran (output) | square corners, bar on the **right** | `--cat-output` |
 | Muat / ML | square corners, bar on **top**, round icon | `--cat-load` / `--cat-ml` |
+
+**Outside the canvas.** `KindMark` / `KindLabel` repeat the same geometry and accent at 20px wherever a node,
+check or output is listed (Eksekusi, Pemeriksaan, Hasil data, Lineage, Daftar langkah). Do not use coloured
+pills for kinds.
+
+**Pills are for status only** (berhasil, gagal, menunggu, risiko). Versions, hashes, dates, sizes, types and
+file names are plain text. In a fact line only a problem gets a colour and an icon.
 
 Node anatomy: category overline · relation tag (*hulu*/*hilir* when a node is selected) · status icon
 (+word in detailed mode) · name · summary line · issue line · rows in → out · columns and duration.
@@ -188,7 +195,7 @@ violations. Automated checks do not prove compliance; manual screen-reader passe
 |---|---|
 | ≥1280 | full header, side panel open, detailed tables |
 | 1024–1279 | same layout, narrower panel; tables scroll inside their container |
-| 768–1023 | header tabs scroll; KPI cards wrap; panel collapsible |
+| 768–1023 | header tabs scroll; the fact line wraps; panel collapsible |
 | <768 | second-row project navigation, side panels as drawers, Daftar langkah default, project cards |
 
 No page may overflow the viewport sideways (`e2e/responsive.spec.ts`).

@@ -265,9 +265,9 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   useEffect(() => { setCopilotSelection(copilotSel); return () => setCopilotSelection(null) }, [copilotSel])
   const lastLevel = last && data.data?.report ? reportLevel(data.data.report) : last ? summaryLevel(last) : { level: 'ok' as const, label: '' }
 
-  const sep = <span className="mx-1 h-4 w-px flex-none bg-border" aria-hidden />
+  const sep = <span className="mx-1 h-4 w-px flex-none bg-border max-sm:hidden" aria-hidden />
   const toolbar = (
-    <div className="absolute top-3 right-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-panel border border-border-strong bg-surface p-1 shadow-[var(--shadow-pop)]" role="toolbar" aria-label="Aksi workflow">
+    <div className="absolute top-3 right-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-panel border border-border-strong bg-surface p-1 shadow-[var(--shadow-pop)] max-md:static max-md:order-first max-md:max-w-none max-md:flex-none max-md:flex-wrap max-md:justify-end max-md:rounded-none max-md:border-0 max-md:border-b max-md:shadow-none" role="toolbar" aria-label="Aksi workflow">
       <WorkflowStatus job={job} level={last ? lastLevel : undefined} />
       {laid.nodes.length > 0 && (
         <>
@@ -307,7 +307,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
     <>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1 items-stretch">
-          <div className={cn('flow-wrap', lod && 'lod')}>
+          <div className={cn('flow-wrap max-md:flex max-md:flex-col', lod && 'lod')}>
             {data.loading && !data.data ? <Loading /> : data.error ? <ErrorBox error={data.error} onRetry={data.reload} />
               : !laid.nodes.length ? (
                 <EmptyPipeline files={job.files.length} onUpload={() => go(job.id, 'discovery')}
@@ -334,7 +334,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                 >
                   <FitOnChange deps={[density, laid.nodes.length, layoutTick, Object.keys(dims).length]} />
                   <CanvasKeys />
-                  <Panel position="top-left" className="!m-3 max-md:!mt-16">
+                  <Panel position="top-left" className="!m-3">
                     <NodeSearch nodes={laid.nodes} onPick={pickNode} />
                   </Panel>
                   <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--grid-dot)" />

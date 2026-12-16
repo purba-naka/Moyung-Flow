@@ -1,3 +1,4 @@
+import { KindLabel } from '@/components/FlowNode/KindMark'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/utils'
@@ -33,7 +34,7 @@ export function ChecksTable({ checks, facts }: { checks: CheckResult[]; facts: (
             return (
               <TableRow key={c.name}>
                 <TableCell className={cn('font-mono text-xs', c.passed ? 'text-t1' : 'text-error')}>{c.name}</TableCell>
-                <TableCell><Badge variant="success" className="font-mono text-micro opacity-80">{c.kind}</Badge></TableCell>
+                <TableCell><KindLabel category="check" kind={c.kind} /></TableCell>
                 <TableCell className="font-mono text-xs whitespace-normal text-t2">{f.rule ?? <span className="text-t3">—</span>}</TableCell>
                 <TableCell className={NUM}>
                   {f.actual == null ? <span className="text-t3">—</span> : <>{fmtNum(f.actual)} <span className={c.passed ? 'text-success' : 'text-error'} aria-hidden>{c.passed ? '✓' : '✗'}</span></>}

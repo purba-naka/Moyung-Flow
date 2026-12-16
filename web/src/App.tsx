@@ -56,25 +56,41 @@ export default function App() {
 }
 
 function Nav({ user, job, tab, settings, pending = 0 }: { user?: string; job?: string; tab?: Tab; settings?: boolean; pending?: number }) {
-  const iconBtn = 'inline-flex size-8 items-center justify-center rounded-lg text-t2 no-underline transition-colors hover:bg-raised hover:text-t1 hover:no-underline aria-[current=page]:bg-raised aria-[current=page]:text-t1'
+  const navRef = useRef<HTMLElement>(null)
+  const markEdges = useCallback(() => {
+    const el = navRef.current
+    if (!el) return
+    el.toggleAttribute('data-more-left', el.scrollLeft > 1)
+    el.toggleAttribute('data-more-right', el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
+  }, [])
+  useEffect(() => {
+    navRef.current?.querySelector('[aria-current=page]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    markEdges()
+  }, [tab, pending, markEdges])
+  useEffect(() => {
+    window.addEventListener('resize', markEdges)
+    document.fonts?.ready.then(markEdges)
+    return () => window.removeEventListener('resize', markEdges)
+  }, [markEdges])
+  const iconBtn = 'tap inline-flex size-8 items-center justify-center rounded-lg text-t2 no-underline transition-colors hover:bg-raised hover:text-t1 hover:no-underline aria-[current=page]:bg-raised aria-[current=page]:text-t1'
   return (
-    <header className="relative z-20 flex h-12 flex-none items-center gap-2 border-b bg-surface px-3 md:gap-3 md:px-4">
+    <header className="relative z-20 flex min-h-12 flex-none flex-wrap items-center gap-x-2 border-b bg-surface px-3 md:h-12 md:flex-nowrap md:gap-3 md:px-4">
       <BrandMark />
       {job ? <ProjectSwitcher current={job} /> : (
-        <a href="#" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-t2 no-underline hover:bg-surface hover:text-t1 hover:no-underline aria-[current=page]:bg-surface aria-[current=page]:text-t1" aria-current={settings ? undefined : 'page'}><Boxes />Proyek</a>
+        <a href="#" className="tap inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-t2 no-underline hover:bg-surface hover:text-t1 hover:no-underline aria-[current=page]:bg-surface aria-[current=page]:text-t1" aria-current={settings ? undefined : 'page'}><Boxes />Proyek</a>
       )}
       {job && (
-        <nav className="scrollbar-none flex h-full min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto" aria-label="Halaman proyek">
+        <nav ref={navRef} onScroll={markEdges} className="nav-scroll scrollbar-none flex h-full min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto max-md:order-last max-md:-mx-3 max-md:h-[45px] max-md:flex-none max-md:basis-[calc(100%+1.5rem)] max-md:border-t max-md:px-1" aria-label="Halaman proyek">
           {TABS.map(([t, label]) => {
             const Icon = TAB_ICON[t]
             const on = t === tab
             return (
-              <a key={t} ref={on ? (el) => el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) : undefined} href={`#/${encodeURIComponent(job)}/${t}`} aria-describedby={t === 'approvals' && pending > 0 ? 'nav-pending' : undefined} className="group relative flex flex-none items-center gap-1.5 px-2 text-body font-medium whitespace-nowrap text-t3 no-underline transition-colors hover:text-t1 hover:no-underline aria-[current=page]:text-t1 lg:px-2.5 [&[aria-current=page]>svg]:text-[var(--primary)]" aria-current={on ? 'page' : undefined}>
+              <a key={t} href={`#/${encodeURIComponent(job)}/${t}`} aria-describedby={t === 'approvals' && pending > 0 ? 'nav-pending' : undefined} className="group relative flex flex-none scroll-mx-8 items-center justify-center gap-1.5 px-2 text-body max-md:min-w-11 font-medium whitespace-nowrap text-t3 no-underline transition-colors hover:text-t1 hover:no-underline aria-[current=page]:text-t1 lg:px-2.5 [&[aria-current=page]>svg]:text-[var(--primary)]" aria-current={on ? 'page' : undefined}>
                 <span className="absolute inset-x-0.5 inset-y-2 rounded-control bg-raised opacity-0 transition-opacity duration-150 group-hover:opacity-100" aria-hidden />
                 {on && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" aria-hidden />}
-                <Icon className="relative" /><span className="relative max-xl:sr-only">{label}</span>
+                <Icon className="relative max-md:hidden" /><span className="relative md:max-xl:sr-only">{label}</span>
                 {t === 'approvals' && pending > 0 && (
-                  <span className="relative grid h-4 min-w-4 place-items-center rounded-full bg-warning px-1 font-mono text-[10px] leading-none font-semibold text-black tabular-nums max-xl:absolute max-xl:top-2 max-xl:right-0.5" aria-hidden>{pending}</span>
+                  <span className="relative grid h-4 min-w-4 place-items-center rounded-full bg-warning px-1 font-mono text-micro leading-none font-semibold text-surface tabular-nums md:max-xl:absolute md:max-xl:top-2 md:max-xl:right-0.5" aria-hidden>{pending}</span>
                 )}
               </a>
             )
@@ -82,7 +98,7 @@ function Nav({ user, job, tab, settings, pending = 0 }: { user?: string; job?: s
           {pending > 0 && <span id="nav-pending" className="sr-only">Menunggu {pending} persetujuan</span>}
         </nav>
       )}
-      <div className="ml-auto flex h-full flex-none items-center gap-0.5">
+      <div className="ml-auto flex h-full max-md:h-12 flex-none items-center gap-0.5">
         <span className="max-sm:hidden"><ThemeToggle /></span>
         <Tip content="Pengaturan"><a href="#/settings" className={iconBtn} aria-label="Pengaturan" aria-current={settings ? 'page' : undefined}><Settings /></a></Tip>
         {user && <Tip content={`Masuk sebagai ${user}`}><span tabIndex={0} className="ml-1 grid size-7 place-items-center rounded-full bg-agent/25 text-caption font-semibold text-t1" role="img" aria-label={`Masuk sebagai ${user}`}>{user.slice(0, 1).toUpperCase()}</span></Tip>}
@@ -94,7 +110,7 @@ function Nav({ user, job, tab, settings, pending = 0 }: { user?: string; job?: s
 /** Replaceable brand mark: the final logo is not approved yet, swap this component only. */
 function BrandMark() {
   return (
-    <a className="flex flex-none items-center gap-2 font-semibold tracking-tight text-t1 no-underline hover:no-underline" href="#" aria-label="Moyung Flow, ke daftar proyek">
+    <a className="tap flex flex-none items-center gap-2 font-semibold tracking-tight text-t1 no-underline hover:no-underline" href="#" aria-label="Moyung Flow, ke daftar proyek">
       <span className="grid size-6 place-items-center rounded-control bg-primary text-caption font-semibold text-primary-foreground" aria-hidden>M</span>
       <span className="hidden text-sm lg:inline">Moyung Flow</span>
     </a>
@@ -141,7 +157,7 @@ function ProjectSwitcher({ current }: { current: string }) {
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('open-switcher', onOpen) }
   }, [show])
   const trigger = (
-    <button onClick={armed ? undefined : () => show(true)} className="inline-flex h-8 max-w-[clamp(72px,22vw,260px)] min-w-0 flex-none cursor-pointer items-center gap-2 rounded-lg border bg-surface pr-2 pl-[5px] text-xs font-medium text-t1 transition-colors hover:border-input hover:bg-raised data-[state=open]:border-input data-[state=open]:bg-raised focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none [&>svg]:text-t3" aria-label={`Proyek: ${current}. Ganti proyek`} aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}>
+    <button onClick={armed ? undefined : () => show(true)} className="inline-flex h-8 max-w-[clamp(72px,22vw,260px)] min-w-0 flex-none max-md:max-w-[calc(100vw-200px)] cursor-pointer items-center gap-2 rounded-lg border bg-surface pr-2 pl-[5px] text-xs font-medium text-t1 transition-colors hover:border-input hover:bg-raised data-[state=open]:border-input data-[state=open]:bg-raised focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none [&>svg]:text-t3" aria-label={`Proyek: ${current}. Ganti proyek`} aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}>
           <span className="grid size-5 flex-none place-items-center rounded-control bg-success/20 text-caption font-semibold text-t1">{current.slice(0, 1).toUpperCase()}</span>
           <span className="min-w-0 truncate font-mono text-xs" title={current}>{current}</span>
           <KbdGroup className="hidden xl:inline-flex">{IS_MAC ? <Kbd>⌘K</Kbd> : <><Kbd>Ctrl</Kbd><Kbd>K</Kbd></>}</KbdGroup>

@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Columns3, Copy, FileCode2, Rows3, Sigma, TableProperties } from 'lucide-react'
+import { Check, ChevronRight, Copy, FileCode2, Rows3, Sigma, TableProperties } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { isLikelyTotal, isNumeric, prettyJson, tokenizeJson, typeTone, type TableMap } from '@/discovery'
 import { toast } from '@/lib'
@@ -7,26 +7,27 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tip } from '@/components/tip'
 import { fmtNum } from '@/lib'
+import { MetaLine } from '@/ui'
 import { cn } from '@/utils'
 
 const DELIM_NAME: Record<string, string> = { ',': 'koma', ';': 'titik koma', '\t': 'tab', '\\t': 'tab', '|': 'pipa', ' ': 'spasi' }
 
-/** Metadata pills shown under the page title. */
+/** Metadata line shown under the page title. */
 export function MapMeta({ map }: { map: TableMap }) {
   const delim = map.delimiter == null ? null : DELIM_NAME[map.delimiter] ?? map.delimiter
   return (
-    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-      <Badge variant="info" className="font-mono uppercase">{map.kind}</Badge>
-      {map.rows != null && <Badge variant="neutral"><Rows3 />{fmtNum(map.rows)} baris</Badge>}
-      {map.columns != null && <Badge variant="neutral"><Columns3 />{map.columns} kolom</Badge>}
-      {delim != null && (
+    <MetaLine items={[
+      <span className="uppercase">{map.kind}</span>,
+      map.rows != null && `${fmtNum(map.rows)} baris`,
+      map.columns != null && `${map.columns} kolom`,
+      delim != null && (
         <Tip content={map.delimiterNote ? `Delimiter ${map.delimiterNote}` : undefined}>
-          <Badge variant="neutral" tabIndex={map.delimiterNote ? 0 : undefined}>
-            Delimiter {delim}{delim !== map.delimiter && <code className="rounded-sm bg-raised px-1 font-mono text-t1">{map.delimiter === '\t' ? '\\t' : map.delimiter}</code>}
-          </Badge>
+          <span tabIndex={map.delimiterNote ? 0 : undefined}>
+            Delimiter {delim}{delim !== map.delimiter && <code className="ml-1 rounded-sm bg-raised px-1 font-mono text-t1">{map.delimiter === '\t' ? '\\t' : map.delimiter}</code>}
+          </span>
         </Tip>
-      )}
-    </div>
+      ),
+    ]} />
   )
 }
 
@@ -56,7 +57,7 @@ export function MapView({ map }: { map: TableMap }) {
             <div key={c.name} className="flex items-center gap-2 rounded-md border bg-surface px-3 py-2">
               <span className="w-4 font-mono text-caption text-t3 tabular-nums">{i + 1}</span>
               <span className="min-w-0 flex-1 truncate font-mono text-body text-t1" title={c.name}>{c.name}</span>
-              <Badge variant={typeTone(c.type)} className="font-mono text-micro">{c.type}</Badge>
+              <span className="font-mono text-caption text-t2">{c.type}</span>
             </div>
           ))}
         </div>

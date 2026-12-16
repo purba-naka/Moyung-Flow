@@ -85,7 +85,7 @@ export function ProfileTable({ p }: { p: Profile }) {
             return (
               <TableRow key={c.name}>
                 <TableCell className="font-mono text-xs">{c.name}</TableCell>
-                <TableCell><Badge variant="neutral" className="font-mono">{c.type}</Badge></TableCell>
+                <TableCell><span className="font-mono text-xs text-t2">{c.type}</span></TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
                     <Bar pct={pct} warn={warn} />

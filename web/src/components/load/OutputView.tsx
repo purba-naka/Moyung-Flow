@@ -2,11 +2,11 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Download, TriangleAlert } from 'lu
 import { useMemo, useState } from 'react'
 import { api, type DownloadFormat, type OutputTotals, type RunReport } from '@/api'
 import { fmtNum, useAsync } from '@/lib'
-import { Callout, Empty, ErrorBox, Field, Loading, NativeSelect, Tabs } from '@/ui'
+import { KindMark } from '@/components/FlowNode/KindMark'
+import { Callout, Empty, ErrorBox, Field, Loading, MetaLine, NativeSelect, Tabs } from '@/ui'
 import { DataGrid } from '@/components/discovery/DataGrid'
 import { QualitySummary } from '@/components/discovery/Quality'
 import { ProfileTable } from '@/components/ProfileTable'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -39,10 +39,7 @@ export function OutputView({ jobId, name, report, onBack }: { jobId: string; nam
           <div className="font-mono text-caption text-t3">Output · {out.format} · eksekusi {report.ref}</div>
           <h2 className="m-0 truncate text-lg font-semibold text-t1">{name}</h2>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="neutral" className="font-mono tabular-nums">{fmtNum(out.rows)} baris</Badge>
-          <Badge variant="neutral" className="font-mono tabular-nums">{out.columns} kolom</Badge>
-        </div>
+        <MetaLine className="mt-0 self-end" items={[`${fmtNum(out.rows)} baris`, `${out.columns} kolom`]} />
         <DownloadMenu jobId={jobId} name={name} rows={out.rows} />
       </div>
       <Tabs value={view} onChange={setView} page tabs={[['data', 'Data'], ['profile', 'Profil'], ['quality', 'Kualitas'], ['recon', 'Rekonsiliasi'], ['lineage', 'Lineage']]} />
@@ -236,6 +233,7 @@ function LineageTab({ jobId, name, report }: { jobId: string; name: string; repo
           return (
             <li key={id} className="flex items-center gap-3 rounded-panel border bg-surface px-3 py-2">
               <span className="w-5 text-right font-mono text-caption text-t3">{i + 1}</span>
+              <KindMark category={i < t.sources.length ? 'source' : 'step'} kind={n?.node} />
               <span className="min-w-0 flex-1">
                 <span className="block text-micro font-semibold tracking-wide text-t2 uppercase">{i < t.sources.length ? 'Sumber' : n?.node ?? 'Langkah'}</span>
                 <span className="block truncate font-mono text-body text-t1">{id}</span>
@@ -252,6 +250,7 @@ function LineageTab({ jobId, name, report }: { jobId: string; name: string; repo
         })}
         <li className="flex items-center gap-3 rounded-panel border border-[var(--cat-output)]/50 bg-surface px-3 py-2">
           <span className="w-5 text-right font-mono text-caption text-t3">{chain.length + 1}</span>
+          <KindMark category="output" kind={out.format} />
           <span className="min-w-0 flex-1">
             <span className="block text-micro font-semibold tracking-wide text-t2 uppercase">Output</span>
             <span className="block truncate font-mono text-body text-t1" title={out.path}>{name} → {out.path}</span>

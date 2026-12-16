@@ -211,14 +211,14 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
                   <TableBody>
                     {[...job.loads].reverse().map((l, i) => (
                       <TableRow key={i}>
-                        <TableCell>{l.at ? <Tip content={fmtTime(l.at)}><span tabIndex={0} className="font-mono text-xs text-t3">{fmtRel(l.at, now)}</span></Tip> : <span className="text-t3/60">—</span>}</TableCell>
-                        <TableCell>{l.ref ? <Badge variant="neutral" className="font-mono">{l.ref}</Badge> : <span className="text-t3/60">—</span>}</TableCell>
+                        <TableCell>{l.at ? <Tip content={fmtTime(l.at)}><span tabIndex={0} className="font-mono text-xs text-t3">{fmtRel(l.at, now)}</span></Tip> : <span className="text-t3">—</span>}</TableCell>
+                        <TableCell>{l.ref ? <span className="font-mono text-xs text-t2">{l.ref}</span> : <span className="text-t3">—</span>}</TableCell>
                         <TableCell className="font-mono text-xs">{l.output}</TableCell>
                         <TableCell className="font-mono text-xs">{l.table}</TableCell>
                         <TableCell className="font-mono text-caption text-t2">{l.platform}</TableCell>
                         <TableCell><Badge variant={l.status === 'ok' ? 'success' : 'error'} dot>{l.status}</Badge></TableCell>
                         <TableCell className="text-right font-mono tabular-nums">{fmtNum(l.rows)}</TableCell>
-                        <TableCell className="text-xs text-t2">{l.note || <span className="text-t3/60">—</span>}</TableCell>
+                        <TableCell className="text-xs text-t2">{l.note || <span className="text-t3">—</span>}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

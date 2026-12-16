@@ -216,7 +216,7 @@ describe('RunsPage: a run that finished but warns', () => {
     expect(within(panel).getByText('rkap_long')).toBeInTheDocument()
     expect(within(panel).getByRole('button', { name: 'Tambah until_blank_rows(3)' })).toBeInTheDocument()
     expect(within(panel).getByRole('button', { name: 'Tambah langkah drop_rows (drop_regex)' })).toBeInTheDocument()
-    const kpi = screen.getByText('baris dibaca').closest('div[class*="grid"]')!
+    const kpi = screen.getByText('baris dibaca').closest('[role="group"]')!
     expect(panel.compareDocumentPosition(kpi) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 

@@ -19,6 +19,7 @@
 .fnode::before { content: ''; position: absolute; pointer-events: none; background: var(--accent); border-radius: 2px; }
 .fnode:hover { background: var(--node-bg-hover); border-color: var(--edge-strong); }
 .fnode.sel { border-color: var(--link); box-shadow: 0 0 0 1px var(--link), 0 0 0 4px color-mix(in srgb, var(--link) 22%, transparent); }
+.react-flow__node:focus-visible .fnode { opacity: 1; outline: 3px solid var(--primary); outline-offset: 3px; }
 .fnode.st-running { --state: var(--state-running); }
 .fnode.st-running::after { content: ''; position: absolute; inset: -1px; border-radius: var(--r); pointer-events: none;
   box-shadow: 0 0 0 1px var(--state-running); animation: node-pulse 1.4s ease-in-out infinite; }
@@ -86,6 +87,18 @@
 .react-flow__handle.target { --hx: 0; }
 .react-flow__handle:hover { background: var(--primary); }
 
+/* ---------- category glyph (KindMark): node geometry at table size ---------- */
+.kmark { --accent: var(--t3); display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 2px;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.kmark .lucide { width: 12px; height: 12px; }
+.kmark.c-source { --accent: var(--cat-source); box-shadow: inset 3px 0 0 var(--accent); padding-left: 3px; }
+.kmark.c-step { --accent: var(--cat-step); border-radius: 7px; }
+.kmark.c-check { --accent: var(--cat-check); width: 16px; height: 16px; margin: 2px; border-radius: 3px; transform: rotate(45deg); }
+.kmark.c-check .lucide { transform: rotate(-45deg); }
+.kmark.c-output { --accent: var(--cat-output); box-shadow: inset -3px 0 0 var(--accent); padding-right: 3px; }
+.kmark.c-load { --accent: var(--cat-load); box-shadow: inset 0 3px 0 var(--accent); padding-top: 3px; }
+.kmark.c-ml { --accent: var(--cat-ml); box-shadow: inset 0 3px 0 var(--accent); padding-top: 3px; }
+
 /* ---------- node toolbar ---------- */
 .ntool { display: flex; gap: 2px; padding: 3px; background: var(--overlay); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow-pop);
   animation: ntool-in 140ms ease-out; }
@@ -96,6 +109,8 @@
 .ntool button .lucide { width: 13px; height: 13px; }
 
 /* ---------- edges ---------- */
+/* React Flow lifts the edges of a selected node with z-index; keep that inside the edge layer so labels stay on top. */
+.react-flow__edges { isolation: isolate; }
 .react-flow__edge-path { stroke: var(--edge); stroke-width: 1.5; transition: stroke var(--ease), opacity var(--ease); }
 .edge-arrow { fill: var(--edge); transition: fill var(--ease), opacity var(--ease); }
 .react-flow__edge.e-up .react-flow__edge-path, .react-flow__edge.e-down .react-flow__edge-path,

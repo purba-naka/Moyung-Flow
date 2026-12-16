@@ -227,7 +227,7 @@ function Overview({ summary, validation, history = [], jobId, children }: { summ
         {validation && <Callout tone={validation.ok ? 'success' : 'error'} className="w-full text-left"><pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{validation.text}</pre></Callout>}
         {recent.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center"><h3 className={OVERLINE}>Riwayat eksekusi</h3>{jobId && <a href={`#/${encodeURIComponent(jobId)}/runs`} className="ml-auto text-caption">Semua</a>}</div>
+            <div className="flex items-center"><h3 className={OVERLINE}>Riwayat eksekusi</h3>{jobId && <a href={`#/${encodeURIComponent(jobId)}/runs`} className="tap ml-auto inline-flex items-center justify-end text-caption">Semua</a>}</div>
             <ul className="m-0 flex list-none flex-col p-0">
               {recent.map((r, k) => (
                 <li key={k} className="flex items-center gap-2 py-1 text-caption">
@@ -296,8 +296,8 @@ function ProfileSection({ node, report, checksOn }: { node: ApiNode; report: Run
             ]} />
           )}
           {types.size > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {[...types].map(([t, n]) => <Badge key={t} variant="outline" className="border-border font-mono text-t2">{t} <span className="text-t1">{n}</span></Badge>)}
+            <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-t2">
+              {[...types].map(([t, n]) => <span key={t}>{t} <span className="text-t1">{n}</span></span>)}
             </div>
           )}
           {out && <Meta rows={[['format', out.format], ['baris', fmtNum(out.rows)], ['kolom', out.columns], ['path', out.path]]} />}

@@ -1,5 +1,5 @@
 import {
-  ArrowRight, Check, CircleAlert, Clock, FileCheck2, FolderSync, GitCompareArrows, Play, Power, RefreshCw, ShieldCheck,
+  ArrowRight, Check, CircleAlert, Clock, FolderSync, Play, Power, RefreshCw, ShieldCheck,
   Settings2,
 } from 'lucide-react'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
@@ -226,13 +226,15 @@ export function AutomationPage({ job, reload }: JobCtx) {
             </Tip>
           }
         />
-        <KpiStrip cols={4}>
-          <Kpi icon={Clock} value={w?.last_scan ? fmtRel(w.last_scan, now) : '-'} mono={false} label="pindai terakhir" hint={w?.last_scan ? fmtTime(w.last_scan) : undefined} />
-          <Kpi icon={FileCheck2} value={String(week.filter((e) => e.result !== 'refused').length)} label="file dipungut, 7 hari" />
-          <Kpi icon={GitCompareArrows} value={String(week.filter((e) => e.result === 'drift').length)} label="drift, 7 hari"
-            tone={week.some((e) => e.result === 'drift') ? 'warning' : 'neutral'} />
-          <Kpi icon={Play} value={String(week.filter((e) => e.run_requested).length)} label="eksekusi diminta, 7 hari" />
-        </KpiStrip>
+        {(w || entries.length > 0) && (
+          <KpiStrip label="Ringkasan pantauan">
+            <Kpi value={w?.last_scan ? fmtRel(w.last_scan, now) : '-'} label="pindai terakhir" hint={w?.last_scan ? fmtTime(w.last_scan) : undefined} />
+            <Kpi value={String(week.filter((e) => e.result !== 'refused').length)} label="file dipungut, 7 hari" />
+            <Kpi value={String(week.filter((e) => e.result === 'drift').length)} label="drift, 7 hari"
+              tone={week.some((e) => e.result === 'drift') ? 'warning' : 'neutral'} />
+            <Kpi value={String(week.filter((e) => e.run_requested).length)} label="eksekusi diminta, 7 hari" />
+          </KpiStrip>
+        )}
 
         <div className="px-6 pt-6 pb-6">
           <div className="mb-2.5 flex items-center gap-2">
@@ -277,7 +279,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
                       <TableCell className="w-24 text-right align-top">
                         {e.result === 'drift' && (
                           <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs" asChild>
-                            <a href={`#/${encodeURIComponent(job.id)}/approvals`}>Tinjau<ArrowRight className="size-3" /></a>
+                            <a className="tap inline-flex items-center gap-1" href={`#/${encodeURIComponent(job.id)}/approvals`}>Tinjau<ArrowRight className="size-3" /></a>
                           </Button>
                         )}
                       </TableCell>

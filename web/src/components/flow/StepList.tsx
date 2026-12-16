@@ -3,7 +3,8 @@ import { useMemo } from 'react'
 import { cn } from '@/utils'
 import { fmtNum } from '../../lib'
 import { CATEGORY_LABEL, STATUS_LABEL } from '../FlowNode/meta'
-import { NodeIcon, StatusIcon } from '../FlowNode/icons'
+import { StatusIcon } from '../FlowNode/icons'
+import { KindMark } from '../FlowNode/KindMark'
 import type { FlowNodeType } from '../FlowNode'
 
 /**
@@ -19,7 +20,7 @@ export function StepList({ nodes, edges, selected, onPick }: { nodes: FlowNodeTy
     return m
   }, [nodes, edges])
   return (
-    <ol className="m-0 flex h-full list-none flex-col gap-1.5 overflow-auto p-3 pt-14" aria-label="Daftar langkah pipeline">
+    <ol className="m-0 flex h-full list-none flex-col gap-1.5 overflow-auto p-3 pt-14 max-md:pt-3" aria-label="Daftar langkah pipeline">
       {ordered.map((n, i) => {
         const d = n.data
         const cat = d.category ?? 'step'
@@ -32,9 +33,7 @@ export function StepList({ nodes, edges, selected, onPick }: { nodes: FlowNodeTy
                 n.id === selected ? 'border-link shadow-[0_0_0_1px_var(--link)]' : 'border-border',
                 (status === 'failed' || status === 'blocked') && n.id !== selected && 'border-error/60')}>
               <span className="w-5 flex-none pt-0.5 text-right font-mono text-caption text-t3 tabular-nums">{i + 1}</span>
-              <span className="grid size-6 flex-none place-items-center rounded-sm" style={{ color: `var(--cat-${cat})`, background: `color-mix(in srgb, var(--cat-${cat}) 14%, transparent)` }}>
-                <NodeIcon category={cat} subkind={d.subkind} className="size-3.5" />
-              </span>
+              <KindMark category={cat} kind={d.subkind} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   <span className="text-micro font-semibold tracking-wide text-t2 uppercase">{CATEGORY_LABEL[cat]}</span>

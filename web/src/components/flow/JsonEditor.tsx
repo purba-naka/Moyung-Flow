@@ -62,7 +62,7 @@ export function JsonEditor({ job, onClose }: { job: Job; onClose: (saved: boolea
           <DialogHeader className="flex-row items-center gap-2 space-y-0 border-b px-4 py-2.5 text-left">
             <Braces className="size-4 text-t3" />
             <DialogTitle className="text-sm font-semibold">Editor JSON spec</DialogTitle>
-            <Badge variant="neutral" className="font-mono">v{spec.data?.version ?? 0}</Badge>
+            <span className="font-mono text-xs text-t2">v{spec.data?.version ?? 0}</span>
             {dirty && <Badge variant="warning" dot>belum disimpan</Badge>}
             {parseError ? <Badge variant="error"><CircleAlert />JSON tidak valid</Badge> : value.trim() ? <Badge variant="success"><CheckCircle2 />JSON valid</Badge> : null}
             <DialogDescription className="ml-auto text-xs text-t3">Untuk bagian spec yang belum punya form</DialogDescription>

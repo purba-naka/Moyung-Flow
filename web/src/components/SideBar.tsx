@@ -101,7 +101,7 @@ export function SideBar({
 
   if (!open) {
     return (
-      <aside className={cn('flex w-11 flex-none flex-col items-center gap-2 bg-surface py-3', side === 'left' ? 'border-r' : 'border-l', className)} aria-label={`${label} (tertutup)`}>
+      <aside className={cn('flex w-11 flex-none flex-col items-center gap-2 bg-surface py-3 max-md:w-12', side === 'left' ? 'border-r' : 'border-l', className)} aria-label={`${label} (tertutup)`}>
         <Tip content={`Buka ${label}`} side={side === 'left' ? 'right' : 'left'}>
           <Button variant="ghost" size="icon-md" className="text-t2" aria-label={`Buka ${label}`} onClick={() => toggle(true)}><Icon /></Button>
         </Tip>
@@ -122,7 +122,7 @@ export function SideBar({
   if (narrow) {
     // Drawer: a rail keeps its place in the layout; the panel floats over the workspace.
     return (
-      <div className={cn('relative flex w-11 flex-none flex-col items-center gap-2 bg-surface py-3', side === 'left' ? 'border-r' : 'border-l', className)}>
+      <div className={cn('relative flex w-11 flex-none flex-col items-center gap-2 bg-surface py-3 max-md:w-12', side === 'left' ? 'border-r' : 'border-l', className)}>
         <aside
           className={cn('absolute inset-y-0 z-30 flex w-[min(420px,calc(100vw-24px))] flex-col overflow-hidden bg-surface shadow-[var(--shadow-pop)]',
             side === 'left' ? 'left-0 border-r' : 'right-0 border-l')}

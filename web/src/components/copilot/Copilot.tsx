@@ -118,7 +118,7 @@ function ContextChips({ job, selected, onClearNode }: { job: JobCtx['job']; sele
         <span className={cn(chip, 'bg-link/10 text-link')}>
           <span className="sr-only">·</span>
           <span className="truncate">membahas node {selected.label}</span>
-          <button type="button" onClick={onClearNode} className="ml-0.5 grid size-4 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-link hover:bg-link/20" aria-label={T.clearNode}><X className="size-3" /></button>
+          <button type="button" onClick={onClearNode} className="tap-inset relative ml-0.5 grid size-4 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-link hover:bg-link/20" aria-label={T.clearNode}><X className="size-3" /></button>
         </span>
       )}
     </div>
