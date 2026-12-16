@@ -273,6 +273,7 @@ class Turn:
     decision_errors: list[str] = field(default_factory=list)
     raw_decision: str | None = None
     model_decision: dict | None = None
+    requests: int = 0
 
 
 TURN_DEADLINE_S = 600.0
@@ -306,7 +307,9 @@ class Agent:
         focused_reads: bool = False,
         evidence_first_facts: bool = False,
         fact_tokens: int | None = None,
+        fact_hedge: float | None = None,
     ) -> None:
+        self.fact_hedge = fact_hedge
         self.optimized = optimized
         self.evidence_first_facts = evidence_first_facts
         self.fact_tokens = fact_tokens
@@ -568,6 +571,51 @@ class Agent:
         if "err" in box:
             raise box["err"]
         return box["resp"]
+
+    def _hedged_call(self, hedge: float, **kwargs: Any) -> tuple[Any, int]:
+        """Like _call, but when no reply arrives within `hedge` seconds one identical request
+        is sent alongside; the first successful reply wins. Returns (response, requests sent).
+        Raises the first error only once every request sent has failed."""
+        lock = threading.Lock()
+        done = threading.Event()
+        results: list[tuple[str, Any]] = []
+
+        def work() -> None:
+            try:
+                item = ("resp", self.completion(**kwargs))
+            except BaseException as e:  # noqa: BLE001
+                item = ("err", e)
+            with lock:
+                results.append(item)
+            done.set()
+
+        sent = 1
+        started = time.monotonic()
+        threading.Thread(target=work, daemon=True).start()
+        while True:
+            with lock:
+                if any(kind == "resp" for kind, _ in results):
+                    return next(v for kind, v in results if kind == "resp"), sent
+                if len(results) == sent and (sent == 2 or hedge <= 0):
+                    raise results[0][1]
+            if self.cancel is not None and self.cancel.is_set():
+                raise _Cancelled
+            if time.monotonic() > self._deadline:
+                raise TimeoutError(f"turn deadline of {TURN_DEADLINE_S:.0f}s exceeded")
+            wait = CANCEL_POLL_S
+            if sent == 1:
+                left = hedge - (time.monotonic() - started)
+                with lock:
+                    failed = bool(results)
+                if left <= 0 or failed:
+                    if failed:
+                        raise results[0][1]
+                    sent = 2
+                    threading.Thread(target=work, daemon=True).start()
+                    continue
+                wait = min(wait, left)
+            done.wait(wait)
+            done.clear()
 
     def turn(self, history: list[dict], user_message: str, context: str = "") -> Turn:
         """One reply to the person. `history` holds earlier user/assistant messages only.
@@ -864,16 +912,20 @@ class Agent:
         self._emit("agent_step", agent=tag, step=1, max_steps=1)
         t0 = time.perf_counter()
         try:
-            resp = self._call(
-                model=self.model,
-                messages=[
+            request = {
+                "model": self.model,
+                "messages": [
                     {"role": "system", "content": factual.PROMPT},
                     {"role": "user", "content": payload},
                 ],
-                timeout=llm_timeout(),
-                num_retries=0,
+                "timeout": llm_timeout(),
+                "num_retries": 0,
                 **({"max_completion_tokens": self.fact_tokens} if self.fact_tokens else {}),
-            )
+            }
+            if self.fact_hedge:
+                resp, out.requests = self._hedged_call(self.fact_hedge, **request)
+            else:
+                resp, out.requests = self._call(**request), 1
         except _Cancelled:
             if self.breaker is not None:
                 self.breaker.release()

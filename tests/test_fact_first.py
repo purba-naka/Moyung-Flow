@@ -273,3 +273,77 @@ def test_types_focused_path_and_unreferenced_fallback(project):
     script = Script(reply(""))
     agent(tools, script).turn([], "Apa tipe kolom?")
     assert script.sent[0]["messages"][0]["content"] != factual.PROMPT
+
+
+class Slow:
+    """First request blocks until released; later requests answer at once."""
+
+    def __init__(self, first, later, release=None):
+        self.first, self.later = first, later
+        self.release = release or threading.Event()
+        self.count = 0
+        self.lock = threading.Lock()
+
+    def __call__(self, **kw):
+        with self.lock:
+            self.count += 1
+            n = self.count
+        if n == 1:
+            self.release.wait(5)
+            if isinstance(self.first, Exception):
+                raise self.first
+            return self.first
+        if isinstance(self.later, Exception):
+            raise self.later
+        return self.later
+
+
+def test_hedge_wins_when_first_request_stalls(project):
+    _, tools = project
+    good = completed(json.dumps(GOOD[FILTER]))
+    slow = Slow(good, completed(json.dumps(GOOD[FILTER])))
+    turn = agent(tools, slow, fact_hedge=0.05).turn([], FILTER)
+    slow.release.set()
+    assert turn.decision_accepted and turn.requests == 2 and slow.count == 2
+
+
+def test_hedge_not_sent_for_fast_reply(project):
+    _, tools = project
+    script = Script(completed(json.dumps(GOOD[FILTER])))
+    turn = agent(tools, script, fact_hedge=5).turn([], FILTER)
+    assert turn.decision_accepted and turn.requests == 1 and len(script.sent) == 1
+
+
+def test_hedge_still_validates_winner(project):
+    _, tools = project
+    bad = completed(json.dumps({**GOOD[FILTER], "condition": "true"}))
+    slow = Slow(completed(json.dumps(GOOD[FILTER])), bad)
+    turn = agent(tools, slow, fact_hedge=0.05).turn([], FILTER)
+    slow.release.set()
+    assert not turn.grounded and turn.decision_errors == ["mismatch"]
+
+
+def test_hedge_errors(project):
+    _, tools = project
+    release = threading.Event()
+    release.set()
+    turn = agent(tools, Slow(RuntimeError("x"), None, release), fact_hedge=5).turn([], FILTER)
+    assert turn.stopped == "error" and turn.requests == 0
+    slow = Slow(RuntimeError("a"), RuntimeError("b"))
+    turn = agent(tools, slow, fact_hedge=0.05).turn([], FILTER)
+    slow.release.set()
+    assert turn.stopped == "error" and slow.count == 2
+    slow = Slow(completed(json.dumps(GOOD[FILTER])), RuntimeError("b"))
+    threading.Timer(0.3, slow.release.set).start()
+    turn = agent(tools, slow, fact_hedge=0.05).turn([], FILTER)
+    assert turn.decision_accepted and turn.requests == 2
+
+
+def test_hedge_cancel(project):
+    _, tools = project
+    stop = threading.Event()
+    slow = Slow(completed(json.dumps(GOOD[FILTER])), completed(json.dumps(GOOD[FILTER])))
+    threading.Timer(0.1, stop.set).start()
+    turn = agent(tools, slow, fact_hedge=10, cancel=stop).turn([], FILTER)
+    slow.release.set()
+    assert turn.stopped == "cancelled" and slow.count == 1 and not turn.grounded
