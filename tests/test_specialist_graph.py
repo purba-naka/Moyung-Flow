@@ -114,3 +114,23 @@ def test_parallel_specialist_handoff(tmp_path, monkeypatch):
 
     turn = Agent(tools, "bench", send, plan_first=False).turn([], "Review")
     assert turn.reply == "complete" and not turn.proposal and not turn.run_request
+
+
+def test_cancelled_reads_keep_process_capacity_until_done():
+    stop, release = Event(), Event()
+    started = Barrier(MAX_WORKERS, action=stop.set, timeout=3)
+
+    def block(_):
+        started.wait()
+        release.wait(5)
+
+    tasks = {str(i): ((), block) for i in range(MAX_WORKERS)}
+    extra = Mock()
+    try:
+        with pytest.raises(GraphError, match="cancelled"):
+            run_graph(tasks, stop.is_set)
+        with pytest.raises(GraphError, match="busy"):
+            run_graph({"extra": ((), extra)}, lambda: False)
+        extra.assert_not_called()
+    finally:
+        release.set()

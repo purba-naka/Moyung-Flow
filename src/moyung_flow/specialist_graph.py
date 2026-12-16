@@ -5,15 +5,20 @@ from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from copy import deepcopy
 from graphlib import CycleError, TopologicalSorter
-from threading import Event
+from threading import BoundedSemaphore, Event
 from typing import Any
 
 MAX_WORKERS = 4
+_slots = BoundedSemaphore(MAX_WORKERS)
 Task = tuple[tuple[str, ...], Callable[[dict], Any]]
 
 
 class GraphError(Exception):
     """The graph cannot produce a complete, consistent result."""
+
+
+def _release_slot(_future) -> None:
+    _slots.release()
 
 
 def run_graph(tasks: dict[str, Task], cancelled: Callable[[], bool]) -> dict[str, Any]:
@@ -66,9 +71,19 @@ def run_graph(tasks: dict[str, Task], cancelled: Callable[[], bool]) -> dict[str
             check()
             while ready and len(running) < MAX_WORKERS:
                 check()
+                if not _slots.acquire(blocking=False):
+                    if not running:
+                        raise GraphError("busy: specialist capacity exhausted")
+                    break
                 name = ready.popleft()
                 inputs = {dep: results[dep] for dep in tasks[name][0]}
-                running[pool.submit(read, name, inputs)] = name
+                try:
+                    future = pool.submit(read, name, inputs)
+                except RuntimeError as exc:
+                    _slots.release()
+                    raise GraphError("specialist worker unavailable") from exc
+                future.add_done_callback(_release_slot)
+                running[future] = name
             done, _ = wait(running, timeout=0.05, return_when=FIRST_COMPLETED)
             check()
             for future in done:
