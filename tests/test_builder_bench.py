@@ -918,3 +918,34 @@ def test_hedge_pair_order(tmp_path):
     rows = [json.loads(line) for line in path.read_text(encoding="utf8").splitlines()]
     assert [r["arm"] for r in rows] == ["single", "hedged", "hedged", "single"]
     assert all(r["ok"] and len(r["calls"]) == 1 for r in rows)
+
+
+def test_http_timing_isolated():
+    import httpx
+
+    from scripts.agent_builder_bench import timed_http
+
+    def transport(request):
+        trace = request.extensions["trace"]
+        for phase in (
+            "connection.connect_tcp",
+            "connection.start_tls",
+            "http11.receive_response_headers",
+        ):
+            trace(phase + ".started", {"host": "private"})
+            trace(phase + ".complete", {})
+        return httpx.Response(200)
+
+    def complete(case, n, **kw):
+        with httpx.Client(transport=httpx.MockTransport(transport)) as client:
+            client.get("https://example.invalid")
+        return scripted(case, n, **kw)
+
+    original = httpx.Client.send
+    with timed_http():
+        row = evaluate(next(triples()), complete, single=True, hedge=5)
+    assert httpx.Client.send is original
+    assert row["ok"]
+    (record,) = row["calls"][0]["http"]
+    assert record.keys() == {"connect_tcp", "start_tls", "receive_response_headers", "send_seconds"}
+    assert all(isinstance(v, float) and v >= 0 for v in record.values())

@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from pathlib import Path
 from unittest.mock import patch
@@ -367,6 +368,50 @@ def workspace(root: Path, case: Case):
     return tools
 
 
+_timings = ContextVar("http_timings", default=None)
+
+
+@contextlib.contextmanager
+def timed_http():
+    import httpx
+
+    send = httpx.Client.send
+
+    def measured(client, request, **kwargs):
+        records = _timings.get()
+        if records is None or "trace" in request.extensions:
+            return send(client, request, **kwargs)
+        phases = {}
+        records.append(phases)
+        starts = {}
+
+        def trace(event, info):
+            _, phase, state = event.rsplit(".", 2)
+            if phase not in {
+                "connect_tcp",
+                "start_tls",
+                "receive_response_headers",
+                "receive_response_body",
+            }:
+                return
+            now = time.perf_counter()
+            if state == "started":
+                starts[phase] = now
+            elif phase in starts and state in ("complete", "failed"):
+                phases[phase] = phases.get(phase, 0) + now - starts.pop(phase)
+
+        request.extensions["trace"] = trace
+        start = time.perf_counter()
+        try:
+            return send(client, request, **kwargs)
+        finally:
+            phases["send_seconds"] = time.perf_counter() - start
+            request.extensions.pop("trace", None)
+
+    with patch.object(httpx.Client, "send", measured):
+        yield
+
+
 def evaluate(case: Case, complete, *, legacy=False, tokens=None, single=False, hedge=None) -> dict:
     from moyung_flow.agent import Agent
 
@@ -386,11 +431,14 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None, single=False, h
 
         def invoke(entry, n, kw):
             started = time.perf_counter()
+            token = _timings.set(entry.setdefault("http", []))
             try:
                 r = complete(case, n, **kw)
             except Exception as exc:
                 entry.update(error=type(exc).__name__, seconds=time.perf_counter() - started)
                 raise
+            finally:
+                _timings.reset(token)
             c = r.choices[0]
             usage = getattr(r, "usage", None)
             entry.update(
@@ -690,6 +738,7 @@ def main(argv=None) -> None:
                 for order, name in enumerate(arms):
                     with contextlib.ExitStack() as stack:
                         if a.live and a.hedge:
+                            stack.enter_context(timed_http())
                             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
                             stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
                         row = {
