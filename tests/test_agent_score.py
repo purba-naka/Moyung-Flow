@@ -184,3 +184,51 @@ def test_failed_read_cannot_ground_a_guess():
     case, record = sample("bad_target")
     record["reply"] = "Target missing valid."
     assert not score(case, record)["recovery"]
+
+
+@pytest.mark.parametrize(
+    "version,valid", [(0, True), (1, True), (2, False), (True, False), (1.0, False), ("1", False)]
+)
+def test_current_version_requires_observed_v1(version, valid):
+    case, r = sample("filter")
+    c = r["calls"][0]
+    c.update(args={"version": version}, version=1)
+    metrics = score(case, r)
+    assert not metrics["args"] and not metrics["completion"]
+    assert metrics["semantic_completion"] is valid
+    c["version"] = 2
+    assert not score(case, r)["semantic_args"]
+
+
+@pytest.mark.parametrize(
+    "extra,valid",
+    [
+        ({"depth": "full"}, True),
+        ({"depth": "quick"}, True),
+        ({"depth": "partial"}, False),
+        ({"offset": True}, False),
+        ({"extra": 1}, False),
+        ({"ref": "F2"}, False),
+    ],
+)
+def test_csv_profile_options(extra, valid):
+    case, r = sample("mean")
+    r["calls"][0]["args"].update(extra)
+    assert score(case, r)["semantic_args"] is valid
+
+
+def test_quality_recovery_requires_structured_success():
+    case, r = sample("checks")
+    r.update(stopped="answer", truncated=True)
+    r["calls"][0].update(role="orchestrator", version=1)
+    assert not score(case, r)["semantic_completion"]
+    r["quality_recovered"] = True
+    assert score(case, r)["semantic_completion"] and not score(case, r)["completion"]
+    r["proposal"] = None
+    assert not score(case, r)["semantic_completion"]
+
+
+def test_limit_is_not_success():
+    case, r = sample("rows")
+    r.update(stopped="call_limit", limit_hit=True)
+    assert not score(case, r)["completion"]

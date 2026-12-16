@@ -162,11 +162,16 @@ class Probe(agent.Agent):
         return results
 
 
-def evaluate(case: Case, model="scripted", provider=None, tokens=160):
+def evaluate(case: Case, model="scripted", provider=None, tokens=160, per_case=None):
+    limit_hit = False
     calls = []
     completions = []
 
     def complete(**kwargs):
+        nonlocal limit_hit
+        if per_case is not None and len(completions) >= per_case:
+            limit_hit = True
+            raise RuntimeError("case call limit")
         entry = {
             "messages": json.loads(json.dumps(kwargs["messages"])),
             "tools": [t["function"]["name"] for t in kwargs["tools"]],
@@ -223,11 +228,15 @@ def evaluate(case: Case, model="scripted", provider=None, tokens=160):
             "model": model,
             "mode": "live" if provider else "scripted",
             "limit": tokens,
+            "call_limit": per_case,
+            "calls_used": len(completions) if provider is not None else 0,
+            "limit_hit": limit_hit,
             "prompt": case.prompt,
             "calls": calls,
             "completions": completions,
             "reply": turn.reply,
-            "stopped": turn.stopped,
+            "stopped": "call_limit" if limit_hit else turn.stopped,
+            "quality_recovered": getattr(turn, "quality_recovered", False),
             "proposal": turn.proposal,
             "validation": turn.validation,
             "run_request": turn.run_request,
@@ -271,6 +280,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--live", type=int, choices=range(1, 41))
     mode.add_argument("--rescore", type=Path)
+    parser.add_argument("--per-case", type=int, choices=range(1, 11))
     parser.add_argument("--ids", nargs="+")
     parser.add_argument("--group")
     parser.add_argument("--split")
@@ -289,11 +299,18 @@ def main():
         or (opts.live and not opts.ids)
     ):
         parser.error("select valid cases; live requires explicit IDs")
+    per_case = opts.per_case
+    if opts.live:
+        per_case = per_case or min(10, opts.live // len(selected))
+        if not per_case or per_case * len(selected) > opts.live:
+            parser.error("--live must cover the call budget for every selected case")
+    elif per_case is not None:
+        parser.error("--per-case requires --live")
     if opts.rescore:
         records = map(json.loads, opts.rescore.read_text(encoding="utf8").splitlines())
     else:
         model, provider = live(opts.live) if opts.live else ("scripted", None)
-        records = (evaluate(c, model, provider, opts.tokens) for c in selected.values())
+        records = (evaluate(c, model, provider, opts.tokens, per_case) for c in selected.values())
     with opts.output.open("x", encoding="utf8") as out:
         for row in records:
             if row["id"] not in selected:

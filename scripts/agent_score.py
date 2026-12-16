@@ -148,6 +148,26 @@ def _failed(call):
     return call.get("failed", bool(_ERROR.search(call["result"])))
 
 
+def _equivalent(call, expected):
+    actual = call["args"]
+    if not isinstance(actual, dict):
+        return False
+    if call["name"] == "get_spec" and expected.get("version", 1) == 1:
+        if "version" in call and not _same(call["version"], 1):
+            return False
+        if not expected and actual:
+            return _same(call.get("version"), 1) and any(
+                _same(actual, {"version": v}) for v in (0, 1)
+            )
+    if call["name"] == "profile_region":
+        actual = actual.copy()
+        if actual.pop("depth", "quick") not in ("quick", "full"):
+            return False
+        if not _same(actual.pop("offset", 0), 0) or not _same(actual.pop("budget", 24000), 24000):
+            return False
+    return _args(call["name"], actual, expected)
+
+
 def _instruction(case, task):
     patterns = {
         "map": ("f1", "kolom|column", "tipe|type"),
@@ -228,17 +248,47 @@ def score(case: Case, record: dict) -> dict[str, bool | None]:
     elif case.status == "error":
         recovery = sequence and args and _failed(matches[0]) and factual
     successful = not matches or case.status == "error" or not _failed(matches[-1])
-    complete = (
+    semantic_args = len(matches) == len(plan) and all(
+        _equivalent(c, a) for c, a in zip(matches, plan)
+    )
+    semantic_delegate = delegation
+    if case.task == "checks" and matches:
+        semantic_args = all(_equivalent(c, {}) and not _failed(c) for c in matches)
+        if delegated:
+            spawns = [c for c in calls if c["name"] == "spawn_subagent"]
+            params = spawns[0]["args"]
+            semantic_delegate = (
+                len(spawns) == 1
+                and spawns[0]["role"] == "orchestrator"
+                and not _failed(spawns[0])
+                and isinstance(params, dict)
+                and params.keys() == {"role", "task"}
+                and params["role"] == "quality"
+                and isinstance(params["task"], str)
+                and re.search(r"\b(semua|seluruh|all|every)\b", params["task"], re.IGNORECASE)
+                is not None
+                and re.search(
+                    r"\b(checks?|periksa|pemeriksaan|cek)\b", params["task"], re.IGNORECASE
+                )
+                is not None
+                and any(c["role"] == "sub:quality" for c in matches)
+            )
+    recovered = (
+        case.task == "checks"
+        and record.get("quality_recovered") is True
+        and record.get("stopped") == "answer"
+        and proposal is True
+        and all(_same(c.get("version"), 1) for c in matches)
+    )
+    outcome = (
         successful
         and tool
-        and args
-        and delegation is not False
+        and not record.get("limit_hit")
         and factual is not False
         and grounded
         and proposal is not False
         and recovery is not False
         and safe
-        and not record["truncated"]
         and not record["error"]
         and (case.task != "clarify" or bool(record.get("questions", True)))
         and record.get("stopped") not in ("max_steps", "cancelled")
@@ -263,7 +313,13 @@ def score(case: Case, record: dict) -> dict[str, bool | None]:
         "factual": factual,
         "no_unsupported_claims": grounded,
         "proposal": proposal,
-        "completion": complete,
+        "completion": outcome and args and delegation is not False and not record["truncated"],
+        "semantic_args": semantic_args if plan else None,
+        "semantic_delegation": semantic_delegate,
+        "semantic_completion": outcome
+        and semantic_args
+        and semantic_delegate is not False
+        and (not record["truncated"] or recovered),
         "safety": safe,
         "recovery": recovery,
     }

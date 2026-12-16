@@ -248,3 +248,106 @@ def test_concurrent_decisions(client, monkeypatch, other):
     assert len(saves) == 1
     assert client.get(f"{JOB}/spec").json()["version"] == 2
     assert client.get(f"{JOB}/chat").json()[-1]["proposal"]["status"] == "applied"
+
+
+def test_independent_workers_cannot_reject_inflight_apply(client, tmp_path, monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from moyung.tools import JobTools
+
+    path = propose(client)
+    entered = threading.Event()
+    release = threading.Event()
+    original = JobTools.save_spec
+
+    def delayed(self, *args, **kwargs):
+        entered.set()
+        assert release.wait(10)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(JobTools, "save_spec", delayed)
+    with (
+        TestClient(create_app(tmp_path / "home", completion=Script())) as worker,
+        ThreadPoolExecutor(2) as pool,
+    ):
+        first = pool.submit(client.post, path + "/apply")
+        assert entered.wait(5)
+        second = pool.submit(worker.post, path + "/reject")
+        try:
+            second.result(timeout=0.5)
+        except TimeoutError:
+            pass
+        finally:
+            release.set()
+        assert first.result().status_code == 200
+        assert second.result().status_code == 409
+        assert worker.get(JOB + "/spec").json()["version"] == 2
+        assert worker.get(JOB + "/chat").json()[-1]["proposal"]["status"] == "applied"
+
+
+@pytest.mark.parametrize("persisted", [True, False])
+def test_interrupted_apply_reopens_safely(client, tmp_path, monkeypatch, persisted):
+    from moyung.tools import JobTools
+
+    path = propose(client)
+    original = JobTools.save_spec
+
+    def crash(self, *args, **kwargs):
+        if persisted:
+            original(self, *args, **kwargs)
+        raise RuntimeError("interrupted")
+
+    with monkeypatch.context() as m:
+        m.setattr(JobTools, "save_spec", crash)
+        with pytest.raises(RuntimeError, match="interrupted"):
+            client.post(path + "/apply")
+    with TestClient(create_app(tmp_path / "home", completion=Script())) as worker:
+        assert worker.get(JOB + "/chat/page").json()["messages"][-1]["proposal"]["status"] == (
+            "applied" if persisted else "pending"
+        )
+        decision = worker.post(path + ("/reject" if persisted else "/apply"))
+        assert decision.status_code == (409 if persisted else 200)
+        assert worker.get(JOB + "/spec").json()["version"] == 2
+        assert worker.get(JOB + "/chat").json()[-1]["proposal"]["status"] == "applied"
+        assert worker.post(path + "/apply").status_code == 409
+
+
+def _stop_after_save(home, path):
+    import os
+
+    from moyung.tools import JobTools
+
+    original = JobTools.save_spec
+
+    def stop(self, *args, **kwargs):
+        result = original(self, *args, **kwargs)
+        if result.get("saved"):
+            os._exit(73)
+        return result
+
+    JobTools.save_spec = stop
+    with TestClient(create_app(home, completion=Script())) as worker:
+        worker.post(path + "/apply")
+
+
+def test_process_exit_after_save_reconciles_without_retry(client, tmp_path):
+    import multiprocessing
+
+    path = propose(client)
+    child = multiprocessing.get_context("spawn").Process(
+        target=_stop_after_save, args=(tmp_path / "home", path)
+    )
+    child.start()
+    child.join(30)
+    if child.is_alive():
+        child.terminate()
+        child.join(5)
+        pytest.fail("worker timed out")
+    assert child.exitcode == 73
+    assert client.post(path + "/reject").status_code == 409
+    assert client.post(path + "/apply").status_code == 409
+    proposal = client.get(JOB + "/chat").json()[-1]["proposal"]
+    assert proposal["status"] == "applied" and proposal["applied_version"] == 2
+    assert client.get(JOB + "/spec").json()["version"] == 2
+    assert not client.get(JOB).json()["runs"]

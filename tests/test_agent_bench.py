@@ -1,3 +1,5 @@
+import json
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -5,6 +7,7 @@ import pytest
 
 with pytest.MonkeyPatch.context() as patch:
     patch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from scripts import agent_bench
     from scripts.agent_bench import evaluate
     from scripts.agent_cases import cases
     from scripts.agent_score import score
@@ -46,3 +49,49 @@ def test_provider_failure():
     result = evaluate(cases()[0], "openai/test", fail)
     assert result["error"] == "ValueError" and "private detail" not in str(result)
     assert not score(cases()[0], result)["completion"]
+    assert result["calls_used"] == 1 and not result["limit_hit"]
+
+
+@pytest.mark.parametrize("total, cap, expected", [(3, None, 1), (40, None, 10), (6, 2, 2)])
+def test_live_budgets(monkeypatch, tmp_path, total, cap, expected):
+    selected = [c for c in cases() if c.task == "rows"][:2]
+    output = tmp_path / "results"
+    args = ["bench", str(output), "--live", str(total), "--ids", *(c.id for c in selected)]
+    if cap:
+        args.extend(["--per-case", str(cap)])
+    attempts = []
+
+    def provider(**kwargs):
+        attempts.append(kwargs)
+        return agent_bench.scripted(selected[0], [], kwargs["messages"])
+
+    def fake_live(limit):
+        assert limit == total
+        return "openai/test", provider
+
+    monkeypatch.setattr(agent_bench, "live", fake_live)
+    monkeypatch.setattr(sys, "argv", args)
+    agent_bench.main()
+    rows = [json.loads(line) for line in output.read_text(encoding="utf8").splitlines()]
+    assert len(rows) == 2
+    for row in rows:
+        assert row["call_limit"] == expected
+        assert row["calls_used"] == len(row["completions"]) <= expected
+        if expected < 5:
+            assert row["calls_used"] == expected and row["limit_hit"]
+            assert not row["error"] and not row["scores"]["completion"]
+    assert sum(row["calls_used"] for row in rows) == len(attempts) <= total
+
+
+@pytest.mark.parametrize(
+    "args",
+    ["--live 1", "--live 3 --per-case 2", "--live 40 --per-case 11", "--per-case 1"],
+)
+def test_invalid_budget(monkeypatch, tmp_path, args):
+    monkeypatch.setattr(agent_bench, "live", lambda _: pytest.fail("unexpected live setup"))
+    ids = [c.id for c in cases()[:2]]
+    argv = ["bench", str(tmp_path / "results"), *args.split(), "--ids", *ids]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as exc:
+        agent_bench.main()
+    assert exc.value.code == 2

@@ -9,8 +9,9 @@ root/jobs/<id>/flow.json      app data moyung does not keep (chat, run requests,
 from __future__ import annotations
 
 import re
-import threading
+import sqlite3
 import uuid
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,10 @@ JOB_ID = re.compile(r"[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?")
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._ ()-]")
 TABLE_EXTENSIONS = (".xlsx", ".xlsm", ".csv", ".tsv", ".parquet", ".json", ".jsonl")
 MAX_STEM = 100
+
+
+class WorkspaceBusy(Exception):
+    pass
 
 
 class WorkspaceError(Exception):
@@ -67,7 +72,6 @@ class Workspace:
         self.store = FileStore(self.root / "state")
         (self.root / "state").mkdir(parents=True, exist_ok=True)
         (self.root / "jobs").mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
         self.cache = DisplayCache(self.root / "state", self.root / "jobs")
 
     def job_dir(self, job_id: str) -> Path:
@@ -124,8 +128,20 @@ class Workspace:
         tmp.write_text(jsonfast.dumps_indented(meta), encoding="utf-8")
         tmp.replace(path)
 
+    @contextmanager
+    def exclusive(self, job_id: str, scope: str):
+        path = self.job_dir(job_id) / f".{scope}.sqlite3"
+        with closing(sqlite3.connect(path, timeout=15)) as connection:
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError as exc:
+                if exc.sqlite_errorcode not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    raise
+                raise WorkspaceBusy from exc
+            yield
+
     def update_meta(self, job_id: str, fn: Any) -> dict[str, Any]:
-        with self._lock:
+        with self.exclusive(job_id, "metadata"):
             meta = fn(self.read_meta(job_id))
             self.write_meta(job_id, meta)
             return meta

@@ -701,3 +701,107 @@ def test_quality_empty_summary_with_read(project):
     )
     turn = Agent(t, "m", script).turn([], "Susun pemeriksaan semua tabel")
     assert not turn.proposal and turn.stopped == "error" and "tanpa ringkasan" in turn.reply
+
+
+@pytest.mark.parametrize("delegated", [True, False])
+def test_quality_truncated_summary_recovered(project, delegated):
+    t = project()
+    short = reply("Semua tabel lolos dan disimpan")
+    short.choices[0].finish_reason = "length"
+    responses = [invoke("get_spec"), invoke("validate_spec"), short]
+    if delegated:
+        responses[:0] = [
+            invoke("get_spec"),
+            invoke("spawn_subagent", role="quality", task="Periksa semua tabel"),
+        ]
+    events = []
+    script = Script(*responses, reply("Semua tabel lolos dan disimpan"))
+    turn = Agent(t, "m", script, on_event=lambda k, d: events.append((k, d))).turn(
+        [], "Susun pemeriksaan semua tabel dan rangkum temuan."
+    )
+    assert len(script.sent) == len(responses)
+    assert turn.stopped == "answer" and turn.quality_recovered
+    assert turn.proposal["status"] == "pending" and turn.proposal["validation"]["ok"]
+    assert "qty_ok" in turn.reply and "sales" in turn.reply and "terpotong" in turn.reply
+    assert "Semua tabel lolos" not in str(events) and "Semua tabel lolos" not in turn.reply
+    assert not turn.run_request and not t.job.state.runs and t.get_spec()["version"] == 1
+
+
+def test_quality_recovered_stream(project, monkeypatch):
+    from test_stream import Streamer, chunk, tcd
+
+    monkeypatch.setenv("MOYUNG_FLOW_STREAM", "1")
+    partial = chunk("Semua tabel lolos")
+    partial.choices[0].finish_reason = "length"
+    stream = Streamer([chunk(None, [tcd(0, "x", "get_spec", "{}")])], [partial])
+    events = []
+    turn = Agent(project(), "m", stream, on_event=lambda k, d: events.append((k, d))).turn(
+        [], "Susun pemeriksaan semua tabel"
+    )
+    assert turn.quality_recovered and turn.proposal["status"] == "pending"
+    assert "Semua tabel lolos" not in str(events)
+    assert [d["text"] for k, d in events if k == "agent_delta" and "text" in d] == [turn.reply]
+
+
+@pytest.mark.parametrize("bad", ["empty", "no_read", "tool", "read_only", "failed", "stale"])
+def test_quality_truncated_summary_refuses_unsafe_fallback(project, bad, tmp_path):
+    t = project()
+    short = invoke("get_spec") if bad == "tool" else reply("" if bad == "empty" else "Selesai")
+    short.choices[0].finish_reason = "length"
+    responses = [] if bad == "no_read" else [invoke("get_spec")]
+    if bad == "failed":
+        responses.append(invoke("validate_spec", spec_json="{"))
+
+    def complete(**kwargs):
+        if responses:
+            return responses.pop(0)
+        if bad == "stale":
+            other = Workspace(tmp_path / "home").tools("j1")
+            assert other.save_spec(json.dumps({**SPEC, "checks": {}}), "manual")["version"] == 2
+        return short
+
+    task = (
+        "Tampilkan pemeriksaan semua tabel"
+        if bad == "read_only"
+        else "Susun pemeriksaan semua tabel"
+    )
+    turn = Agent(t, "m", complete).turn([], task)
+    assert (
+        turn.stopped == "error"
+        and not turn.proposal
+        and not turn.run_request
+        and not t.job.state.runs
+    )
+
+
+def test_quality_truncation_batched_delegation(project):
+    t = project()
+    short = reply("Semua pemeriksaan lolos")
+    short.choices[0].finish_reason = "length"
+    script = Script(
+        reply(
+            calls=[
+                call("get_spec", {"version": 1}),
+                call(
+                    "spawn_subagent",
+                    {"role": "quality", "task": "Susun pemeriksaan seluruh tabel"},
+                    "b",
+                ),
+            ]
+        ),
+        invoke("get_spec"),
+        reply(
+            calls=[
+                call("validate_spec", {}),
+                call("last_run", {}, "c"),
+                call("profile_region", {"file": "F1", "ref": "F1", "depth": "full"}, "d"),
+            ]
+        ),
+        short,
+        reply("Semua pemeriksaan lolos"),
+    )
+    turn = Agent(t, "m", script).turn([], "Susun pemeriksaan semua tabel dan rangkum temuan.")
+    assert len(script.sent) == 4 and turn.quality_recovered
+    assert turn.proposal["status"] == "pending" and turn.proposal["validation"]["ok"]
+    assert "terpotong" in turn.reply and "lolos" not in turn.reply
+    assert not t.job.state.runs and t.get_spec()["version"] == 1

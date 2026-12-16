@@ -41,7 +41,13 @@ from moyung_flow.jsonfast import FastJSONResponse as JSONResponse
 from moyung_flow.runner import Runner
 from moyung_flow.spa_static import SpaStatic
 from moyung_flow.watch import Watcher, scan_once
-from moyung_flow.workspace import TABLE_EXTENSIONS, UploadError, Workspace, WorkspaceError
+from moyung_flow.workspace import (
+    TABLE_EXTENSIONS,
+    UploadError,
+    Workspace,
+    WorkspaceBusy,
+    WorkspaceError,
+)
 
 UI_TOOLS = (
     frozenset(
@@ -206,12 +212,29 @@ def create_app(
 ) -> FastAPI:
     ws = Workspace(root or os.environ.get("MOYUNG_FLOW_HOME", Path.home() / ".moyung-flow"))
     runner = Runner(ws)
-    spec_locks = tuple(threading.Lock() for _ in range(128))
+
+    def reconcile_apply(job_id: str):
+        meta = ws.read_meta(job_id)
+        pid = meta.get("applying_proposal")
+        if not pid:
+            return
+        proposal = _find_proposal(meta, pid)
+        t = tools(job_id)
+        version = (proposal["base_version"] or 0) + 1
+        history = t.job.state.history
+        if not history or history.current.number < version:
+            _set_proposal(job_id, pid, status="pending")
+        elif t.get_spec(version).get("text") == dump_spec(parse_spec(proposal["after"])):
+            changed(job_id)
+            _set_proposal(job_id, pid, status="applied", applied_version=version)
+        else:
+            _set_proposal(job_id, pid, status="stale")
 
     def serialize_spec(fn):
         @wraps(fn)
         def locked(job_id: JobId, *args, **kwargs):
-            with spec_locks[hash(job_id) % len(spec_locks)]:
+            with ws.exclusive(job_id, "spec"):
+                reconcile_apply(job_id)
                 return fn(job_id, *args, **kwargs)
 
         return locked
@@ -238,6 +261,14 @@ def create_app(
         allow_headers=["*"],
     )
     app.state.ws, app.state.runner = ws, runner
+
+    @app.exception_handler(WorkspaceBusy)
+    async def workspace_busy(_: Request, exc: WorkspaceBusy) -> JSONResponse:
+        return JSONResponse(
+            {"detail": "workspace busy", "retry_after": 1},
+            status_code=503,
+            headers={"Retry-After": "1"},
+        )
 
     @app.exception_handler(WorkspaceError)
     async def workspace_error(_: Request, e: WorkspaceError) -> JSONResponse:
@@ -587,7 +618,8 @@ def create_app(
         if name not in UI_TOOLS:
             raise HTTPException(403, f"tool {name!r} is not open to the UI")
         if name in {"edit_spec", "save_spec"}:
-            with spec_locks[hash(job_id) % len(spec_locks)]:
+            with ws.exclusive(job_id, "spec"):
+                reconcile_apply(job_id)
                 return invoke_ui_tool(job_id, name, args)
         return invoke_ui_tool(job_id, name, args)
 
@@ -697,10 +729,18 @@ def create_app(
         finally:
             changed(job_id)
 
+    def chat_messages(job_id: str):
+        meta = ws.read_meta(job_id)
+        if meta.get("applying_proposal"):
+            with ws.exclusive(job_id, "spec"):
+                reconcile_apply(job_id)
+                meta = ws.read_meta(job_id)
+        return meta.get("chat", [])
+
     @app.get("/api/jobs/{job_id}/chat")
     def chat_log(job_id: JobId) -> list[dict]:
         tools(job_id)
-        return ws.read_meta(job_id).get("chat", [])
+        return chat_messages(job_id)
 
     @app.get("/api/jobs/{job_id}/chat/page")
     def chat_page(
@@ -708,7 +748,8 @@ def create_app(
     ) -> dict:
         """Chat messages in chronological order, one page at a time. `before` is a message
         index (cursor from `next_before`); omit it for the newest page."""
-        msgs = ws.read_meta(job_id).get("chat", []) if tools(job_id) else []
+        tools(job_id)
+        msgs = chat_messages(job_id)
         end = len(msgs) if before is None else min(before, len(msgs))
         start = max(0, end - limit)
         return {"messages": msgs[start:end], "total": len(msgs), "next_before": start or None}
@@ -811,6 +852,7 @@ def create_app(
                 f"the spec changed since this proposal (v{now} now, proposed from "
                 f"v{p['base_version']}); ask the co-pilot again",
             )
+        ws.update_meta(job_id, lambda meta: {**meta, "applying_proposal": pid})
         try:
             result = ok(t.save_spec(p["after"], p["note"] or "proposed by the co-pilot"))
         finally:
@@ -834,6 +876,8 @@ def create_app(
 
     def _set_proposal(job_id: str, pid: str, **fields: Any) -> None:
         def upd(m: dict) -> dict:
+            if m.get("applying_proposal") == pid:
+                m.pop("applying_proposal")
             for msg in m.get("chat", []):
                 if (msg.get("proposal") or {}).get("id") == pid:
                     msg["proposal"].update(fields)

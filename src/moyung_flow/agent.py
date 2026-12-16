@@ -282,6 +282,7 @@ class Turn:
     validation: dict | None = None
     grounded: bool = False
     coverage_version: int | None = None
+    quality_recovered: bool = False
 
 
 TURN_DEADLINE_S = 600.0
@@ -395,6 +396,8 @@ class Agent:
                 result["grounded"] = True
                 if role == "quality" and sub.coverage_version is not None:
                     result["coverage_version"] = sub.coverage_version
+                    if sub.quality_recovered:
+                        result["quality_recovered"] = True
             return result
 
         tools["request_run"] = request_run
@@ -725,6 +728,35 @@ class Agent:
                 "Draft valid, belum disimpan dan belum dijalankan. Pilih Apply atau Reject."
             )
 
+    def _recover_quality(self, out: Turn, evidence: Evidence, tag: str, step: int) -> bool:
+        staged = self._staged
+        if (
+            tag not in {"orchestrator", "sub:quality"}
+            or not evidence.draft_checks
+            or not evidence.answer
+            or evidence.spec_version is None
+            or staged is None
+            or staged.working is not None
+            or evidence.spec_version != staged.base_version
+            or self._cancelled()
+        ):
+            return False
+        self.tools.job.reload()
+        current = self.tools.get_spec()
+        if current.get("version") != staged.base_version or current.get("text") != staged.before:
+            return False
+        out.reply = evidence.answer
+        out.grounded = True
+        out.coverage_version = evidence.spec_version
+        if tag == "orchestrator":
+            out.reply += "\nRingkasan model terpotong. Cakupan di atas berasal dari spec tersimpan."
+            self._draft_checks(out)
+            if stream_enabled():
+                self._emit("agent_delta", agent=tag, step=step, text=out.reply, offset=0)
+        out.quality_recovered = out.stopped == "answer"
+        self._emit("agent_text", agent=tag, step=step, text=out.reply[:2000])
+        return True
+
     def _loop(
         self, system: str, messages: list[dict], tools: dict[str, Callable], tag: str
     ) -> Turn:
@@ -749,6 +781,13 @@ class Agent:
         schemas = [tool_schema(fn, name) for name, fn in tools.items()]
         nudged = False
         failures: dict[str, str] = {}
+        recovery_allowed = self._evidence.draft_checks and bool(
+            re.fullmatch(
+                r"(?:(?:tolong|mohon)\s+)?(?:susun|susunkan|buat|buatkan|usulkan)\s+(?:pemeriksaan|cek)\s+(?:semua|seluruh)\s+tabel(?:\s+dan\s+rangkum\s+temuan)?[.!]?",
+                self._evidence.request.strip(),
+                re.IGNORECASE,
+            )
+        )
         proposed = False
         evidence = Evidence(self._evidence.request)
         if self._staged:
@@ -820,6 +859,15 @@ class Agent:
             if getattr(choice, "finish_reason", None) == "length":
                 if tag == "orchestrator" and stream_enabled():
                     self._emit("agent_delta", agent=tag, step=step + 1, reset=True, offset=0)
+                if (
+                    recovery_allowed
+                    and not failures
+                    and not getattr(msg, "tool_calls", None)
+                    and isinstance(msg.content, str)
+                    and msg.content.strip() not in ("", "(no summary)")
+                    and self._recover_quality(out, evidence, tag, step + 1)
+                ):
+                    return out
                 out.stopped, out.reply = "error", "Respons terpotong. Tugas belum selesai."
                 self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
                 return out
@@ -893,6 +941,16 @@ class Agent:
                         "content": json.dumps(result, ensure_ascii=False)[:24_000],
                     }
                 )
+                if recovery_allowed and (
+                    "error" in result
+                    or result.get("ok") is False
+                    or result.get("truncated")
+                    or (
+                        call.name == "get_spec"
+                        and (not self._staged or result.get("text") != self._staged.before)
+                    )
+                ):
+                    recovery_allowed = False
                 evidence.observe(call.name, call.arguments, result)
                 if call.name == "spawn_subagent" and result.get("grounded"):
                     evidence.answer = result["text"]
@@ -921,6 +979,34 @@ class Agent:
                         failures.pop(call.name, None)
                 if call.name in STOP_TOOLS and "error" not in result:
                     stop = "request_run" if call.name == "request_run" else "ask_human"
+            if tag == "orchestrator" and any(
+                c.name == "spawn_subagent" and r.get("quality_recovered")
+                for c, r in zip(calls, results, strict=True)
+            ):
+                if (
+                    not stop
+                    and not failures
+                    and recovery_allowed
+                    and sum(c.name == "spawn_subagent" for c in calls) == 1
+                    and all(
+                        c.name
+                        in {
+                            "spawn_subagent",
+                            "get_spec",
+                            "last_run",
+                            "validate_spec",
+                            "profile_region",
+                        }
+                        for c in calls
+                    )
+                    and self._recover_quality(out, evidence, tag, step + 1)
+                ):
+                    return out
+                out.stopped, out.reply = (
+                    "error",
+                    "Ringkasan terpotong dan bukti belum dapat dikonfirmasi. Usulan belum dibuat.",
+                )
+                return out
             if stop:
                 if failures:
                     out.stopped, out.reply = "error", "\n".join(failures.values())
