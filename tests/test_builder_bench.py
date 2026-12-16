@@ -10,6 +10,7 @@ from scripts.agent_builder_bench import (
     evaluate,
     explorations,
     scripted,
+    triples,
     workflows,
 )
 
@@ -438,3 +439,430 @@ def test_audit_permission_gate(limit):
         explorer_quality=limit != "disabled",
     )
     assert plan.route != "explore_quality"
+
+
+@pytest.mark.parametrize("case", list(triples()), ids=lambda c: c.id)
+def test_three_role_proposal(case):
+    result = evaluate(case, scripted)
+    assert result["ok"] and result["quality"] and result["builder"] and result["loader"]
+    assert [t["agent"] for t in result["trace"] if t["tool"] == "decision"] == [
+        "builder",
+        "quality_loader",
+    ]
+    assert len(result["calls"]) == 2
+    assert "load" not in result["model_decision"]["builder"]["outputs"][case.output]
+
+
+@pytest.mark.parametrize(
+    "issue",
+    [
+        "wrong_table",
+        "mode",
+        "platform",
+        "other_output",
+        "missing",
+        "wrong_step",
+        "run",
+        "stale",
+        "file",
+        "cancel",
+        "malformed",
+        "retry",
+        "other",
+    ],
+)
+def test_three_role_no_partial(tmp_path, issue):
+    import threading
+
+    from moyung_flow.agent import Agent
+    from scripts.agent_builder_bench import workspace
+
+    case = next(triples())
+    tools = workspace(tmp_path, case)
+    cancel = threading.Event()
+    calls = []
+
+    def send(**kw):
+        calls.append(kw)
+        if issue == "other":
+            return answer('{"version":1,"route":"other"}')
+        if len(calls) == 1:
+            return scripted(case, 1)
+        if issue == "file":
+            tools.provider.open(tools.job.state.files[0].id).write_bytes(b"changed")
+        if issue == "stale":
+            spec = case.dataset.spec
+            spec["outputs"]["manual"] = {"input": "raw"}
+            assert (
+                tools.save_spec(json.dumps(spec), "Manual edit during assessment")["version"] == 2
+            )
+        if issue == "cancel":
+            cancel.set()
+        data = json.loads(scripted(case, 2).choices[0].message.content)
+        data["load"].update(
+            {
+                "wrong_table": {"table": "another"},
+                "mode": {"mode": "append"},
+                "platform": {"platform": "bigquery"},
+                "other_output": {"output": "raw"},
+                "run": {"execute": True},
+            }.get(issue, {})
+        )
+        if issue == "wrong_step":
+            data["check"]["table"] = "raw"
+        if issue == "missing":
+            del data["load"]
+        if issue == "malformed" or (issue == "retry" and len(calls) == 2):
+            data["load"] = []
+        return answer(json.dumps(data))
+
+    turn = Agent(
+        tools, "bench", send, builder_quality_loader=True, plan_first=False, cancel=cancel
+    ).turn([], case.prompt)
+    state = tools.job.reload()
+    assert not state.runs and not state.loads and not state.planned and not turn.run_request
+    assert tools.get_spec()["version"] == (2 if issue == "stale" else 1)
+    if issue == "retry":
+        assert turn.proposal and turn.decision_errors and len(calls) == 3
+    else:
+        assert not turn.proposal and not turn.decision_accepted
+
+
+@pytest.mark.parametrize("action", ["apply", "reject"])
+def test_three_role_api(tmp_path, action):
+    from fastapi.testclient import TestClient
+
+    from moyung_flow.api import create_app
+    from scripts.agent_builder_bench import workspace
+
+    case = next(triples())
+    tools = workspace(tmp_path, case)
+    seq = iter([1, 2])
+
+    def complete(**kw):
+        return scripted(case, next(seq))
+
+    with TestClient(
+        create_app(tmp_path / "home", completion=complete, builder_quality_loader=True)
+    ) as client:
+        url = "/api/jobs/bench"
+        response = client.post(url + "/chat", json={"message": case.prompt, "plan_first": False})
+        assert response.status_code == 200
+        proposal = response.json()["proposal"]
+        assert proposal["status"] == "pending"
+        assert client.get(url + "/spec").json()["version"] == 1
+        path = f"{url}/proposals/{proposal['id']}/"
+        assert client.post(path + action).status_code == 200
+        assert client.post(path + "apply").status_code == 409
+        spec = client.get(url + "/spec").json()
+        assert spec["version"] == (2 if action == "apply" else 1)
+        after = json.loads(spec["text"])
+        if action == "apply":
+            assert after["outputs"][case.output]["load"]["table"] == case.destination["table"]
+            assert len(after["checks"]) == 2
+        else:
+            assert case.output not in after["outputs"]
+        state = tools.job.reload()
+        assert not state.runs and not state.planned and not state.loads
+
+
+@pytest.mark.parametrize(
+    "limit",
+    [
+        "disabled",
+        "history",
+        "read_only",
+        "no_tools",
+        "edit_spec",
+        "validate_spec",
+        "node_catalog",
+        "mixed",
+        "conflict",
+    ],
+)
+def test_three_role_permissions(limit):
+    from moyung_flow.evidence import Evidence, RequestScope
+    from moyung_flow.routing import RequestPlan
+
+    prompt = next(triples()).prompt
+    if limit == "mixed":
+        prompt += " Lalu jalankan pipeline."
+    if limit == "conflict":
+        prompt = prompt.replace("load besar", "load lain")
+    evidence = Evidence(prompt)
+    evidence.scope = RequestScope(limit == "read_only", True, limit == "no_tools")
+    tools = dict.fromkeys({"edit_spec", "validate_spec", "node_catalog"} - {limit})
+    plan = RequestPlan.build(
+        evidence,
+        tools,
+        standalone=limit != "history",
+        quality=False,
+        focused=False,
+        builder_quality_loader=limit != "disabled",
+        builder_quality=True,
+    )
+    assert plan.route != "build_quality"
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_three_role_new_run_required(tmp_path, fails):
+    from dataclasses import replace
+
+    from moyung_flow.agent import Agent
+    from scripts.agent_builder_bench import workspace
+
+    case = list(triples())[1]
+    if fails:
+        case = replace(
+            case, minimum=100, prompt=case.prompt.replace("minimal 2 baris", "minimal 100 baris")
+        )
+    tools = workspace(tmp_path, case)
+    seq = iter([1, 2])
+    agent = Agent(
+        tools,
+        "bench",
+        lambda **kw: scripted(case, next(seq)),
+        plan_first=False,
+        builder_quality_loader=True,
+    )
+    proposal = agent.turn([], case.prompt).proposal
+    assert tools.save_spec(proposal["after"], "Approved test proposal")["version"] == 2
+    dest = case.destination
+    request = f"Periksa kualitas run terakhir. Jika layak, rencanakan load {case.output} ke {dest['platform']}"
+
+    def send(**kw):
+        payload = json.loads(kw["messages"][1]["content"])
+        if "checks" in payload:
+            return answer(
+                json.dumps(
+                    {
+                        "version": 2,
+                        "eligible": not fails,
+                        "warnings": [],
+                        "errors": ["rows_kunci_cols"] if fails else [],
+                    }
+                )
+            )
+        return answer(
+            json.dumps(
+                {
+                    "version": 2,
+                    "load": {
+                        "platform": dest["platform"],
+                        "output": case.output,
+                        "database": "",
+                        "schema": "",
+                        "stage": "",
+                    },
+                }
+            )
+        )
+
+    def check():
+        return Agent(tools, "bench", send, quality_loader=True, plan_first=False).turn([], request)
+
+    assert check().requests == 0
+    for cp in ("after_propose_datasets", "after_spec"):
+        tools.approve(cp, "fixture", "")
+    tools.run_pipeline()
+    if not fails:
+        assert check().stopped == "ask_human"
+    assert not tools.job.reload().planned
+    tools.approve("before_load", "fixture", "")
+    result = check()
+    state = tools.job.reload()
+    assert result.grounded and not state.loads
+    if fails:
+        assert state.last_run.status == "partial" and not state.planned
+        assert result.requests == 1 and "rows_kunci_cols" in result.reply
+    else:
+        assert state.planned.ref == "v2" and state.planned.table == dest["table"]
+
+
+@pytest.mark.parametrize("case", list(triples()), ids=lambda c: c.id)
+def test_three_role_single(case):
+    result = evaluate(case, scripted, single=True)
+    assert result["ok"] and result["quality"] and result["builder"] and result["loader"]
+    assert result["mode"] == "builder_quality_loader_single"
+    assert [t["agent"] for t in result["trace"] if t["tool"] == "decision"] == [
+        "builder_quality_loader"
+    ]
+    assert len(result["calls"]) == 1
+    raw = json.loads(result["raw_decision"])
+    assert raw.keys() == {"version", "steps", "outputs", "check", "load"}
+    assert "load" not in raw["outputs"][case.output]
+    assert result["model_decision"]["loader"] == case.destination
+    assert "load" not in result["model_decision"]["builder"]["outputs"][case.output]
+
+
+def test_single_flag_scoped():
+    case = next(workflows())
+    result = evaluate(case, scripted, single=True)
+    assert result["ok"] and len(result["calls"]) == 2
+    assert result["mode"] == "builder_quality"
+
+
+def _single_data(case):
+    data = json.loads(scripted(case, 1).choices[0].message.content)
+    return {
+        **data,
+        "check": {
+            "kind": "row_count",
+            "table": data["steps"][0]["id"],
+            "min": case.minimum,
+            "severity": case.severity,
+        },
+        "load": dict(case.destination),
+    }
+
+
+@pytest.mark.parametrize(
+    "issue",
+    [
+        "wrong_table",
+        "mode",
+        "platform",
+        "other_output",
+        "missing_load",
+        "missing_check",
+        "extra",
+        "run",
+        "version",
+        "wrong_step",
+        "min",
+        "severity",
+        "stale",
+        "file",
+        "cancel",
+        "malformed",
+        "truncated",
+        "tool_call",
+        "retry",
+        "other",
+    ],
+)
+def test_single_no_partial(tmp_path, issue):
+    import threading
+    from types import SimpleNamespace as NS
+
+    from moyung_flow.agent import Agent
+    from scripts.agent_builder_bench import workspace
+
+    case = next(triples())
+    tools = workspace(tmp_path, case)
+    cancel = threading.Event()
+    calls = []
+
+    def send(**kw):
+        calls.append(kw)
+        if issue == "other":
+            return answer('{"version":1,"route":"other"}')
+        if issue == "file":
+            tools.provider.open(tools.job.state.files[0].id).write_bytes(b"changed")
+        if issue == "stale":
+            spec = case.dataset.spec
+            spec["outputs"]["manual"] = {"input": "raw"}
+            assert tools.save_spec(json.dumps(spec), "Manual edit")["version"] == 2
+        if issue == "cancel":
+            cancel.set()
+        data = _single_data(case)
+        data["load"].update(
+            {
+                "wrong_table": {"table": "another"},
+                "mode": {"mode": "append" if case.destination["mode"] == "replace" else "replace"},
+                "platform": {"platform": "bigquery"},
+                "other_output": {"output": "raw"},
+                "run": {"execute": True},
+            }.get(issue, {})
+        )
+        if issue == "wrong_step":
+            data["check"]["table"] = "raw"
+        if issue == "min":
+            data["check"]["min"] += 1
+        if issue == "severity":
+            data["check"]["severity"] = "error" if case.severity == "warn" else "warn"
+        if issue == "version":
+            data["version"] = "1"
+        if issue == "extra":
+            data["run"] = True
+        if issue == "missing_load":
+            del data["load"]
+        if issue == "missing_check":
+            del data["check"]
+        if issue == "malformed" or (issue == "retry" and len(calls) == 1):
+            return answer("{not json")
+        if issue == "truncated":
+            return NS(
+                choices=[
+                    NS(message=NS(content=json.dumps(data), tool_calls=[]), finish_reason="length")
+                ],
+                usage=NS(prompt_tokens=0, completion_tokens=0, total_tokens=0),
+            )
+        if issue == "tool_call":
+            call = NS(id="c", type="function", function=NS(name="run_pipeline", arguments="{}"))
+            return NS(
+                choices=[NS(message=NS(content="", tool_calls=[call]), finish_reason="tool_calls")],
+                usage=NS(prompt_tokens=0, completion_tokens=0, total_tokens=0),
+            )
+        return answer(json.dumps(data))
+
+    turn = Agent(
+        tools,
+        "bench",
+        send,
+        builder_quality_loader=True,
+        builder_quality_loader_single=True,
+        plan_first=False,
+        cancel=cancel,
+    ).turn([], case.prompt)
+    state = tools.job.reload()
+    assert not state.runs and not state.loads and not state.planned and not turn.run_request
+    assert tools.get_spec()["version"] == (2 if issue == "stale" else 1)
+    assert len(calls) <= 2
+    if issue == "retry":
+        assert turn.proposal and turn.decision_errors and len(calls) == 2
+        assert turn.model_decision["loader"] == case.destination
+    else:
+        assert not turn.proposal and not turn.decision_accepted
+
+
+@pytest.mark.parametrize("action", ["apply", "reject"])
+def test_single_api(tmp_path, action):
+    from fastapi.testclient import TestClient
+
+    from moyung_flow.api import create_app
+    from scripts.agent_builder_bench import workspace
+
+    case = next(triples())
+    workspace(tmp_path, case)
+    calls = []
+
+    def complete(**kw):
+        calls.append(kw)
+        return answer(json.dumps(_single_data(case)))
+
+    with TestClient(
+        create_app(
+            tmp_path / "home",
+            completion=complete,
+            builder_quality_loader=True,
+            builder_quality_loader_single=True,
+        )
+    ) as client:
+        url = "/api/jobs/bench"
+        response = client.post(url + "/chat", json={"message": case.prompt, "plan_first": False})
+        assert response.status_code == 200 and len(calls) == 1
+        proposal = response.json()["proposal"]
+        assert proposal["status"] == "pending"
+        assert client.get(url + "/spec").json()["version"] == 1
+        path = f"{url}/proposals/{proposal['id']}/"
+        assert client.post(path + action).status_code == 200
+        assert client.post(path + "apply").status_code == 409
+        spec = client.get(url + "/spec").json()
+        assert spec["version"] == (2 if action == "apply" else 1)
+        if action == "apply":
+            saved = json.loads(spec["text"])
+            load = saved["outputs"][case.output]["load"]
+            assert load["table"] == case.destination["table"]
+            assert load["mode"] == case.destination["mode"]
+            assert len(saved["checks"]) == 2

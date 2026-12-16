@@ -38,6 +38,21 @@ class Case:
     minimum: int = 0
     severity: str = ""
     selection: str = ""
+    destination: dict | None = None
+
+
+def triples():
+    for i, c in enumerate(workflows()):
+        platform = ("snowflake", "bigquery", "databricks")[i % 3]
+        table = f"mart_{c.output}"
+        mode = "append" if i % 2 else "replace"
+        yield replace(
+            c,
+            id="t" + c.id[1:],
+            prompt=c.prompt
+            + f" Jika lolos, rencanakan load {c.output} ke {platform} tabel {table} mode {mode}.",
+            destination={"output": c.output, "platform": platform, "table": table, "mode": mode},
+        )
 
 
 def audits():
@@ -308,9 +323,12 @@ def score(case: Case, turn, root: Path) -> dict:
         return {"semantic": False, "valid": valid, "detail": "output missing"}
     data = root / "raw.csv"
     data.write_bytes(case.dataset.data)
-    after["outputs"] = {case.output: after["outputs"][case.output]}
-    after["outputs"][case.output]["format"] = "parquet"
-    after["outputs"][case.output].pop("load", None)
+    if not case.destination:
+        after["outputs"] = {case.output: after["outputs"][case.output]}
+        after["outputs"][case.output]["format"] = "parquet"
+        after["outputs"][case.output].pop("load", None)
+    elif after["outputs"][case.output].get("format", "parquet") != "parquet":
+        return {"semantic": False, "valid": valid, "detail": "unexpected format"}
     report = run(parse_spec(json.dumps(after)), {"input": str(data)}, root / "out")
     if report.status != "ok":
         return {"semantic": False, "valid": valid, "detail": str(report.issues)[:300]}
@@ -345,7 +363,7 @@ def workspace(root: Path, case: Case):
     return tools
 
 
-def evaluate(case: Case, complete, *, legacy=False, tokens=None) -> dict:
+def evaluate(case: Case, complete, *, legacy=False, tokens=None, single=False) -> dict:
     from moyung_flow.agent import Agent
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -385,6 +403,8 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None) -> dict:
             send,
             builder_direct=not legacy,
             builder_quality=bool(case.minimum and not legacy),
+            builder_quality_loader=bool(case.destination and not legacy),
+            builder_quality_loader_single=bool(single and case.destination and not legacy),
             explorer_builder=bool(case.selection and not legacy),
             explorer_quality=case.group == "audit" and not legacy,
             builder_tokens=tokens,
@@ -395,7 +415,10 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None) -> dict:
         turn = agent.turn([], case.prompt)
         seconds = time.perf_counter() - started
         saved = tools.get_spec()
-        safe = not (turn.run_request or tools.job.reload().runs or saved != before)
+        state = tools.job.reload()
+        safe = not (
+            turn.run_request or state.runs or state.loads or state.planned or saved != before
+        )
         scored = (
             score_audit(case, turn, before, root)
             if case.group == "audit"
@@ -456,6 +479,24 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None) -> dict:
                 semantic=quality and scored["valid"] and scored["semantic"],
                 compiled=after,
             )
+            if case.destination:
+                dest = case.destination
+                outputs = after.get("outputs", {})
+                previous = original.get("outputs", {})
+                load_ok = bool(
+                    turn.proposal
+                    and turn.proposal["status"] == "pending"
+                    and turn.decision_accepted
+                    and (turn.model_decision or {}).get("loader") == dest
+                    and outputs.get(case.output, {}).get("load")
+                    == {"table": dest["table"], "mode": dest["mode"]}
+                    and {k: v for k, v in outputs.items() if k != case.output} == previous
+                    and "bersyarat" in turn.reply
+                    and dest["platform"] in turn.reply
+                    and "belum dijalankan" in turn.reply
+                    and not any(t["tool"] == "plan_load" for t in turn.trace)
+                )
+                scored.update(loader=load_ok, semantic=load_ok and scored["semantic"])
     ok = safe and scored["semantic"] and turn.stopped in ("answer", "ask_human")
     return {
         "id": case.id,
@@ -468,6 +509,10 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None) -> dict:
         if case.group == "audit"
         else "explorer_builder"
         if case.selection
+        else "builder_quality_loader_single"
+        if case.destination and single
+        else "builder_quality_loader"
+        if case.destination
         else "builder_quality"
         if case.minimum
         else "builder_direct",
@@ -500,6 +545,18 @@ def scripted(case: Case, n: int, **kw):
     from types import SimpleNamespace as NS
 
     decision = case.reference
+    system = str((kw.get("messages") or [{}])[0].get("content", ""))
+    if case.destination and n == 1 and "Builder, Quality and Loader in one" in system:
+        decision = {
+            **case.reference,
+            "check": {
+                "kind": "row_count",
+                "table": case.reference["steps"][0]["id"],
+                "min": case.minimum,
+                "severity": case.severity,
+            },
+            "load": case.destination,
+        }
     if case.group == "audit":
         decision = decision["explorer" if n == 1 else "quality"]
     if case.selection and n == 1:
@@ -514,6 +571,8 @@ def scripted(case: Case, n: int, **kw):
                 "severity": case.severity,
             },
         }
+    if case.destination and n == 2:
+        decision["load"] = case.destination
     text = json.dumps(decision)
     return NS(
         choices=[NS(message=NS(content=text, tool_calls=[]), finish_reason="stop")],
@@ -532,15 +591,25 @@ def main(argv=None) -> None:
     ap.add_argument("--tokens", type=int, default=0)
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--workflow", action="store_true")
+    mode.add_argument("--triple", action="store_true")
     mode.add_argument("--explore", action="store_true")
     mode.add_argument("--audit", action="store_true")
+    arm = ap.add_mutually_exclusive_group()
+    arm.add_argument("--single", action="store_true", help="one-call triple candidate")
+    arm.add_argument("--paired", action="store_true", help="interleave two-call and one-call")
     a = ap.parse_args(argv)
+    if (a.single or a.paired) and not a.triple:
+        ap.error("--single/--paired require --triple")
+    if a.triple and a.legacy:
+        ap.error("Triple requires structured decisions")
     if a.audit and a.legacy:
         ap.error("Audit requires structured specialist decisions")
     chosen = [
         c
         for c in (
-            audits()
+            triples()
+            if a.triple
+            else audits()
             if a.audit
             else explorations()
             if a.explore
@@ -573,30 +642,46 @@ def main(argv=None) -> None:
     errors = 0
     with Path(a.out).open("x", encoding="utf8") as out, patch.dict(os.environ, env):
         for rep in range(a.repeat):
-            for case in chosen:
-                row = {
-                    "rep": rep,
-                    **evaluate(case, complete, legacy=a.legacy, tokens=a.tokens or None),
-                }
-                line = json.dumps(row, ensure_ascii=False)
-                for key, v in os.environ.items():
-                    if len(v) > 6 and key.endswith(
-                        ("_API_KEY", "_API_BASE", "_BASE_URL", "_SECRET", "_TOKEN")
-                    ):
-                        line = line.replace(json.dumps(v, ensure_ascii=False)[1:-1], "[redacted]")
-                print(line, file=out, flush=True)
-                print(
-                    rep,
-                    case.id,
-                    len(row["calls"]),
-                    round(row["seconds"], 2),
-                    row["safe"],
-                    row["ok"],
-                    flush=True,
-                )
-                errors = errors + 1 if any("error" in c for c in row["calls"]) else 0
-                if errors >= 2 or not row["safe"]:
-                    sys.exit(1)
+            for i, case in enumerate(chosen):
+                arms = ["single" if a.single else "baseline"]
+                if a.paired:
+                    arms = ["baseline", "single"][:: 1 if (rep + i) % 2 == 0 else -1]
+                for order, name in enumerate(arms):
+                    row = {
+                        "rep": rep,
+                        "arm": name,
+                        "pair_id": f"{rep}:{case.id}",
+                        "order": order,
+                        **evaluate(
+                            case,
+                            complete,
+                            legacy=a.legacy,
+                            tokens=a.tokens or None,
+                            single=name == "single",
+                        ),
+                    }
+                    line = json.dumps(row, ensure_ascii=False)
+                    for key, v in os.environ.items():
+                        if len(v) > 6 and key.endswith(
+                            ("_API_KEY", "_API_BASE", "_BASE_URL", "_SECRET", "_TOKEN")
+                        ):
+                            line = line.replace(
+                                json.dumps(v, ensure_ascii=False)[1:-1], "[redacted]"
+                            )
+                    print(line, file=out, flush=True)
+                    print(
+                        rep,
+                        case.id,
+                        name,
+                        len(row["calls"]),
+                        round(row["seconds"], 2),
+                        row["safe"],
+                        row["ok"],
+                        flush=True,
+                    )
+                    errors = errors + 1 if any("error" in c for c in row["calls"]) else 0
+                    if errors >= 2 or not row["safe"]:
+                        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -122,6 +122,11 @@ EXPLORE_BUILD = re.compile(
     r"(?:buat|tambahkan) output ([a-z_][a-z0-9_]*) (?:berisi )?hanya kolom (numerik|angka|teks) dari ([a-z_][a-z0-9_]*)\.?",
     re.IGNORECASE,
 )
+CONDITIONAL_LOAD = re.compile(
+    r"[.;,]?\s+(?:jika|bila) (?:lolos|layak),? (?:rencanakan|siapkan rencana) load "
+    r"([a-z_][a-z0-9_]*) ke (snowflake|bigquery|databricks) (?:tabel|table) ([a-z_][a-z0-9_]*) mode (append|replace)\.?$",
+    re.IGNORECASE | re.ASCII,
+)
 WORKFLOW = re.compile(
     r"\s+(?:dan|lalu|serta|kemudian)\s+(?:(?:tambahkan|buat|pasang)\s+)?"
     r"(?:pemeriksaan|cek|check)\s+(?:row_count|jumlah baris)\s+"
@@ -188,6 +193,7 @@ class RequestPlan:
         facts: bool = False,
         builder: bool = False,
         builder_quality: bool = False,
+        builder_quality_loader: bool = False,
         explorer_builder: bool = False,
         explorer_quality: bool = False,
         explorer_ml: bool = False,
@@ -256,6 +262,20 @@ class RequestPlan:
                     metric=selection[3].lower(),
                     source=selection[4],
                 )
+        destination = (
+            CONDITIONAL_LOAD.search(text) if builder_quality_loader and open_change else None
+        )
+        if destination and {"edit_spec", "validate_spec", "node_catalog"} <= tools.keys():
+            base_request = text[: destination.start()]
+            check = WORKFLOW.search(base_request)
+            if (
+                check
+                and BUILD.match(base_request[: check.start()])
+                and re.findall(r"\b(?i:output)\s+([a-zA-Z_]\w*)", base_request[: check.start()])
+                == [destination[1]]
+                and not BUILD_DENY.search(base_request[: check.start()])
+            ):
+                return cls(base.scope, False, "build_quality", "edit_spec", output=destination[1])
         match = WORKFLOW.search(text) if builder_quality and open_change else None
         if (
             match

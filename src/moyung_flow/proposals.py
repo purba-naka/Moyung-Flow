@@ -171,7 +171,10 @@ class Staged:
         if name in checks:
             return False
         checks[name] = check
-        return self._stage(json.dumps(spec, ensure_ascii=False), "Builder + Quality")["proposed"]
+        note = "Builder + Quality"
+        if any(o.get("load") for o in patch["outputs"].values()):
+            note += " + Loader (bersyarat)"
+        return self._stage(json.dumps(spec, ensure_ascii=False), note)["proposed"]
 
     def compile_checks(self, raw: str) -> str | None:
         if self.working is not None or not self.before or not isinstance(raw, str):
