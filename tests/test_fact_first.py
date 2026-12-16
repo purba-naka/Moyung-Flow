@@ -347,3 +347,94 @@ def test_hedge_cancel(project):
     turn = agent(tools, slow, fact_hedge=10, cancel=stop).turn([], FILTER)
     slow.release.set()
     assert turn.stopped == "cancelled" and slow.count == 1 and not turn.grounded
+
+
+def prof(metric, value, column=None, fid="F1"):
+    return json.dumps(
+        {"kind": "profile", "file_id": fid, "metric": metric, "column": column, "value": value}
+    )
+
+
+@pytest.mark.parametrize(
+    "prompt,raw,expected",
+    [
+        ("Berapa jumlah baris F1?", prof("rows", 3), "3"),
+        ("How many rows in F1?", prof("rows", 3), "3"),
+        ("Berapa baris duplikat dalam F1? Jawab angka saja.", prof("duplicates", 0), "0"),
+        ("Berapa jumlah nilai unik Item F1?", prof("distinct", 3, "Item"), "3"),
+        ("Berapa rata-rata qty di F1?", prof("mean", 2, "Qty"), "2"),
+        ("Berapa nilai maksimum Qty F1?", prof("max", 3, "Qty"), "3"),
+        ("What is the minimum of Qty in F1?", prof("min", 1, "Qty"), "1"),
+    ],
+)
+def test_profile_one_completion(project, prompt, raw, expected):
+    _, tools = project
+    script = Script(completed(raw))
+    turn = agent(tools, script).turn([], prompt)
+    assert turn.decision_accepted and turn.reply == expected, turn.reply
+    assert len(script.sent) == 1 and "tools" not in script.sent[0]
+    assert [(t["tool"], t["origin"]) for t in turn.trace] == [("profile_region", "host")]
+    assert json.loads(turn.trace[0]["args"]) == {"file": "F1", "ref": "F1"}
+
+
+@pytest.mark.parametrize(
+    "prompt,raw,error",
+    [
+        ("Berapa jumlah baris F1?", prof("rows", 4), "mismatch"),
+        ("Berapa jumlah baris F1?", prof("duplicates", 3), "mismatch"),
+        ("Berapa jumlah baris F1?", prof("rows", "3"), "format"),
+        ("Berapa jumlah baris F1?", prof("rows", True), "format"),
+        ("Berapa jumlah baris F1?", prof("rows", 3, fid="F2"), "mismatch"),
+        ("Berapa jumlah nilai unik Item F1?", prof("distinct", 3, "Qty"), "mismatch"),
+        ("Berapa rata-rata Qty F1?", prof("mean", 2.1, "Qty"), "mismatch"),
+    ],
+)
+def test_profile_wrong_answer_rejected(project, prompt, raw, error):
+    _, tools = project
+    turn = agent(tools, Script(completed(raw))).turn([], prompt)
+    assert turn.decision_errors == [error] and not turn.grounded and turn.stopped == "error"
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    ["Berapa jumlah nilai unik Harga F1?", "Berapa rata-rata Item F1?", "Berapa jumlah baris F9?"],
+)
+def test_profile_unanswerable_skips_model(project, prompt):
+    _, tools = project
+    script = Script()
+    turn = agent(tools, script).turn([], prompt)
+    assert not script.sent and turn.stopped == "error" and not turn.grounded
+
+
+def test_profile_partial_basis_skips_model(project, monkeypatch):
+    _, tools = project
+    original = tools.profile_region
+
+    @wraps(original)
+    def sampled(file, ref, offset=0, budget=24000, depth="quick"):
+        out = original(file, ref, offset, budget, depth)
+        return {**out, "text": out["text"].replace("basis all rows", "basis sample 2 rows")}
+
+    monkeypatch.setattr(tools, "profile_region", sampled)
+    script = Script()
+    assert agent(tools, script).turn([], "Berapa jumlah baris F1?").stopped == "error"
+    assert not script.sent
+
+
+@pytest.mark.parametrize(
+    "prompt", ["Berapa jumlah baris F1 lalu jalankan pipeline?", "Profil F1: berapa rata-rata Qty?"]
+)
+def test_profile_routes_only_exact_requests(project, prompt):
+    _, tools = project
+    script = Script(reply(""))
+    agent(tools, script).turn([], prompt)
+    assert script.sent[0]["messages"][0]["content"] != factual.PROMPT
+
+
+def test_profile_needs_fact_flag(project):
+    _, tools = project
+    script = Script(reply(""))
+    Agent(tools, "m", script, focused_reads=True, plan_first=False).turn(
+        [], "Berapa jumlah baris F1?"
+    )
+    assert "spawn_subagent" in {s["function"]["name"] for s in script.sent[0]["tools"]}

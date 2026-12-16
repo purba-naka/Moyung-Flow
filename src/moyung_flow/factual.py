@@ -17,10 +17,14 @@ PROMPT = (
     "(file_id is the registered ID like F1, not a cell; list all columns)\n"
     'types: {"kind":"types","file_id":"<ID>","columns":[{"name":"<column>","type":"<TYPE>"}]} '
     "(every column in order, type exactly as listed)\n"
+    'profile: {"kind":"profile","file_id":"<ID>","metric":"rows|duplicates|distinct|mean|min|max",'
+    '"column":"<column or null>","value":<number exactly as shown>} '
+    "(rows and duplicates use column null)\n"
     'If the evidence cannot answer, return {"kind":"unknown"}.'
 )
 MAX_EVIDENCE = 12_000
-KINDS = {"filter", "outputs", "csv", "types"}
+KINDS = {"filter", "outputs", "csv", "types", "profile"}
+METRICS = {"rows", "duplicates", "distinct", "mean", "min", "max"}
 
 
 def _pairs(items: list[tuple[str, object]]) -> dict:
@@ -34,6 +38,8 @@ def bundle(kind: str, request: str, result: dict) -> str | None:
     """Compact evidence for the model, or None when it is too large to send whole."""
     if kind in {"csv", "types"}:
         body: dict = {"workbook_map": result["text"]}
+    elif kind == "profile":
+        body = {"profile": result["text"]}
     else:
         spec = json.loads(result["text"])
         body = {
@@ -47,6 +53,38 @@ def bundle(kind: str, request: str, result: dict) -> str | None:
         separators=(",", ":"),
     )
     return text if len(text) <= MAX_EVIDENCE else None
+
+
+def _number(text: str) -> float | None:
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def profile_fact(result: dict, file_id: str, metric: str, column: str) -> dict | None:
+    """The one profile number asked for, or None when the profile cannot state it exactly."""
+    header, *lines = result["text"].splitlines()
+    if not header.startswith(f"{file_id} (") or "basis all rows" not in header:
+        return None
+    value: float | None = None
+    name = None
+    if metric in {"rows", "duplicates"}:
+        found = re.search(
+            r"\b(\d+) data rows\b" if metric == "rows" else r"\bduplicate rows (\d+)\b", header
+        )
+        value = float(found[1]) if found else None
+    else:
+        rows = [m for line in lines if (m := re.match(r"^(.*?): ([A-Z][A-Z0-9_]*)\b(.*)$", line))]
+        hits = [m for m in rows if m[1].casefold() == column.casefold()]
+        if len(hits) != 1:
+            return None
+        name = hits[0][1]
+        found = re.search(rf"\b{metric} (-?[0-9][0-9.eE+-]*)(?:\s|$)", hits[0][3])
+        value = _number(found[1]) if found else None
+    if value is None:
+        return None
+    return {"kind": "profile", "file_id": file_id, "metric": metric, "column": name, "value": value}
 
 
 def expected(kind: str, request: str, result: dict) -> dict | None:
@@ -128,6 +166,21 @@ def check(kind: str, raw: str | None, truth: dict) -> tuple[dict | None, str]:
             return decision, "format"
         pairs = [(r["output"], r["input"]) for r in rows]
         ok = len(pairs) == len(set(pairs)) and sorted(pairs) == truth["mappings"]
+    elif kind == "profile":
+        value = decision.get("value")
+        if (
+            set(decision) != {"kind", "file_id", "metric", "column", "value"}
+            or isinstance(value, bool)
+            or not isinstance(value, int | float)
+        ):
+            return decision, "format"
+        column = decision["column"] or None
+        ok = (
+            decision["file_id"] == truth["file_id"]
+            and decision["metric"] == truth["metric"]
+            and column == truth["column"]
+            and abs(float(value) - truth["value"]) <= 1e-9 * max(1.0, abs(truth["value"]))
+        )
     elif kind == "types":
         cols = decision.get("columns")
         if (
@@ -157,6 +210,9 @@ def render(decision: dict) -> str:
         return decision["condition"]
     if decision["kind"] == "outputs":
         return "\n".join(f"{r['output']} ← {r['input']}" for r in decision["mappings"])
+    if decision["kind"] == "profile":
+        value = decision["value"]
+        return str(int(value)) if float(value).is_integer() else str(value)
     if decision["kind"] == "types":
         return ", ".join(f"{c['name']} {c['type']}" for c in decision["columns"])
     return f"Nama: {decision['filename']}; ID: {decision['file_id']}; " + ", ".join(

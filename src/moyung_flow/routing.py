@@ -53,6 +53,54 @@ MIXED = re.compile(
 )
 
 
+TAIL = r"(?:\?|\.)?(?:\s*(?:jawab angka saja|answer with the number only)[.!]?)?"
+WHERE = r"(?:\s+(?:di|pada|dalam|in|of|for))?\s+(F\d+)"
+PROFILE = [
+    (
+        "rows",
+        re.compile(
+            rf"(?:berapa (?:jumlah )?baris(?: data)?|how many (?:data )?rows){WHERE}{TAIL}",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "duplicates",
+        re.compile(
+            rf"(?:berapa (?:jumlah )?baris duplikat|how many duplicate rows){WHERE}{TAIL}",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "distinct",
+        re.compile(
+            rf"(?:berapa (?:jumlah )?nilai unik(?: kolom)?|how many distinct values (?:of|in)(?: column)?) (.+?){WHERE}{TAIL}",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "mean",
+        re.compile(
+            rf"(?:berapa (?:nilai )?rata-rata(?: kolom)?|what is the mean of(?: column)?) (.+?){WHERE}{TAIL}",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "min",
+        re.compile(
+            rf"(?:berapa (?:nilai )?minimum(?: kolom)?|what is the minimum of(?: column)?) (.+?){WHERE}{TAIL}",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "max",
+        re.compile(
+            rf"(?:berapa (?:nilai )?maksimum(?: kolom)?|what is the maximum of(?: column)?) (.+?){WHERE}{TAIL}",
+            re.IGNORECASE,
+        ),
+    ),
+]
+
+
 @dataclass(frozen=True)
 class RequestPlan:
     scope: RequestScope
@@ -60,10 +108,20 @@ class RequestPlan:
     route: str = "orchestrator"
     tool: str | None = None
     file_id: str = ""
+    kind: str = ""
+    metric: str = ""
+    column: str = ""
 
     @classmethod
     def build(
-        cls, evidence: Evidence, tools: dict, *, standalone: bool, quality: bool, focused: bool
+        cls,
+        evidence: Evidence,
+        tools: dict,
+        *,
+        standalone: bool,
+        quality: bool,
+        focused: bool,
+        facts: bool = False,
     ) -> RequestPlan:
         base = cls(evidence.scope, bool(evidence.intent or evidence.quality))
         text = evidence.request.strip()
@@ -71,6 +129,21 @@ class RequestPlan:
             return base
         if quality and evidence.draft_checks and "get_spec" in tools:
             return cls(base.scope, True, "quality", "get_spec")
+        if focused and facts and not evidence.intent and "profile_region" in tools:
+            for metric, pattern in PROFILE:
+                if match := pattern.fullmatch(text):
+                    groups = match.groups()
+                    column = groups[0].strip() if len(groups) == 2 else ""
+                    return cls(
+                        base.scope,
+                        True,
+                        "explorer",
+                        "profile_region",
+                        groups[-1].upper(),
+                        "profile",
+                        metric,
+                        column,
+                    )
         if not focused or not evidence.intent:
             return base
         patterns = {
@@ -89,7 +162,9 @@ class RequestPlan:
             else ("builder", "get_spec")
         )
         file_id = re.findall(r"F\d+", text, re.IGNORECASE)[-1].upper() if role == "explorer" else ""
-        return cls(base.scope, True, role, tool, file_id) if tool in tools else base
+        if tool not in tools:
+            return base
+        return cls(base.scope, True, role, tool, file_id, evidence.intent)
 
     def accepts_arguments(self, arguments: str) -> bool:
         try:

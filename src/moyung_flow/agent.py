@@ -654,6 +654,7 @@ class Agent:
                 and 0 < len(self._staged.before) <= 12000
             ),
             focused=self.focused_reads,
+            facts=self.evidence_first_facts,
         )
         brief = self._brief() if brief_enabled() and not self._plan.tool else ""
         if brief:
@@ -852,12 +853,12 @@ class Agent:
         plan: RequestPlan,
         tools: dict[str, Callable],
         evidence: Evidence,
-        version: int | None,
         out: Turn,
     ) -> Turn:
         """Host reads the one allowlisted piece of evidence, the model answers once, and the
         answer is shown only if it matches that evidence and the evidence is still current."""
-        tag, kind = "orchestrator", evidence.intent
+        tag, kind = "orchestrator", plan.kind
+        version = self.tools.job.reload().version
 
         def stop(reason: Literal["error", "cancelled"], text: str) -> Turn:
             out.stopped = "cancelled" if self._cancelled() else reason
@@ -877,7 +878,11 @@ class Agent:
 
         if self._cancelled():
             return stop("cancelled", "")
-        args = json.dumps({"file": plan.file_id} if plan.file_id else {})
+        args = json.dumps(
+            {"file": plan.file_id, "ref": plan.file_id}
+            if kind == "profile"
+            else ({"file": plan.file_id} if plan.file_id else {})
+        )
         result = _invoke(tools, plan.tool, args)
         out.trace.append(
             {
@@ -900,7 +905,12 @@ class Agent:
         ):
             return stop("error", "Bukti tidak lengkap. Baca ulang data.")
         evidence.observe(plan.tool, args, result)
-        truth = factual.expected(kind, evidence.request, result) if evidence.complete_fact else None
+        if kind == "profile":
+            truth = factual.profile_fact(result, plan.file_id, plan.metric, plan.column)
+        else:
+            truth = (
+                factual.expected(kind, evidence.request, result) if evidence.complete_fact else None
+            )
         payload = factual.bundle(kind, evidence.request, result) if truth else None
         if truth is None or payload is None or not fresh():
             return stop(
@@ -1017,7 +1027,7 @@ class Agent:
         focused = plan.route in {"builder", "explorer"}
         direct = plan.route == "quality" and "get_spec" in tools
         if focused and self.evidence_first_facts and tag == "orchestrator":
-            return self._fact_first(plan, tools, evidence, initial_state_version, out)
+            return self._fact_first(plan, tools, evidence, out)
         if direct:
             snapshot = {"version": self._staged.base_version, "text": self._staged.before}
             evidence.observe("get_spec", "{}", snapshot)
