@@ -949,3 +949,34 @@ def test_http_timing_isolated():
     (record,) = row["calls"][0]["http"]
     assert record.keys() == {"connect_tcp", "start_tls", "receive_response_headers", "send_seconds"}
     assert all(isinstance(v, float) and v >= 0 for v in record.values())
+
+
+@pytest.mark.parametrize("issue", ["ok", "length", None, "refusal", "tool_calls", "disconnect"])
+def test_bench_stream(issue):
+    def complete(case, n, **kw):
+        assert kw["stream"] and kw["stream_options"] == {"include_usage": True}
+        text = scripted(case, n, **kw).choices[0].message.content
+        for part in [None, text[:10], text[10:]]:
+            delta = NS(content=part)
+            yield NS(choices=[NS(delta=delta, finish_reason=None)])
+        if issue == "disconnect":
+            raise TimeoutError
+        delta = NS(content=None, refusal=issue == "refusal", tool_calls=issue == "tool_calls")
+        yield NS(choices=[NS(delta=delta, finish_reason="stop" if issue == "ok" else issue)])
+        yield NS(choices=[], usage=NS(prompt_tokens=31, completion_tokens=15, total_tokens=46))
+
+    row = evaluate(next(triples()), complete, single=True, streaming=True)
+    (call,) = row["calls"]
+    assert row["safe"] and row["ok"] is (issue == "ok")
+    assert call["text_chunks"] == 2 and json.loads(call["text"])["load"]
+    assert (
+        0
+        <= call["first_text_seconds"]
+        <= call["last_text_seconds"]
+        <= call["seconds"]
+        <= row["seconds"]
+    )
+    if issue == "ok":
+        assert call["text"] == row["raw_decision"] and call["completion_tokens"] == 15
+    else:
+        assert not row["proposal"]

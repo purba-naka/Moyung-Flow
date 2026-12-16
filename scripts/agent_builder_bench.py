@@ -412,7 +412,39 @@ def timed_http():
         yield
 
 
-def evaluate(case: Case, complete, *, legacy=False, tokens=None, single=False, hedge=None) -> dict:
+def collect_stream(chunks, entry, started):
+    from types import SimpleNamespace as NS
+
+    text = []
+    usage = finish = None
+    entry.update(first_text_seconds=None, last_text_seconds=None, text_chunks=0)
+    try:
+        for chunk in chunks:
+            usage = getattr(chunk, "usage", None) or usage
+            for choice in chunk.choices:
+                delta = choice.delta
+                if getattr(choice, "index", 0) != 0 or finish is not None:
+                    raise ValueError("unexpected choice")
+                if any(getattr(delta, k, None) for k in ("tool_calls", "function_call", "refusal")):
+                    raise ValueError("unexpected action or refusal")
+                if delta.content:
+                    now = time.perf_counter() - started
+                    if not text:
+                        entry["first_text_seconds"] = now
+                    text.append(delta.content)
+                    entry.update(last_text_seconds=now, text_chunks=len(text))
+                finish = choice.finish_reason
+    finally:
+        entry.update(text="".join(text), finish=finish)
+        if callable(getattr(chunks, "close", None)):
+            chunks.close()
+    message = NS(content=entry["text"], tool_calls=[])
+    return NS(choices=[NS(message=message, finish_reason=finish)], usage=usage)
+
+
+def evaluate(
+    case: Case, complete, *, legacy=False, tokens=None, single=False, hedge=None, streaming=False
+) -> dict:
     from moyung_flow.agent import Agent
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -433,7 +465,11 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None, single=False, h
             started = time.perf_counter()
             token = _timings.set(entry.setdefault("http", []))
             try:
+                if streaming:
+                    kw.update(stream=True, stream_options={"include_usage": True})
                 r = complete(case, n, **kw)
+                if streaming:
+                    r = collect_stream(r, entry, started)
             except Exception as exc:
                 entry.update(error=type(exc).__name__, seconds=time.perf_counter() - started)
                 raise
@@ -447,8 +483,8 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None, single=False, h
                 actions=[
                     (v.function.name, v.function.arguments) for v in c.message.tool_calls or []
                 ],
-                prompt_tokens=getattr(usage, "prompt_tokens", 0),
-                completion_tokens=getattr(usage, "completion_tokens", 0),
+                prompt_tokens=getattr(usage, "prompt_tokens", None),
+                completion_tokens=getattr(usage, "completion_tokens", None),
                 seconds=time.perf_counter() - started,
             )
             return r
@@ -681,8 +717,12 @@ def main(argv=None) -> None:
     arm = ap.add_mutually_exclusive_group()
     arm.add_argument("--single", action="store_true", help="one-call triple candidate")
     arm.add_argument("--paired", action="store_true", help="interleave two-call and one-call")
-    ap.add_argument("--hedge", type=float)
+    experiment = ap.add_mutually_exclusive_group()
+    experiment.add_argument("--hedge", type=float)
+    experiment.add_argument("--stream-paired", action="store_true")
     a = ap.parse_args(argv)
+    if a.stream_paired and not (a.paired and a.live > 0):
+        ap.error("--stream-paired requires --triple --paired --live")
     if a.hedge is not None and not (a.paired and math.isfinite(a.hedge) and a.hedge > 0):
         ap.error("positive --hedge requires --triple --paired")
     if (a.single or a.paired) and not a.triple:
@@ -722,7 +762,7 @@ def main(argv=None) -> None:
                 max_completion_tokens=a.tokens or 512,
                 timeout=30,
                 num_retries=0,
-                stream=False,
+                stream=kw.get("stream", False),
             )
             return raw(**kw)
 
@@ -733,11 +773,13 @@ def main(argv=None) -> None:
                 arms = ["single" if a.single else "baseline"]
                 if a.paired:
                     arms = ["single", "hedged"] if a.hedge else ["baseline", "single"]
+                    if a.stream_paired:
+                        arms = ["single", "stream"]
                     if (rep + i) % 2:
                         arms.reverse()
                 for order, name in enumerate(arms):
                     with contextlib.ExitStack() as stack:
-                        if a.live and a.hedge:
+                        if a.live and (a.hedge or a.stream_paired):
                             stack.enter_context(timed_http())
                             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
                             stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
@@ -752,6 +794,7 @@ def main(argv=None) -> None:
                                 legacy=a.legacy,
                                 tokens=a.tokens or None,
                                 single=name != "baseline",
+                                streaming=name == "stream",
                                 hedge=a.hedge if name == "hedged" else None,
                             ),
                         }
