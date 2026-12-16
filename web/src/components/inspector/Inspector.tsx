@@ -156,6 +156,7 @@ function NodeDetail(p: Props & { node: ApiNode }) {
         </div>
       )}
       {stat?.note && <div className="col-span-full text-xs text-t2">{stat.note}</div>}
+      <NodeFacts node={node} view={p.view} hasStat={!!stat} />
       <Fold id="config" title="Konfigurasi" wide focus={focus} section="config">
         {step && info
           ? <NodeForm key={node.id} step={step} info={info} onSave={onSave} onDirtyChange={p.onDirtyChange} />
@@ -165,6 +166,28 @@ function NodeDetail(p: Props & { node: ApiNode }) {
       {node.kind !== 'check' && <ProfileSection node={node} report={report} checksOn={p.checksOn} />}
       <Fold id="run" title="Eksekusi terakhir (pipeline)" wide defaultOpen={false} focus={focus} section="run"><RunBody report={report} lastRun={p.lastRun} /></Fold>
     </CardGrid>
+  )
+}
+
+/**
+ * What the node on the canvas no longer spells out: columns, share of rows dropped and duration (an
+ * output's file is in its profile section). Steps and sources already have the statistics tiles above; they only add
+ * the dropped share. Nothing is shown that the run did not report.
+ */
+function NodeFacts({ node, view, hasStat }: { node: ApiNode; view?: FlowNodeType; hasStat: boolean }) {
+  const d = view?.data
+  const items: [string, ReactNode][] = []
+  if (!hasStat && d?.rows != null) items.push([node.kind === 'check' ? 'baris bermasalah' : 'baris', fmtNum(d.rows)])
+  if (d?.delta?.dropped) items.push(['dibuang', d.delta.dropped])
+  if (!hasStat && d?.metrics?.columns != null) items.push(['kolom', String(d.metrics.columns)])
+  if (!hasStat && d?.metrics?.seconds != null) items.push(['durasi', fmtDur(d.metrics.seconds)])
+  if (!items.length) return null
+  return (
+    <dl className="col-span-full m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-body" aria-label="Hasil eksekusi node">
+      {items.map(([k, v]) => (
+        <div key={k} className="contents"><dt className="text-t3">{k}</dt><dd className="m-0 text-t1 tabular-nums">{v}</dd></div>
+      ))}
+    </dl>
   )
 }
 

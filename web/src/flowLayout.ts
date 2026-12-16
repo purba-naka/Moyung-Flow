@@ -6,7 +6,7 @@ import { fmtNum } from './lib'
 import { summarize } from './nodeSummary'
 
 export const NODE_W = 208
-export const NODE_H: Record<FlowNodeDensity, number> = { compact: 56, detailed: 132 }
+export const NODE_H: Record<FlowNodeDensity, number> = { compact: 32, detailed: 84 }
 
 const COL_W = 320
 const ROW_H = 124

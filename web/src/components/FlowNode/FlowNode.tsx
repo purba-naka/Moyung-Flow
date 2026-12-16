@@ -1,40 +1,51 @@
 import { Handle, NodeToolbar, Position } from '@xyflow/react'
-import { ArrowRight, Bot, ListTree, SlidersHorizontal, Timer } from 'lucide-react'
+import { Bot, ListTree, SlidersHorizontal } from 'lucide-react'
 import { memo, useContext } from 'react'
 import { fmtDur, fmtNum } from '../../lib'
-import { NodeIcon, StatusIcon } from './icons'
-import { KIND_LABEL } from '../../labels'
+import { TXT } from '../../labels'
+import { BaseNode, NodeStatusIndicator } from './BaseNode'
+import { NodeIcon } from './icons'
 import { CATEGORY_LABEL, NodeActions, STATUS_LABEL } from './meta'
 import type { FlowNodeProps } from './types'
 
-const INPUT_TOP: Record<0 | 1 | 2, readonly string[]> = { 0: [], 1: ['50%'], 2: ['38%', '66%'] }
+/** Handles sit at a fixed distance from the top, so edges between aligned nodes stay straight. */
+export const HANDLE_TOP = 15
+const INPUT_TOP: Record<0 | 1 | 2, readonly number[]> = { 0: [], 1: [HANDLE_TOP], 2: [HANDLE_TOP - 6, HANDLE_TOP + 6] }
 
+/** Only these states are spelled out on the node; a finished node is just its icon. */
+const SPELLED = new Set(['failed', 'running', 'blocked', 'waiting', 'idle'])
 
 /**
- * FlowNode
- *
- * One table of the pipeline. Compact: identity + state. Detailed: adds the config summary and,
- * when a run reported them, rows in/out, columns and duration. Below ~55% zoom the canvas hides the
- * secondary text (flow.css `.lod`); node size never changes, so nothing jumps.
+ * FlowNode: at most three lines.
+ *   1. icon, name, status icon
+ *   2. what it does (config rule, or the problem when there is one)
+ *   3. rows, rows dropped, duration; or the state when there is no result
+ * Everything else (columns, percentages, file names) lives in the Detail panel.
+ * Below ~55% zoom the canvas hides lines 2 and 3 (flow.css `.lod`); node size never changes.
  */
 function FlowNodeImpl({ id, data, selected }: FlowNodeProps) {
   const { label, detail, rows, inputs = 1, outputs = 1, metrics, dim, rel, lines = [], delta } = data
   const category = data.category ?? 'step'
   const subkind = (data.subkind ?? '').toLowerCase()
   const status = data.status ?? 'idle'
-  const detailed = data.density === 'detailed'
+  const density = data.density === 'compact' ? 'compact' : 'detailed'
   const act = useContext(NodeActions)
-  const rowsText = fmtNum(rows)
-  const kindText = `${CATEGORY_LABEL[category]}${subkind && subkind !== category ? ` · ${subkind}` : ''}`
-  const shortKind = category === 'step' && subkind ? (KIND_LABEL[subkind] ?? subkind.replace(/_/g, ' ')) : CATEGORY_LABEL[category]
   const issue = lines.find((l) => l.tone === 'error' || l.tone === 'warn')
-  const summaryLine = lines.find((l) => l !== issue && l.tone !== 'ok')
+  const what = (issue ?? lines.find((l) => l.tone !== 'ok'))?.text.replace(new RegExp(`^${TXT.condition}: `), '')
+  const dropped = delta && delta.from > delta.to ? `-${fmtNum(delta.from - delta.to)}` : ''
+  const facts = [rows != null && (category === 'check' ? TXT.badRows(fmtNum(rows)) : `${fmtNum(rows)} ${TXT.rowsUnit}`), dropped, metrics?.seconds != null && fmtDur(metrics.seconds)].filter(Boolean)
+  const spelled = SPELLED.has(status) ? STATUS_LABEL[status] : ''
   const relText = rel === 'up' ? 'hulu' : rel === 'down' ? 'hilir' : ''
-  const summary = [kindText, label, STATUS_LABEL[status], rowsText && `${rowsText} baris`].filter(Boolean).join(', ')
+  const kindText = `${CATEGORY_LABEL[category]}${subkind && subkind !== category ? ` · ${subkind}` : ''}`
+  const summary = [kindText, label, STATUS_LABEL[status], rows != null && `${fmtNum(rows)} ${TXT.rowsUnit}`].filter(Boolean).join(', ')
 
   return (
-    <div
-      className={`fnode c-${category} st-${status}${selected ? ' sel' : ''}${dim && !selected ? ' st-dim' : ''}${rel ? ` r-${rel}` : ''}`}
+    <BaseNode
+      status={status}
+      density={density}
+      selected={selected}
+      dim={dim}
+      rel={rel}
       data-category={category}
       role="group"
       aria-label={summary}
@@ -52,42 +63,23 @@ function FlowNodeImpl({ id, data, selected }: FlowNodeProps) {
       {INPUT_TOP[inputs].map((top, i) => (
         <Handle key={i} id={`in-${i}`} type="target" position={Position.Left} style={{ top }} />
       ))}
-      <div className="row1">
-        <span className="ico"><NodeIcon category={category} subkind={subkind} /></span>
-        <div className="titles">
-          <div className="head">
-            <span className="kind">{shortKind}</span>
-            {relText && <span className="rel">{relText}</span>}
-            <span className="badge" aria-hidden={!rowsText}>
-              {rowsText && !detailed && <span className="n">{rowsText}</span>}
-              <StatusIcon status={status} label={STATUS_LABEL[status]} />
-              {detailed && status !== 'idle' && <span className="st">{STATUS_LABEL[status]}</span>}
-            </span>
-          </div>
-          <div className="id" title={label}>{label}</div>
-        </div>
+      <div className="nhead">
+        <span className="nico"><NodeIcon category={category} subkind={subkind} /></span>
+        <span className="nname" title={label}>{label}</span>
+        {relText && <span className="rel">{relText}</span>}
+        <NodeStatusIndicator status={status} />
       </div>
-      {detailed && (
+      {density === 'detailed' && (
         <div className="more">
-          {summaryLine && <div className="line" title={summaryLine.text}>{summaryLine.text}</div>}
-          {issue && <div className={`line t-${issue.tone}`} title={issue.text}>{issue.text}</div>}
-          {delta ? (
-            <div className="delta" title={`${fmtNum(delta.from)} → ${fmtNum(delta.to)}${delta.dropped ? ` (${delta.dropped})` : ''}`}>
-              <span>{fmtNum(delta.from)}</span><ArrowRight className="arrow" aria-hidden /><span>{fmtNum(delta.to)}</span>
-              {delta.dropped && <span className="drop">{delta.dropped}</span>}
-            </div>
-          ) : rowsText ? (
-            <div className="delta"><span>{rowsText}</span><span className="unit">baris</span></div>
-          ) : null}
-          <div className="foot">
-            {metrics?.columns != null && <span>{metrics.columns} kolom</span>}
-            {metrics?.seconds != null && <span className="inline-flex items-center gap-1"><Timer className="size-3" aria-hidden />{fmtDur(metrics.seconds)}</span>}
-            {metrics?.columns == null && metrics?.seconds == null && <span>belum ada data run</span>}
+          <div className={issue?.tone === 'error' ? 'nline t-error' : issue ? 'nline t-warn' : 'nline'} title={what}>{what ?? CATEGORY_LABEL[category]}</div>
+          <div className="nline nfacts">
+            {spelled && <span className={`nstate s-${status}`}>{spelled}</span>}
+            {facts.map((f, i) => <span key={i} className="num">{f}</span>)}
           </div>
         </div>
       )}
-      {outputs > 0 && <Handle id="out" type="source" position={Position.Right} />}
-    </div>
+      {outputs > 0 && <Handle id="out" type="source" position={Position.Right} style={{ top: HANDLE_TOP }} />}
+    </BaseNode>
   )
 }
 

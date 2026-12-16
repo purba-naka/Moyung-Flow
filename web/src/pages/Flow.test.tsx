@@ -393,14 +393,15 @@ describe('FlowPage redesign', () => {
   it('detailed nodes show only what the run reported; compact hides it and persists the choice', async () => {
     const { user } = setup()
     const clean = await screen.findByLabelText(/clean/)
-    expect(within(clean).getByText('kondisi: nilai > 0')).toBeInTheDocument()
-    expect(within(clean).getByText('−2 baris (10,5%)')).toBeInTheDocument()
-    expect(within(clean).getByText('2 kolom')).toBeInTheDocument()
-    expect(within(clean).getByText('Saring')).toBeInTheDocument()
+    expect(within(clean).getByText('nilai > 0')).toBeInTheDocument()
+    expect(within(clean).getByText('17 baris')).toBeInTheDocument()
+    expect(within(clean).getByText('-2')).toBeInTheDocument()
+    expect(within(clean).queryByText('2 kolom')).toBeNull()
+    expect(within(clean).queryByText(/10,5%/)).toBeNull()
     const src = screen.getByLabelText('Sumber · csv, rkap, Berhasil, 19 baris')
-    expect(within(src).getAllByText('19').length).toBeGreaterThan(0)
+    expect(within(src).getByText('19 baris')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Detail node' }))
-    expect(within(await screen.findByLabelText(/clean/)).queryByText('kondisi: nilai > 0')).toBeNull()
+    expect(within(await screen.findByLabelText(/clean/)).queryByText('nilai > 0')).toBeNull()
     expect(localStorage.getItem('flow-density')).toBe('compact')
     expect(screen.getByRole('button', { name: 'Detail node' })).toHaveAttribute('aria-pressed', 'false')
   })
@@ -481,6 +482,16 @@ describe('FlowPage redesign', () => {
     expect(screen.getByRole('cell', { name: 'nilai' })).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('Sumber · csv, rkap, Berhasil, 19 baris'))
     expect(await screen.findByText('Eksekusi terakhir tidak melaporkan schema untuk node ini.')).toBeInTheDocument()
+  })
+
+  it('what the node no longer shows is in Detail: columns, share dropped, duration', async () => {
+    setup()
+    fireEvent.click(await screen.findByLabelText(/Validasi, pos/))
+    const list = await screen.findByLabelText('Hasil eksekusi node')
+    expect(within(list).getByText('baris bermasalah')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText(/clean/))
+    expect(await screen.findByText('dibuang')).toBeInTheDocument()
+    expect(screen.getByText(/10,5%/)).toBeInTheDocument()
   })
 
   it('long schemas are cut to 8 columns until asked for', async () => {

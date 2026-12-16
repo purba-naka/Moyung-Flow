@@ -54,8 +54,8 @@ export function NodeSearch({ nodes, onPick }: { nodes: FlowNodeType[]; onPick: (
   if (!open) {
     return (
       <Tip content={<>Cari node menurut nama, jenis, atau file <Kbd>/</Kbd></>} side="bottom">
-        <Button ref={trigger} variant="outline" size="md" className="w-56 justify-start text-t3 shadow-[var(--shadow-pop)]" onClick={show}>
-          <Search />Cari node<span className="ml-auto font-mono text-caption text-t3 tabular-nums">{nodes.length}</span>
+        <Button ref={trigger} variant="outline" size="icon-md" className="bg-surface text-t2 shadow-[var(--shadow-pop)]" onClick={show}>
+          <Search /><span className="sr-only">Cari node ({nodes.length})</span>
         </Button>
       </Tip>
     )

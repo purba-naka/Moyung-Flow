@@ -1,4 +1,5 @@
-export { FlowNode } from './FlowNode'
+export { BaseNode, NodeStatusIndicator } from './BaseNode'
+export { FlowNode, HANDLE_TOP } from './FlowNode'
 export { NodeIcon, StatusIcon } from './icons'
 export { CATEGORY_LABEL, NodeActions, STATUS_LABEL } from './meta'
 export type { NodeAction } from './meta'

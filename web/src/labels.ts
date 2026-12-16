@@ -60,6 +60,7 @@ export const TXT = {
   badRows: (n: string) => `${n} baris bermasalah`,
   gate: (names: string) => `validasi ${names} gagal`,
   condition: 'kondisi',
+  rowsUnit: 'baris',
   sheet: 'lembar',
 }
 

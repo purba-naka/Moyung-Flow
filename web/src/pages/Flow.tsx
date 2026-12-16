@@ -267,7 +267,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
 
   const sep = <span className="mx-1 h-4 w-px flex-none bg-border max-sm:hidden" aria-hidden />
   const toolbar = (
-    <div className="absolute top-3 right-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-panel border border-border-strong bg-surface p-1 shadow-[var(--shadow-pop)] max-md:static max-md:order-first max-md:max-w-none max-md:flex-none max-md:flex-wrap max-md:justify-end max-md:rounded-none max-md:border-0 max-md:border-b max-md:shadow-none" role="toolbar" aria-label="Aksi workflow">
+    <div className="absolute top-3 right-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-panel border border-border-strong bg-surface p-1 shadow-[var(--shadow-pop)] max-md:static max-md:order-first max-md:max-w-none max-md:flex-none max-md:flex-wrap max-md:justify-end max-md:rounded-none max-md:border-0 max-md:border-b max-md:shadow-none" role="toolbar" aria-label="Perintah workflow">
       <WorkflowStatus job={job} level={last ? lastLevel : undefined} />
       {laid.nodes.length > 0 && (
         <>
@@ -334,7 +334,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                 >
                   <FitOnChange deps={[density, laid.nodes.length, layoutTick, Object.keys(dims).length]} />
                   <CanvasKeys />
-                  <Panel position="top-left" className="!m-3">
+                  <Panel position="top-left" className="!z-20 !m-3">
                     <NodeSearch nodes={laid.nodes} onPick={pickNode} />
                   </Panel>
                   <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--grid-dot)" />

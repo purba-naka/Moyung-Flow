@@ -13,7 +13,7 @@ import { TooltipProvider } from './ui/tooltip'
 
 function renderNode(data: FlowNodeData, selected = false) {
   const props = { id: 'n1', data, selected, type: 'flow', dragging: false, zIndex: 0, isConnectable: false, positionAbsoluteX: 0, positionAbsoluteY: 0 } as unknown as FlowNodeProps
-  return render(<ReactFlowProvider><FlowNode {...props} /></ReactFlowProvider>)
+  return render(<TooltipProvider><ReactFlowProvider><FlowNode {...props} /></ReactFlowProvider></TooltipProvider>)
 }
 
 describe('FlowNode', () => {
@@ -44,38 +44,72 @@ describe('FlowNode', () => {
   })
 
   it.each([
-    [true, 'failed', ['sel', 'st-failed', 'c-check']],
-    [false, 'blocked', ['st-blocked', 'c-check']],
+    [true, 'failed', ['sel', 'st-failed', 'detailed']],
+    [false, 'blocked', ['st-blocked', 'detailed']],
   ] as const)('selected=%s status=%s has classes %j', (selected, status, classes) => {
     renderNode({ kind: 'check', category: 'check', label: 'nn', status }, selected)
     const el = screen.getByRole('group')
     for (const c of classes) expect(el).toHaveClass(c)
+    expect(el).toHaveAttribute('data-category', 'check')
     if (!selected) expect(el).not.toHaveClass('sel')
   })
 
-  it('shows id, summary lines (each with a full-text tooltip), title and rows', () => {
-    renderNode({
-      kind: 'step', category: 'step', subkind: 'group_by', label: 'agg', detail: 'kelompok: unit', rows: 5000, status: 'ok', density: 'detailed',
-      lines: [{ text: 'kelompok: unit' }, { text: '465 null dibuang (dari 2.212)', tone: 'warn' }],
-      delta: { from: 163, to: 158, dropped: '−5 baris (3,1%)' },
-    })
-    const el = screen.getByRole('group')
-    expect(el).toHaveAttribute('title', 'agg: kelompok: unit')
-    expect(within(el).getByText('agg')).toBeInTheDocument()
-    expect(within(el).getByText('Kelompok')).toBeInTheDocument()
-    expect(within(el).getByText('kelompok: unit')).toHaveAttribute('title', 'kelompok: unit')
-    expect(within(el).getByText('465 null dibuang (dari 2.212)')).toHaveClass('t-warn')
-    // Detailed nodes show rows as the in → out delta; the bare row count is the compact header's.
-    expect(within(el).queryByText('5.000')).toBeNull()
-    expect(within(el).getByText('163')).toBeInTheDocument()
-    expect(within(el).getByText('158')).toBeInTheDocument()
-    expect(within(el).getByText('−5 baris (3,1%)')).toBeInTheDocument()
+  it('every type shares one shell: no per-type class, no accent or header tint', () => {
+    for (const category of ['source', 'step', 'check', 'output', 'load', 'ml'] as const) {
+      const { unmount } = renderNode({ kind: category, category, label: category })
+      const el = screen.getByRole('group')
+      expect([...el.classList].sort()).toEqual(['detailed', 'fnode', 'st-idle'])
+      unmount()
+    }
   })
 
-  it('shows no rows-in/out block when the count did not change, and the header names the kind in Indonesian', () => {
-    renderNode({ kind: 'step', category: 'step', subkind: 'filter', label: 'f', status: 'ok', density: 'detailed', lines: [{ text: 'kondisi: x' }] })
-    expect(screen.getByText('Saring')).toBeInTheDocument()
-    expect(screen.queryByText('masuk')).toBeNull()
+  it('has at most three lines: name with status icon, what it does, rows dropped and duration', () => {
+    renderNode({
+      kind: 'step', category: 'step', subkind: 'filter', label: 'ada', detail: 'kondisi: Qty > 0', rows: 56, status: 'ok', density: 'detailed',
+      lines: [{ text: 'kondisi: Qty > 0' }], delta: { from: 60, to: 56, dropped: '−4 baris (6,7%)' }, metrics: { seconds: 0.01, columns: 4 },
+    })
+    const el = screen.getByRole('group')
+    expect(within(el).getByText('ada')).toBeInTheDocument()
+    expect(within(el).getByText('Qty > 0')).toHaveAttribute('title', 'Qty > 0')
+    expect(within(el).getByText('56 baris')).toBeInTheDocument()
+    expect(within(el).getByText('-4')).toBeInTheDocument()
+    expect(within(el).getByText('0,01 s')).toBeInTheDocument()
+    expect(el.querySelectorAll('.nline')).toHaveLength(2)
+    expect(within(el).queryByText(/kolom/)).toBeNull()
+    expect(within(el).queryByText(/6,7%/)).toBeNull()
+  })
+
+  it('a successful node shows only the icon; other states say it in words', () => {
+    const { unmount } = renderNode({ kind: 'step', category: 'step', label: 'a', status: 'ok', rows: 3 })
+    expect(screen.getByRole('img', { name: 'Berhasil' })).toBeInTheDocument()
+    expect(screen.queryByText('Berhasil')).toBeNull()
+    unmount()
+    for (const [status, text] of [['failed', 'Gagal'], ['running', 'Berjalan'], ['blocked', 'Dilewati'], ['idle', 'Belum dijalankan']] as const) {
+      const r = renderNode({ kind: 'step', category: 'step', label: 'a', status })
+      expect(screen.getByText(text, { selector: '.nstate' })).toBeInTheDocument()
+      expect(screen.getByRole('img', { name: text })).toBeInTheDocument()
+      r.unmount()
+    }
+  })
+
+  it('a failed check states the problem on line two', () => {
+    renderNode({ kind: 'check', category: 'check', label: 'few', status: 'failed', rows: 8, lines: [{ text: 'row_count ≥ 10' }, { text: 'diharapkan ≥ 10 · aktual 2', tone: 'error' }] })
+    expect(screen.getByText('diharapkan ≥ 10 · aktual 2')).toHaveClass('t-error')
+    expect(screen.getByText('8 baris bermasalah')).toBeInTheDocument()
+  })
+
+  it('handles sit at a fixed distance from the top whatever the density', () => {
+    for (const density of ['compact', 'detailed'] as const) {
+      const { container, unmount } = renderNode({ kind: 'k', label: 'x', inputs: 2, density })
+      const tops = [...container.querySelectorAll<HTMLElement>('.react-flow__handle')].map((h) => h.style.top)
+      expect(tops).toEqual(['9px', '21px', '15px'])
+      unmount()
+    }
+  })
+
+  it('compact shows the first line only', () => {
+    renderNode({ kind: 'step', category: 'step', label: 'a', status: 'ok', density: 'compact', lines: [{ text: 'x' }] })
+    expect(screen.getByRole('group').querySelector('.more')).toBeNull()
   })
 
   it('title is just the label without detail', () => {
