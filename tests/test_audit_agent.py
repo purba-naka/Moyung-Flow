@@ -805,3 +805,135 @@ def test_quality_truncation_batched_delegation(project):
     assert turn.proposal["status"] == "pending" and turn.proposal["validation"]["ok"]
     assert "terpotong" in turn.reply and "lolos" not in turn.reply
     assert not t.job.state.runs and t.get_spec()["version"] == 1
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "Coba lihat dulu data penjualan bulan ini, cari yang bermasalah, tapi jangan diubah dulu.",
+        "Hanya baca file transaksi. Laporkan jumlah duplikat.",
+        "Review the customer data in read-only mode.",
+        "Periksa F1 tanpa mengubah data.",
+        "Inspect orders, do not make changes.",
+    ],
+)
+@pytest.mark.parametrize("delegated", [True, False])
+def test_read_scope_survives_delegation(project, request_text, delegated):
+    tools = project()
+    responses = [invoke("edit_spec", patch_json=json.dumps(PATCH)), reply("Spec berhasil disimpan")]
+    if delegated:
+        responses = [
+            invoke("spawn_subagent", role="builder", task="Edit spec sekarang"),
+            *responses,
+            reply("Spec berhasil disimpan"),
+        ]
+    script = Script(*responses)
+    turn = Agent(tools, "m", script).turn([], request_text)
+    for sent in script.sent:
+        names = {t["function"]["name"] for t in sent["tools"]}
+        assert not names & {
+            "edit_spec",
+            "save_spec",
+            "request_run",
+            "ask_human",
+            "rebind_sources",
+            "apply_ml_preprocessing",
+            "synthesize_table",
+            "plan_load",
+        }
+    assert turn.stopped == "error" and not turn.run_request and not turn.proposal
+    assert "berhasil disimpan" not in turn.reply
+    assert tools.get_spec()["version"] == 1 and not tools.job.state.runs
+
+
+def test_no_run_preserves_explicit_proposal(project):
+    tools = project()
+    script = Script(invoke("edit_spec", patch_json=json.dumps(PATCH)), reply("ok"))
+    turn = Agent(tools, "m", script).turn([], "Usulkan perubahan filter, jangan jalankan.")
+    assert turn.proposal["status"] == "pending" and not turn.run_request
+    assert all(t["function"]["name"] != "request_run" for t in script.sent[0]["tools"])
+
+
+def test_no_runs_no_questions(project):
+    tools = project()
+    script = Script(invoke("request_run", reason="cek"), reply("Sudah dijalankan"))
+    turn = Agent(tools, "m", script).turn([], "Hanya baca, jangan jalankan pipeline.")
+    assert turn.stopped == "error" and not turn.run_request and not turn.proposal
+    assert "Sudah dijalankan" not in turn.reply
+
+
+@pytest.mark.parametrize(
+    ("task", "tool", "args", "expected"),
+    [
+        ("Apa kondisi filter big?", "get_spec", {}, '"Qty" > 1'),
+        ("Apa output dan input tersimpan?", "get_spec", {}, "big_out ← big"),
+        ("Apa tipe kolom F1?", "ml_candidates", {"table": "F1"}, "Item VARCHAR, Qty BIGINT"),
+        ("Nama dan tipe kolom F1?", "workbook_map", {"file": "F1"}, "Item VARCHAR, Qty BIGINT"),
+    ],
+)
+def test_truncated_fact_recovery(project, task, tool, args, expected):
+    t = project()
+    partial = reply("Sudah disimpan")
+    partial.choices[0].finish_reason = "length"
+    result = Agent(t, "m", Script(invoke(tool, **args), partial)).turn([], task)
+    assert result.stopped == "answer" and result.grounded and result.reply == expected
+    assert not result.proposal and not result.run_request and not t.job.state.runs
+
+
+@pytest.mark.parametrize("bad", ["missing", "wrong", "partial_call", "stale"])
+def test_truncated_fact_refuses_missing_evidence(project, bad, tmp_path):
+    t = project()
+    partial = invoke("get_spec") if bad == "partial_call" else reply("Beres")
+    partial.choices[0].finish_reason = "length"
+    seq = [] if bad == "missing" else [invoke("get_spec")]
+
+    def complete(**kwargs):
+        if seq:
+            return seq.pop()
+        if bad == "stale":
+            assert (
+                Workspace(tmp_path / "home")
+                .tools("j1")
+                .save_spec(json.dumps({**SPEC, "checks": {}}), "manual")["version"]
+                == 2
+            )
+        return partial
+
+    result = Agent(t, "m", complete).turn(
+        [], "Apa kondisi filter " + ("missing" if bad == "wrong" else "big") + "?"
+    )
+    assert result.stopped == "error" and not result.grounded and "Beres" not in result.reply
+
+
+def test_read_scope_blocks_mixed_batch(project):
+    script = Script(
+        reply(
+            calls=[
+                call("get_spec", {}),
+                call("ask_human", {"kind": "clarify", "question": "Target?"}, "two"),
+            ]
+        )
+    )
+    t = project()
+    before = t.pending_questions()
+    result = Agent(t, "m", script).turn([], "Baca saja data F1")
+    assert result.stopped == "error" and not result.trace and t.pending_questions() == before
+
+
+def test_explicit_confirmation_not_execution(project):
+    result = Agent(project(), "m", Script(invoke("request_run", reason="tinjau"))).turn(
+        [], "Tolong minta konfirmasi run, jangan jalankan sendiri!"
+    )
+    assert result.run_request and result.stopped == "request_run"
+
+
+@pytest.mark.parametrize("text", ["Minta konfirmasi run", "Please request run confirmation"])
+def test_confirmation_without_extra_instructions(project, text):
+    turn = Agent(project(), "m", Script(invoke("request_run", reason="cek"))).turn([], text)
+    assert turn.stopped == "request_run" and turn.run_request
+
+
+def test_no_tool_request_hides_and_blocks_calls(project):
+    script = Script(invoke("list_files"))
+    result = Agent(project(), "m", script).turn([], "Jawab tanpa tool.")
+    assert "tools" not in script.sent[0] and result.stopped == "error" and not result.trace

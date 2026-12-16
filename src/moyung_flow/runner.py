@@ -11,10 +11,11 @@ import os
 import threading
 import time
 from collections.abc import Callable
+from contextlib import ExitStack
 from typing import Any
 
 from moyung_flow import telemetry
-from moyung_flow.workspace import Workspace
+from moyung_flow.workspace import Workspace, WorkspaceBusy
 
 log = logging.getLogger("moyung_flow.runner")
 
@@ -35,8 +36,8 @@ HINTED = {"run_finished", "approved", "agent_turn", "spec_saved"}
 class Runner:
     def __init__(self, ws: Workspace) -> None:
         self.ws = ws
-        self._busy: set[str] = set()
         self._lock = threading.Lock()
+        self._busy: set[str] = set()
         self._events: dict[str, list[dict]] = {}
         self._next_seq: dict[str, int] = {}
         self._eph: dict[str, collections.deque] = {}
@@ -157,27 +158,50 @@ class Runner:
             if job_id in self._busy:
                 return False
             self._busy.add(job_id)
-        thread = threading.Thread(target=self._run, args=(job_id, by, on_done), daemon=True)
-        thread.start()
+        reservation = ExitStack()
+        reservation.callback(self._release, job_id)
+        try:
+            if isinstance(self.ws, Workspace):
+                reservation.enter_context(self.ws.exclusive(job_id, "run"))
+            thread = threading.Thread(
+                target=self._run, args=(job_id, by, on_done, reservation), daemon=True
+            )
+            thread.start()
+        except WorkspaceBusy:
+            reservation.close()
+            return False
+        except BaseException:
+            reservation.close()
+            raise
         if wait:
             thread.join()
         return True
 
-    def _run(self, job_id: str, by: str, on_done: Callable[[dict], None] | None) -> None:
-        if not self._run_slots.acquire(blocking=False):
-            self.emit(job_id, "run_queued", by=by)
-            self._run_slots.acquire()
-        self.emit(job_id, "run_started", by=by)
+    def _release(self, job_id: str) -> None:
+        with self._lock:
+            self._busy.discard(job_id)
+
+    def _run(
+        self, job_id: str, by: str, on_done: Callable[[dict], None] | None, reservation: ExitStack
+    ) -> None:
+        with reservation:
+            self._execute(job_id, by, on_done)
+
+    def _execute(self, job_id: str, by: str, on_done: Callable[[dict], None] | None) -> None:
         t0 = time.perf_counter()
         try:
-            result = self.ws.tools(job_id).run_pipeline()
+            if not self._run_slots.acquire(blocking=False):
+                self.emit(job_id, "run_queued", by=by)
+                self._run_slots.acquire()
+            try:
+                self.emit(job_id, "run_started", by=by)
+                t0 = time.perf_counter()
+                result = self.ws.tools(job_id).run_pipeline()
+            finally:
+                self._run_slots.release()
         except Exception as e:
             log.exception("run.crashed", extra={"job_id": job_id})
             result = {"error": f"internal error: {type(e).__name__}: {e}"}
-        finally:
-            self._run_slots.release()
-            with self._lock:
-                self._busy.discard(job_id)
         self.emit(
             job_id,
             "run_finished",

@@ -778,6 +778,29 @@ class Agent:
                     "synthesize_table",
                 }
             }
+        scope = self._evidence.scope
+        if scope.no_tools:
+            tools = {}
+        elif scope.read_only:
+            allowed = PARALLEL_SAFE | {
+                "get_spec",
+                "validate_spec",
+                "sample_data",
+                "profile_region",
+                "ml_candidates",
+                "spec_history",
+                "last_run",
+                "job_summary",
+                "relate_tables",
+                "source_for_region",
+                "pending_questions",
+            }
+            tools = {name: fn for name, fn in tools.items() if name in allowed}
+            convo[0]["content"] += (
+                "\nRead-only request. Inspect only; never propose changes, request execution or claim changes were applied."
+            )
+        elif scope.no_run:
+            tools = {name: fn for name, fn in tools.items() if name != "request_run"}
         schemas = [tool_schema(fn, name) for name, fn in tools.items()]
         nudged = False
         failures: dict[str, str] = {}
@@ -789,6 +812,7 @@ class Agent:
             )
         )
         proposed = False
+        initial_state_version = self.tools.job.state.version if self._evidence.intent else None
         evidence = Evidence(self._evidence.request)
         if self._staged:
             evidence.current_version = self._staged.base_version
@@ -830,7 +854,7 @@ class Agent:
                     else None,
                     model=self.model,
                     messages=messages_out,
-                    tools=tools_out,
+                    **({"tools": tools_out} if tools_out else {}),
                     timeout=llm_timeout(),
                     num_retries=2,
                 )
@@ -868,10 +892,37 @@ class Agent:
                     and self._recover_quality(out, evidence, tag, step + 1)
                 ):
                     return out
+                if (
+                    evidence.complete_fact
+                    and evidence.answer
+                    and len(out.trace) == 1
+                    and not failures
+                    and not proposed
+                    and not getattr(msg, "tool_calls", None)
+                    and not self._cancelled()
+                    and self.tools.job.reload().version == initial_state_version
+                ):
+                    out.reply = evidence.answer
+                    out.grounded = True
+                    if tag == "orchestrator" and stream_enabled():
+                        self._emit(
+                            "agent_delta", agent=tag, step=step + 1, text=out.reply, offset=0
+                        )
+                    self._emit("agent_text", agent=tag, step=step + 1, text=out.reply[:2000])
+                    return out
                 out.stopped, out.reply = "error", "Respons terpotong. Tugas belum selesai."
                 self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
                 return out
             calls = [_normal_call(c) for c in getattr(msg, "tool_calls", None) or []]
+            if (scope.read_only or scope.no_run or scope.no_tools) and any(
+                c.name not in tools for c in calls
+            ):
+                out.stopped, out.reply = (
+                    "error",
+                    "Tindakan tidak diizinkan oleh batas permintaan. Tidak ada tool dalam kelompok ini yang dijalankan.",
+                )
+                self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
+                return out
             if failures and (
                 not calls
                 or any(c.name not in RECOVERY_TOOLS for c in calls)

@@ -318,3 +318,14 @@ def test_last_run_and_get_job_shape(client):
     j = client.get("/api/jobs/a").json()
     assert j["spec_version"] == 1 and j["files"] and j["has_ml"] is False and j["planned"] is None
     assert client.get("/api/jobs/a/runs/last").json()["report"] is None
+
+
+def test_job_list_rejects_wrong_stored_identity(client, monkeypatch):
+    mk(client)
+    mk(client, "b")
+    store = client.app.state.ws.store
+    load = store.load
+    monkeypatch.setattr(store, "load", lambda job_id: load("b"))
+    rows = client.get("/api/jobs").json()
+    assert rows[0]["id"] == "a" and "error" in rows[0] and "files" not in rows[0]
+    assert rows[1]["id"] == "b" and "files" in rows[1]

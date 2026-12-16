@@ -24,7 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from moyung.engine import PipelineError
 from moyung.pipeline import SpecError, dump_spec, parse_spec
-from moyung.state import Job
+from moyung.state import Job, JobState
 from moyung.tablefile import TableFileError
 from moyung.tools import _ERRORS as MOYUNG_TOOL_ERRORS
 from pydantic import BaseModel
@@ -393,11 +393,19 @@ def create_app(
         """Each entry carries what the projects table shows, so the page makes one request.
         A job that fails to load keeps its row with `error` set instead of failing the list."""
         out = []
-        for entry in ws.list():
-            job_id = entry["id"]
+        for job_id in ws.job_ids():
+            entry = {"id": job_id, "title": job_id}
             try:
-                st = Job.open(job_id, ws.store).state
                 meta = ws.read_meta(job_id)
+                entry["title"] = meta.get("title", job_id)
+                raw = ws.store.load(job_id)
+                st = (
+                    JobState.model_validate_json(raw)
+                    if raw is not None
+                    else Job.open(job_id, ws.store).state
+                )
+                if st.job_id != job_id:
+                    raise WorkspaceError("Stored job ID does not match")
                 blocking, fresh_summary = ws.cache.blocking(
                     job_id,
                     lambda j=job_id: host.gates(ws.tools(j)),

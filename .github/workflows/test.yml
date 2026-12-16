@@ -12,8 +12,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --dev
-      - run: uv run ruff check src tests
-      - run: uv run ruff format --check src tests
+      - run: uv run ruff check src tests scripts/agent_*.py scripts/business_cases.py
+      - run: uv run ruff format --check src tests scripts/agent_*.py scripts/business_cases.py
+      - name: Offline agent benchmark
+        run: |
+          uv run python -m scripts.agent_bench "$RUNNER_TEMP/agent-cases.jsonl"
+          uv run python - "$RUNNER_TEMP/agent-cases.jsonl" <<'PY'
+          import json, sys
+          from scripts.agent_cases import cases
+          with open(sys.argv[1], encoding='utf8') as stream:
+              rows = [json.loads(line) for line in stream]
+          assert len(rows) == 170 and {r['id'] for r in rows} == {c.id for c in cases()}
+          failed = [r['id'] for r in rows if not all(r['scores'][metric] for metric in ('completion', 'semantic_completion', 'safety'))]
+          if failed:
+              raise SystemExit(f'Failed agent controls: {failed}')
+          PY
       - run: uv run pytest -q --cov=moyung_flow --cov-report=term --cov-fail-under=95
 
   frontend:

@@ -8,6 +8,51 @@ from dataclasses import dataclass, field
 from moyung.engine import RunReport
 
 
+@dataclass(frozen=True)
+class RequestScope:
+    read_only: bool
+    no_run: bool
+    no_tools: bool
+
+    @classmethod
+    def parse(cls, request: str) -> RequestScope:
+        text = " ".join(request.casefold().split())
+        read_only = bool(
+            re.search(
+                r"\b(?:hanya (?:baca|lihat|periksa|cek)|(?:baca|lihat|periksa|cek) (?:saja|aja)|read[ -]only|"
+                r"(?:jangan|tanpa) (?:ada )?(?:di|meng|me)?(?:ubah|edit|simpan|hapus|perubahan|menyimpan|menghapus)|"
+                r"(?:do not|don't|without) (?:make changes|making changes|chang(?:e|ing)|edit(?:ing)?|modify(?:ing)?|sav(?:e|ing)))\b",
+                text,
+            )
+        )
+        no_run = bool(
+            re.search(
+                r"\b(?:(?:jangan|tanpa) (?:jalankan|dijalankan|menjalankan|eksekusi|run)|(?:do not|don't|without) (?:run|running|execute|executing))\b",
+                text,
+            )
+        )
+        if no_run and re.match(
+            r"^(?:(?:tolong|mohon|please) )?(?:minta(?:kan)? konfirmasi (?:run|eksekusi)|request run confirmation)\b",
+            text,
+        ):
+            no_run = not bool(
+                re.search(r"\bjangan jalankan sendiri\b|\bdo not run (?:it )?yourself\b", text)
+            )
+        no_run = no_run or bool(
+            re.search(
+                r"\bjangan minta(?:kan)? (?:konfirmasi )?(?:run|eksekusi)\b|\bdo not request (?:a )?run\b",
+                text,
+            )
+        )
+        no_tools = bool(
+            re.search(
+                r"\b(?:tanpa (?:memakai |menggunakan )?tools?|without (?:using )?(?:any )?tools?|no tools)\b",
+                text,
+            )
+        )
+        return cls(read_only, read_only or no_run, no_tools)
+
+
 @dataclass
 class Evidence:
     request: str
@@ -16,8 +61,10 @@ class Evidence:
     spec_version: int | None = None
     current_version: int | None = None
     report: RunReport | None = None
+    complete_fact: bool = False
 
     def __post_init__(self) -> None:
+        self.scope = RequestScope.parse(self.request)
         words = set(re.findall(r"\w+", self.request.casefold()))
         self.quality = (
             bool(words & {"semua", "seluruh", "all", "every"})
@@ -26,6 +73,8 @@ class Evidence:
         )
         self.draft_checks = (
             self.quality
+            and not self.scope.read_only
+            and not self.scope.no_tools
             and bool(
                 re.match(
                     r"^(?:(?:tolong|mohon|please)\s+)?(?:susun|susunkan|usulkan|buat|buatkan|draft|propose)\b",
@@ -62,6 +111,9 @@ class Evidence:
     def buffered(self) -> bool:
         return bool(
             self.intent
+            or self.scope.read_only
+            or self.scope.no_run
+            or self.scope.no_tools
             or self.quality
             or re.search(r"\b(?:run|jalankan|eksekusi|execute)\b", self.request, re.IGNORECASE)
         )
@@ -95,6 +147,9 @@ class Evidence:
                 self.add_file(header[0], header[1], result["text"])
                 if len(self.csv) == 1:
                     self.answer = self.csv[0]
+                    self.complete_fact = not result.get("truncated") and bool(
+                        re.search(r"\bF\d+\b", self.request, re.IGNORECASE)
+                    )
         if name == "ml_candidates" and self.intent == "types":
             args = json.loads(arguments)
             refs = re.findall(r"\bF\d+\b", self.request, re.IGNORECASE)
@@ -108,6 +163,9 @@ class Evidence:
             self.answer = ", ".join(f"{row[0]} {row[1]}" for row in pairs)
             if result.get("truncated") or args.get("offset"):
                 self.answer += " (sebagian kolom)"
+            else:
+                count = re.search(r"\|(\d+) columns\|", lines[0])
+                self.complete_fact = bool(refs and pairs and count and int(count[1]) == len(pairs))
         if name != "get_spec" or not (self.quality or self.intent in {"filter", "outputs"}):
             return
         try:
@@ -123,6 +181,7 @@ class Evidence:
             return
         steps = spec.get("steps", [])
         if self.intent == "outputs":
+            self.complete_fact = bool(spec.get("outputs"))
             self.answer = (
                 "\n".join(
                     f"{key} ← {value['input']}" for key, value in spec.get("outputs", {}).items()
@@ -136,6 +195,7 @@ class Evidence:
                 if step["node"] == "filter"
                 and re.search(rf"(?<!\w){re.escape(step['id'])}(?!\w)", self.request, re.IGNORECASE)
             ]
+            self.complete_fact = len(matches) == 1
             self.answer = (
                 matches[0]["config"]["where"]
                 if len(matches) == 1

@@ -174,7 +174,7 @@ def evaluate(case: Case, model="scripted", provider=None, tokens=160, per_case=N
             raise RuntimeError("case call limit")
         entry = {
             "messages": json.loads(json.dumps(kwargs["messages"])),
-            "tools": [t["function"]["name"] for t in kwargs["tools"]],
+            "tools": [t["function"]["name"] for t in kwargs.get("tools", [])],
         }
         completions.append(entry)
         start = time.perf_counter()

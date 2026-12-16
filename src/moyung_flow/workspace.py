@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import time
 import uuid
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -91,13 +92,15 @@ class Workspace:
         Job.open(job_id, self.store).update(lambda s: s)
         return {"id": job_id, "title": title or job_id}
 
+    def job_ids(self) -> list[str]:
+        return [
+            d.name
+            for d in sorted((self.root / "jobs").iterdir())
+            if d.is_dir() and JOB_ID.fullmatch(d.name)
+        ]
+
     def list(self) -> list[dict]:
-        jobs = []
-        for d in sorted((self.root / "jobs").iterdir()):
-            if d.is_dir() and JOB_ID.fullmatch(d.name):
-                meta = self.read_meta(d.name)
-                jobs.append({"id": d.name, "title": meta.get("title", d.name)})
-        return jobs
+        return [{"id": j, "title": self.read_meta(j).get("title", j)} for j in self.job_ids()]
 
     def exists(self, job_id: str) -> bool:
         return self.job_dir(job_id).is_dir()
@@ -126,12 +129,24 @@ class Workspace:
         path = self.job_dir(job_id) / "flow.json"
         tmp = path.with_suffix(".tmp")
         tmp.write_text(jsonfast.dumps_indented(meta), encoding="utf-8")
-        tmp.replace(path)
+        for attempt in range(10):
+            try:
+                tmp.replace(path)
+                return
+            except PermissionError:
+                if attempt == 9:
+                    raise
+                time.sleep(0.01)
 
     @contextmanager
     def exclusive(self, job_id: str, scope: str):
         path = self.job_dir(job_id) / f".{scope}.sqlite3"
-        with closing(sqlite3.connect(path, timeout=15)) as connection:
+        reserve_run = scope == "run"
+        with closing(
+            sqlite3.connect(
+                path, timeout=0 if reserve_run else 15, check_same_thread=not reserve_run
+            )
+        ) as connection:
             try:
                 connection.execute("BEGIN IMMEDIATE")
             except sqlite3.OperationalError as exc:

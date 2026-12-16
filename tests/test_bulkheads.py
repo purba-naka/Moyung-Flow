@@ -50,17 +50,20 @@ def serve(tmp_path):
 def test_reads_not_starved_by_stuck_chat(serve):
     release = threading.Event()
     base, _ = serve(lambda **kw: release.wait(20))
+    threads = []
     try:
         with httpx.Client(base_url=base, timeout=30) as c:
             c.post("/api/jobs", json={"id": "j", "title": "j"})
             for i in range(12):
                 c.post("/api/jobs", json={"id": f"s{i}", "title": "s"})
-                threading.Thread(
+                worker = threading.Thread(
                     target=lambda i=i: httpx.post(
                         f"{base}/api/jobs/s{i}/chat", json={"message": "hi"}, timeout=40
                     ),
                     daemon=True,
-                ).start()
+                )
+                worker.start()
+                threads.append(worker)
             time.sleep(1.0)
             lat = []
             for path in ("/api/health", "/api/jobs/j") * 5:
@@ -71,24 +74,30 @@ def test_reads_not_starved_by_stuck_chat(serve):
             assert lat[len(lat) // 2] < 100
     finally:
         release.set()
+        for worker in threads:
+            worker.join(10)
+            assert not worker.is_alive()
 
 
 def test_busy_returns_503_with_retry_after(serve, monkeypatch):
     monkeypatch.setattr(pools, "WAIT_S", 0.2)
     release = threading.Event()
     base, _ = serve(lambda **kw: release.wait(20))
+    threads = []
     try:
         with httpx.Client(base_url=base, timeout=30) as c:
             n = pools.LLM.total_tokens
             for i in range(n + 1):
                 c.post("/api/jobs", json={"id": f"j{i}", "title": "j"})
             for i in range(n):
-                threading.Thread(
+                worker = threading.Thread(
                     target=lambda i=i: httpx.post(
                         f"{base}/api/jobs/j{i}/chat", json={"message": "x"}, timeout=40
                     ),
                     daemon=True,
-                ).start()
+                )
+                worker.start()
+                threads.append(worker)
             time.sleep(0.8)
             r = c.post(f"/api/jobs/j{n}/chat", json={"message": "x"})
             assert r.status_code == 503
@@ -96,6 +105,9 @@ def test_busy_returns_503_with_retry_after(serve, monkeypatch):
             assert r.headers["retry-after"] == str(pools.RETRY_AFTER_S)
     finally:
         release.set()
+        for worker in threads:
+            worker.join(10)
+            assert not worker.is_alive()
 
 
 def test_chat_stop_mid_call(serve):
