@@ -41,7 +41,7 @@ from moyung_flow.routing import (
     RequestPlan,
 )
 from moyung_flow.schema import QUALITY_QUESTIONS, quality_format, tool_schema
-from moyung_flow.specialist_graph import GraphError, run_graph
+from moyung_flow.specialist_graph import GraphBusy, GraphError, run_graph
 from moyung_flow.turn_reads import TurnReads
 
 log = logging.getLogger("moyung_flow.agent")
@@ -1605,6 +1605,10 @@ class Agent:
                     ),
                 },
                 self._cancelled,
+            )
+        except GraphBusy:
+            return self._stop_decision(
+                out, "Kapasitas pemrosesan sedang penuh. Coba lagi sebentar. Tidak ada usulan."
             )
         except GraphError:
             return self._stop_decision(out, "Bukti tidak lengkap. Tidak ada usulan.")

@@ -263,3 +263,21 @@ def test_concurrent_jobs_keep_large_csv_evidence_isolated(tmp_path):
         stopped, finished = first.result(), second.result()
     assert stopped.stopped == "cancelled" and not stopped.proposal
     assert finished.proposal and finished.grounded and finished.model_decision == JOIN
+
+
+def test_multi_source_busy_reports_retry_without_model(project, monkeypatch):
+    from unittest.mock import Mock
+
+    from moyung_flow.agent import Agent
+    from moyung_flow.specialist_graph import GraphBusy
+
+    tools, _ = project
+    before = tools.get_spec()
+    monkeypatch.setattr("moyung_flow.agent.run_graph", Mock(side_effect=GraphBusy))
+    complete = Mock()
+    turn = Agent(tools, "bench", complete, multi_source=True, plan_first=False).turn(
+        [], "Buat union all orders dan feb untuk output sales"
+    )
+    complete.assert_not_called()
+    assert turn.stopped == "error" and "Coba lagi" in turn.reply
+    assert not turn.proposal and not turn.run_request and tools.get_spec() == before

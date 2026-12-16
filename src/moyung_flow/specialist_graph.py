@@ -17,6 +17,10 @@ class GraphError(Exception):
     """The graph cannot produce a complete, consistent result."""
 
 
+class GraphBusy(GraphError):
+    pass
+
+
 def _release_slot(_future) -> None:
     _slots.release()
 
@@ -73,7 +77,7 @@ def run_graph(tasks: dict[str, Task], cancelled: Callable[[], bool]) -> dict[str
                 check()
                 if not _slots.acquire(blocking=False):
                     if not running:
-                        raise GraphError("busy: specialist capacity exhausted")
+                        raise GraphBusy("busy: specialist capacity exhausted")
                     break
                 name = ready.popleft()
                 inputs = {dep: results[dep] for dep in tasks[name][0]}
