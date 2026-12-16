@@ -3,7 +3,15 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from scripts.agent_builder_bench import GROUPS, cases, evaluate, explorations, scripted, workflows
+from scripts.agent_builder_bench import (
+    GROUPS,
+    audits,
+    cases,
+    evaluate,
+    explorations,
+    scripted,
+    workflows,
+)
 
 
 def answer(text):
@@ -267,3 +275,166 @@ def test_explorer_selects_multiple_columns_in_file_order(tmp_path):
     assert turn.proposal["status"] == "pending"
     assert json.loads(turn.proposal["after"])["steps"][-1]["config"]["columns"] == names
     assert turn.requests == 2 and tools.get_spec()["version"] == 1
+
+
+@pytest.mark.parametrize("case", list(audits()), ids=lambda c: c.id)
+def test_profile_audit(case):
+    def respond(case, n, **kw):
+        payload = json.loads(kw["messages"][1]["content"])
+        if n == 1:
+            assert "profile" in payload and "checks" not in payload
+        else:
+            assert payload["explorer"] == case.reference["explorer"]
+        return scripted(case, n)
+
+    result = evaluate(case, respond)
+    assert result["ok"] and result["decision_accepted"]
+    assert result["proposal"] == bool(case.reference["quality"]["checks"])
+    assert [t["agent"] for t in result["trace"] if t["tool"] == "decision"] == [
+        "explorer",
+        "quality",
+    ]
+    assert sum(t["tool"] == "profile_region" for t in result["trace"]) == 1
+
+
+@pytest.mark.parametrize(
+    "issue",
+    [
+        "count",
+        "bool",
+        "missing",
+        "version",
+        "severity",
+        "key",
+        "extra",
+        "stale",
+        "cancel",
+        "existing",
+        "retry",
+        "sample",
+        "partial",
+        "hash",
+    ],
+)
+def test_profile_audit_controls(issue, tmp_path, monkeypatch):
+    import threading
+
+    from moyung_flow.agent import Agent
+    from scripts.agent_builder_bench import workspace
+
+    case = list(audits())[1]
+    tools = workspace(tmp_path, case)
+    cancel = threading.Event()
+    if issue == "existing":
+        spec = case.dataset.spec
+        spec["checks"]["already"] = case.reference["quality"]["checks"][0]
+        assert tools.save_spec(json.dumps(spec), "Preexisting check")["version"] == 2
+    before = tools.get_spec()
+    original = tools.profile_region
+
+    def profile_region(file, ref):
+        result = original(file=file, ref=ref)
+        if issue == "sample":
+            result["text"] = result["text"].replace("basis all rows", "basis sample")
+        if issue == "partial":
+            result["partial"] = True
+        if issue == "hash":
+            result["text"] = result["text"].replace("sha ", "sha bad")
+        return result
+
+    monkeypatch.setattr(tools, "profile_region", profile_region)
+    calls = []
+
+    def complete(**kw):
+        calls.append(kw)
+        n = len(calls)
+        if issue in {"count", "bool"}:
+            return answer(
+                json.dumps(
+                    {**case.reference["explorer"], "duplicates": True if issue == "bool" else 99}
+                )
+            )
+        if n == 1:
+            return scripted(case, n)
+        quality = json.loads(json.dumps(case.reference["quality"]))
+        if issue == "missing":
+            quality["checks"].pop()
+        if issue in {"version", "existing"}:
+            quality["version"] = 2
+        if issue == "severity":
+            quality["checks"][0]["severity"] = "error"
+        if issue == "key":
+            quality["checks"][1]["columns"] = [case.dataset.key]
+        if issue == "extra":
+            quality["checks"] *= 2
+        if issue == "stale":
+            tools.provider.open(tools.job.state.files[0].id).write_bytes(b"changed")
+        if issue == "cancel":
+            cancel.set()
+        if issue == "retry" and n == 2:
+            return answer("{}")
+        return answer(json.dumps(quality))
+
+    turn = Agent(
+        tools,
+        "bench",
+        complete,
+        explorer_quality=True,
+        cancel=cancel,
+        plan_first=False,
+        shared_reads=True,
+    ).turn([], case.prompt)
+    assert tools.get_spec() == before and not tools.job.reload().runs
+    if issue == "retry":
+        assert turn.proposal and turn.decision_accepted and len(calls) == 3
+    else:
+        assert not turn.proposal and not turn.decision_accepted
+    if issue in {"sample", "partial", "hash"}:
+        assert not calls
+
+
+def test_profile_audit_all_null_and_malformed():
+    from moyung_flow.factual import quality_profile
+
+    header = "F1 (csv): 3 data rows, 1 columns, duplicate rows 2, basis all rows, sha 123456789abc, at now\n"
+    schema = {"file_id": "F1", "columns": [["Col", "VARCHAR"]]}
+
+    def parse(line):
+        return quality_profile(header + line, schema, "123456789abc")
+
+    assert parse("Col: VARCHAR all null")["null_counts"] == {"Col": 3}
+    assert parse("Col: VARCHAR top null 2 (67%):1 len 1..10 distinct 2")["null_counts"] == {
+        "Col": 0
+    }
+    for line in [
+        "",
+        "Other: VARCHAR all null",
+        "Col: VARCHAR partial",
+        "Col: VARCHAR distinct 2 null 2 (67%)",
+        "Col: VARCHAR distinct 2 null 1 (50%)",
+    ]:
+        assert parse(line) is None
+
+
+@pytest.mark.parametrize(
+    "limit",
+    ["read_only", "no_tools", "history", "disabled", "profile_region", "edit_spec", "mixed"],
+)
+def test_audit_permission_gate(limit):
+    from moyung_flow.evidence import Evidence, RequestScope
+    from moyung_flow.routing import RequestPlan
+
+    prompt = next(audits()).prompt
+    evidence = Evidence(prompt + (" lalu jalankan pipeline" if limit == "mixed" else ""))
+    evidence.scope = RequestScope(limit == "read_only", True, limit == "no_tools")
+    names = {"profile_region", "edit_spec", "list_files", "workbook_map", "validate_spec"}
+    tools = dict.fromkeys(names - {limit})
+    plan = RequestPlan.build(
+        evidence,
+        tools,
+        standalone=limit != "history",
+        quality=False,
+        focused=False,
+        explorer_quality=limit != "disabled",
+    )
+    assert plan.route != "explore_quality"

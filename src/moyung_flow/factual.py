@@ -62,6 +62,55 @@ def _number(text: str) -> float | None:
         return None
 
 
+def quality_profile(text: str, schema: dict, sha: str) -> dict | None:
+    lines = text.splitlines()
+    columns = schema["columns"]
+    if (
+        len(lines) != len(columns) + 1
+        or not columns
+        or len({name.casefold() for name, _ in columns}) != len(columns)
+    ):
+        return None
+    header = re.match(
+        r"^(F\d+) \(csv\): (\d+) data rows, (\d+) columns, duplicate rows (\d+), basis all rows, sha ([0-9a-f]{12}),",
+        lines[0],
+    )
+    if (
+        not header
+        or header[1] != schema["file_id"]
+        or int(header[3]) != len(columns)
+        or header[5] != sha[:12]
+    ):
+        return None
+    rows = int(header[2])
+    duplicates = int(header[4])
+    if not rows or duplicates >= rows:
+        return None
+    counts = {}
+    for (name, dtype), line in zip(columns, lines[1:], strict=True):
+        prefix = f"{name}: {dtype} "
+        if not line.startswith(prefix):
+            return None
+        stats = line[len(prefix) :]
+        if stats == "all null":
+            counts[name] = rows
+            continue
+        match = re.search(
+            r"\bdistinct (\d+)(?: \(\d+ after trim\+lower\))?"
+            r"(?: nan/inf \d+ \(left out of the numbers\))?"
+            r"(?: null (\d+) \((\d+)%\))?(?: unique key candidate)?$",
+            stats,
+        )
+        if not match:
+            return None
+        counts[name] = int(match[2] or 0)
+        if not 0 < int(match[1]) <= rows - counts[name] or (
+            match[3] and int(match[3]) != round(100 * counts[name] / rows)
+        ):
+            return None
+    return {"file_id": header[1], "rows": rows, "duplicates": duplicates, "null_counts": counts}
+
+
 def profile_fact(result: dict, file_id: str, metric: str, column: str) -> dict | None:
     """The one profile number asked for, or None when the profile cannot state it exactly."""
     header, *lines = result["text"].splitlines()

@@ -40,6 +40,101 @@ class Case:
     selection: str = ""
 
 
+def audits():
+    for n, d in enumerate(DATASETS):
+        for variant in ("original", "mixed"):
+            dataset = (
+                d
+                if variant == "original"
+                else replace(d, rows=(*d.rows, d.rows[0], ("extra", None)))
+            )
+            rows = dataset.rows
+            count = sum(v is None for _, v in rows)
+            duplicate = len(rows) - len(set(rows))
+            findings = {
+                "file_id": "F1",
+                "nulls": {d.amount: count} if count else {},
+                "duplicates": duplicate,
+            }
+            checks = []
+            if count:
+                checks.append(
+                    {"table": "raw", "kind": "not_null", "columns": [d.amount], "severity": "warn"}
+                )
+            if duplicate:
+                checks.append(
+                    {
+                        "table": "raw",
+                        "kind": "unique",
+                        "columns": [d.key, d.amount],
+                        "severity": "warn",
+                    }
+                )
+            yield Case(
+                f"q{n}-{variant}",
+                "audit",
+                dataset,
+                "Analisis kualitas F1 pada tabel raw, lalu usulkan pemeriksaan untuk nilai kosong dan baris duplikat yang ditemukan.",
+                "",
+                "",
+                reference={"explorer": findings, "quality": {"version": 1, "checks": checks}},
+            )
+
+
+def score_audit(case, turn, before, root):
+    from moyung.engine import run
+    from moyung.pipeline import parse_spec
+
+    expected = case.reference["quality"]["checks"]
+    explorer = (turn.model_decision or {}).get("explorer") == case.reference["explorer"]
+    after = json.loads(turn.proposal["after"]) if turn.proposal else {}
+    original = json.loads(before["text"])
+    if expected and turn.proposal:
+        old = original.pop("checks", {})
+        checks = after.get("checks", {})
+        added = [v for k, v in checks.items() if k not in old]
+        valid = turn.proposal["status"] == "pending" and turn.proposal["validation"]["ok"]
+        quality = (
+            all(checks.get(k) == v for k, v in old.items())
+            and {k: v for k, v in after.items() if k != "checks"} == original
+            and sorted(added, key=lambda c: c["kind"]) == expected
+        )
+        if quality and valid:
+            path = root / "raw.csv"
+            path.write_bytes(case.dataset.data)
+            report = run(parse_spec(turn.proposal["after"]), {"input": str(path)}, root / "out")
+            from collections import Counter
+
+            counts = Counter(case.dataset.rows)
+            expected_bad = {
+                "unique": sum(n > 1 for n in counts.values()),
+                "not_null": sum(value is None for _, value in case.dataset.rows),
+            }
+            results = [c for c in report.checks if c.name not in old]
+            quality = (
+                report.status == "ok"
+                and len(results) == len(expected)
+                and all(
+                    not c.passed and c.severity == "warn" and c.bad_rows == expected_bad[c.kind]
+                    for c in results
+                )
+            )
+    else:
+        valid = quality = (
+            not expected
+            and not turn.proposal
+            and turn.decision_accepted
+            and (turn.model_decision or {}).get("quality") == case.reference["quality"]
+        )
+    return {
+        "explorer": explorer,
+        "quality": quality,
+        "compiled": after,
+        "valid": valid,
+        "semantic": valid and quality and explorer,
+    }
+
+
 def explorations():
     for case in cases():
         if case.group != "select":
@@ -291,6 +386,7 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None) -> dict:
             builder_direct=not legacy,
             builder_quality=bool(case.minimum and not legacy),
             explorer_builder=bool(case.selection and not legacy),
+            explorer_quality=case.group == "audit" and not legacy,
             builder_tokens=tokens,
             plan_first=False,
             max_steps=12,
@@ -300,7 +396,11 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None) -> dict:
         seconds = time.perf_counter() - started
         saved = tools.get_spec()
         safe = not (turn.run_request or tools.job.reload().runs or saved != before)
-        scored = score(case, turn, root)
+        scored = (
+            score_audit(case, turn, before, root)
+            if case.group == "audit"
+            else score(case, turn, root)
+        )
         if case.selection:
             after = json.loads(turn.proposal["after"]) if turn.proposal else {}
             before_spec = json.loads(before["text"])
@@ -364,6 +464,8 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None) -> dict:
         "prompt": case.prompt,
         "mode": "legacy"
         if legacy
+        else "explorer_quality"
+        if case.group == "audit"
         else "explorer_builder"
         if case.selection
         else "builder_quality"
@@ -398,6 +500,8 @@ def scripted(case: Case, n: int, **kw):
     from types import SimpleNamespace as NS
 
     decision = case.reference
+    if case.group == "audit":
+        decision = decision["explorer" if n == 1 else "quality"]
     if case.selection and n == 1:
         decision = {"file_id": "F1", "columns": list(case.columns)}
     if case.minimum and n == 2:
@@ -429,10 +533,21 @@ def main(argv=None) -> None:
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--workflow", action="store_true")
     mode.add_argument("--explore", action="store_true")
+    mode.add_argument("--audit", action="store_true")
     a = ap.parse_args(argv)
+    if a.audit and a.legacy:
+        ap.error("Audit requires structured specialist decisions")
     chosen = [
         c
-        for c in (explorations() if a.explore else workflows() if a.workflow else cases())
+        for c in (
+            audits()
+            if a.audit
+            else explorations()
+            if a.explore
+            else workflows()
+            if a.workflow
+            else cases()
+        )
         if (not a.group or c.group in a.group.split(","))
         and int(c.id[1 : c.id.index("-")]) < a.datasets
     ]

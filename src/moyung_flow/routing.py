@@ -105,6 +105,11 @@ BUILD = re.compile(
     r"(?:(?:tolong|mohon|please)\s+)?(?:tambahkan|tambah|buat|buatkan|add|create)\b.*\b(?:output|langkah|step)\b",
     re.IGNORECASE | re.DOTALL,
 )
+EXPLORE_QUALITY = re.compile(
+    r"(?:periksa|analisis|profilkan) (?:kualitas |profil )?(F[1-9][0-9]*) (?:untuk|pada) (?:tabel )?([a-z_][a-z0-9_]*),? "
+    r"(?:lalu|dan|kemudian) (?:usulkan|rekomendasikan) (?:pemeriksaan|cek) (?:untuk )?(?:nilai kosong|null) dan (?:baris )?duplikat (?:yang ditemukan|berdasarkan profil)\.?",
+    re.IGNORECASE,
+)
 EXPLORE_BUILD = re.compile(
     r"(?:periksa|baca|lihat) (?:tipe kolom|skema) (F[1-9][0-9]*),? (?:lalu|kemudian|dan) "
     r"(?:buat|tambahkan) output ([a-z_][a-z0-9_]*) (?:berisi )?hanya kolom (numerik|angka|teks) dari ([a-z_][a-z0-9_]*)\.?",
@@ -167,6 +172,7 @@ class RequestPlan:
         builder: bool = False,
         builder_quality: bool = False,
         explorer_builder: bool = False,
+        explorer_quality: bool = False,
         ml: bool = False,
         load: bool = False,
     ) -> RequestPlan:
@@ -178,6 +184,22 @@ class RequestPlan:
             and not evidence.scope.read_only
             and not evidence.quality
         )
+        if (
+            explorer_quality
+            and open_change
+            and {"edit_spec", "validate_spec", "workbook_map", "list_files", "profile_region"}
+            <= tools.keys()
+        ):
+            audit = EXPLORE_QUALITY.fullmatch(text)
+            if audit:
+                return cls(
+                    base.scope,
+                    False,
+                    "explore_quality",
+                    "edit_spec",
+                    file_id=audit[1].upper(),
+                    source=audit[2],
+                )
         if (
             explorer_builder
             and open_change

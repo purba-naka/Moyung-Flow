@@ -138,6 +138,26 @@ class Staged:
             ),
         }
 
+    def stage_profile_checks(self, additions: list[dict]) -> bool:
+        if self.working is not None or not additions:
+            return False
+        spec = json.loads(self.before)
+        checks = spec.setdefault("checks", {})
+        for item in additions:
+            if any(
+                old.get("table") == item["table"]
+                and old.get("kind") == item["kind"]
+                and set(old.get("columns", [])) == set(item["columns"])
+                for old in checks.values()
+            ):
+                return False
+            name = "profile_" + item["kind"]
+            index = 1
+            while f"{name}_{index}" in checks:
+                index += 1
+            checks[f"{name}_{index}"] = item
+        return self._stage(json.dumps(spec, ensure_ascii=False), "Explorer + Quality")["proposed"]
+
     def stage_workflow(self, patch: dict, check: dict) -> bool:
         if self.working is not None or not self.before:
             return False
