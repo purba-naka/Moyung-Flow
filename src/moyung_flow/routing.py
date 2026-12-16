@@ -101,6 +101,33 @@ PROFILE = [
 ]
 
 
+BUILD = re.compile(
+    r"(?:(?:tolong|mohon|please)\s+)?(?:tambahkan|tambah|buat|buatkan|add|create)\b.*\b(?:output|langkah|step)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+BUILD_DENY = re.compile(
+    r"\b(?:run|execute|jalankan|eksekusi|simpan|save|apply|terapkan|delegate|delegasikan|subagent|explorer|loader|orchestrator|cek|pemeriksaan|checks?|ml|train|load|muat|sumber|source|hapus|remove|delete)\b",
+    re.IGNORECASE,
+)
+
+ML = re.compile(
+    r"(?:(?:tolong|mohon|please)\s+)?(?:siapkan|buat|buatkan|susun|prepare|create|set up)\b.*\b(?:ml|machine learning|data latih|training data|train/test|split)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+ML_DENY = re.compile(
+    r"\b(?:run|execute|jalankan|eksekusi|simpan|save|apply|terapkan|delegate|delegasikan|subagent|load|muat|hapus|remove|delete|cek|pemeriksaan|checks?|skor|score|latih model|train a model)\b",
+    re.IGNORECASE,
+)
+LOAD = re.compile(
+    r"(?:(?:tolong|mohon|please)\s+)?(?:rencanakan|buat(?:kan)? rencana|siapkan rencana|plan)\b.*\b(?:load|muat|pemuatan)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+LOAD_DENY = re.compile(
+    r"\b(?:run|execute|jalankan|eksekusi|simpan|save|apply|terapkan|delegate|delegasikan|subagent|hapus|remove|delete|ubah|edit|cek|verify|verifikasi)\b",
+    re.IGNORECASE,
+)
+
+
 @dataclass(frozen=True)
 class RequestPlan:
     scope: RequestScope
@@ -122,9 +149,46 @@ class RequestPlan:
         quality: bool,
         focused: bool,
         facts: bool = False,
+        builder: bool = False,
+        ml: bool = False,
+        load: bool = False,
     ) -> RequestPlan:
         base = cls(evidence.scope, bool(evidence.intent or evidence.quality))
         text = evidence.request.strip()
+        open_change = (
+            standalone
+            and not evidence.scope.no_tools
+            and not evidence.scope.read_only
+            and not evidence.quality
+        )
+        if (
+            ml
+            and open_change
+            and "edit_spec" in tools
+            and ML.match(text)
+            and not ML_DENY.search(text)
+        ):
+            return cls(base.scope, False, "ml", "edit_spec")
+        if (
+            load
+            and standalone
+            and not evidence.scope.no_tools
+            and "plan_load" in tools
+            and LOAD.match(text)
+            and not LOAD_DENY.search(text)
+        ):
+            return cls(base.scope, False, "load", "plan_load")
+        if (
+            builder
+            and standalone
+            and not evidence.scope.no_tools
+            and not evidence.scope.read_only
+            and not evidence.quality
+            and "edit_spec" in tools
+            and BUILD.match(text)
+            and not BUILD_DENY.search(text)
+        ):
+            return cls(base.scope, False, "build", "edit_spec")
         if not standalone or evidence.scope.no_tools or MIXED.search(text):
             return base
         if quality and evidence.draft_checks and "get_spec" in tools:

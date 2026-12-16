@@ -219,6 +219,11 @@ def create_app(
     evidence_first_facts: bool = False,
     fact_tokens: int | None = None,
     fact_hedge: float | None = None,
+    builder_direct: bool = False,
+    builder_tokens: int | None = None,
+    ml_direct: bool = False,
+    load_direct: bool = False,
+    fast_router: bool = False,
     quality_observer: Callable[[str, dict], None] | None = None,
 ) -> FastAPI:
     ws = Workspace(root or os.environ.get("MOYUNG_FLOW_HOME", Path.home() / ".moyung-flow"))
@@ -838,6 +843,11 @@ def create_app(
                 evidence_first_facts=evidence_first_facts,
                 fact_tokens=fact_tokens,
                 fact_hedge=fact_hedge,
+                builder_direct=builder_direct,
+                builder_tokens=builder_tokens,
+                ml_direct=ml_direct,
+                load_direct=load_direct,
+                fast_router=fast_router,
                 breaker=breaker,
                 plan_first=body.plan_first,
             )

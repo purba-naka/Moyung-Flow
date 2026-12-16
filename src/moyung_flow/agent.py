@@ -26,11 +26,11 @@ from typing import Any, Literal
 
 from moyung.tools import JobTools
 
-from moyung_flow import factual, telemetry
+from moyung_flow import builder, factual, loader, mlprep, router, telemetry
 from moyung_flow.breaker import Breaker
 from moyung_flow.evidence import Evidence
 from moyung_flow.proposals import Staged
-from moyung_flow.routing import PARALLEL_SAFE, RequestPlan
+from moyung_flow.routing import BUILD_DENY, LOAD_DENY, MIXED, ML_DENY, PARALLEL_SAFE, RequestPlan
 from moyung_flow.schema import QUALITY_QUESTIONS, quality_format, tool_schema
 from moyung_flow.turn_reads import TurnReads
 
@@ -273,6 +273,7 @@ class Turn:
     decision_errors: list[str] = field(default_factory=list)
     raw_decision: str | None = None
     model_decision: dict | None = None
+    routed: str = ""
     requests: int = 0
 
 
@@ -305,6 +306,11 @@ class Agent:
         strict_quality: bool = False,
         shared_reads: bool = False,
         focused_reads: bool = False,
+        builder_direct: bool = False,
+        builder_tokens: int | None = None,
+        ml_direct: bool = False,
+        load_direct: bool = False,
+        fast_router: bool = False,
         evidence_first_facts: bool = False,
         fact_tokens: int | None = None,
         fact_hedge: float | None = None,
@@ -316,6 +322,12 @@ class Agent:
         self.strict_quality = strict_quality
         self.shared_reads = shared_reads
         self.focused_reads = focused_reads
+        self.builder_direct = builder_direct
+        self.builder_tokens = builder_tokens
+        self.ml_direct = ml_direct
+        self.load_direct = load_direct
+        self.fast_router = fast_router
+        self._routes: list[str] = []
         self._reads: TurnReads | None = None
         self.plan_first = plan_first
         self.on_event = on_event
@@ -643,20 +655,45 @@ class Agent:
         run_requests: list[dict] = []
         sent = f"{user_message}\n\n[UI context: {context}]" if context else user_message
         tools = self._orchestrator_tools(run_requests)
+        snapshot = self._staged.base_version is not None and 0 < len(self._staged.before) <= 12000
+        spec = json.loads(self._staged.before) if snapshot else {}
+        standalone = not history and not context and not self._plan_first()
+        flags = {
+            "builder": bool(self.builder_direct and snapshot),
+            "ml": bool(self.ml_direct and snapshot and len(spec.get("sources", {})) == 1),
+            "load": bool(
+                self.load_direct
+                and snapshot
+                and any(out.get("load") for out in spec.get("outputs", {}).values())
+            ),
+        }
         self._plan = RequestPlan.build(
             self._evidence,
             tools,
-            standalone=not history and not context and not self._plan_first(),
-            quality=bool(
-                self.optimized
-                and self._staged
-                and self._staged.base_version is not None
-                and 0 < len(self._staged.before) <= 12000
-            ),
+            standalone=standalone,
+            quality=bool(self.optimized and self._staged and snapshot),
             focused=self.focused_reads,
             facts=self.evidence_first_facts,
+            **flags,
         )
-        brief = self._brief() if brief_enabled() and not self._plan.tool else ""
+        scope = self._evidence.scope
+        self._routes = []
+        if self.fast_router and standalone and not scope.no_tools:
+            if self.evidence_first_facts:
+                self._routes.append("fact")
+            if not scope.read_only:
+                self._routes += [
+                    r
+                    for r, on in (
+                        ("build", flags["builder"] and "edit_spec" in tools),
+                        ("ml", flags["ml"] and "edit_spec" in tools),
+                        ("load", flags["load"] and "plan_load" in tools),
+                    )
+                    if on
+                ]
+        brief = (
+            self._brief() if brief_enabled() and not self._plan.tool and not self._routes else ""
+        )
         if brief:
             sent = f"[Job brief]\n{brief}\n[/Job brief]\n\n{sent}"
         messages = [*history, {"role": "user", "content": sent}]
@@ -907,10 +944,14 @@ class Agent:
         evidence.observe(plan.tool, args, result)
         if kind == "profile":
             truth = factual.profile_fact(result, plan.file_id, plan.metric, plan.column)
-        else:
+        elif evidence.intent == kind:
             truth = (
                 factual.expected(kind, evidence.request, result) if evidence.complete_fact else None
             )
+        else:
+            truth = factual.expected(kind, evidence.request, result)
+            if truth and plan.file_id and truth.get("file_id") != plan.file_id:
+                truth = None
         payload = factual.bundle(kind, evidence.request, result) if truth else None
         if truth is None or payload is None or not fresh():
             return stop(
@@ -933,9 +974,10 @@ class Agent:
                 **({"max_completion_tokens": self.fact_tokens} if self.fact_tokens else {}),
             }
             if self.fact_hedge:
-                resp, out.requests = self._hedged_call(self.fact_hedge, **request)
+                resp, sent = self._hedged_call(self.fact_hedge, **request)
             else:
-                resp, out.requests = self._call(**request), 1
+                resp, sent = self._call(**request), 1
+            out.requests += sent
         except _Cancelled:
             if self.breaker is not None:
                 self.breaker.release()
@@ -981,12 +1023,426 @@ class Agent:
         self._emit("agent_text", agent=tag, step=1, text=out.reply)
         return out
 
+    def _host_read(self, out: Turn, route: str, name: str, args: dict, result: dict) -> dict:
+        out.trace.append(
+            {
+                "agent": "orchestrator",
+                "route": route,
+                "origin": "host",
+                "tool": name,
+                "args": json.dumps(args, ensure_ascii=False),
+                "result": _short(result),
+                "at": _now(),
+            }
+        )
+        return result
+
+    def _stop_decision(
+        self, out: Turn, text: str, reason: Literal["error", "cancelled", "ask_human"] = "error"
+    ) -> Turn:
+        if self._staged is not None:
+            self._staged.working = None
+        out.stopped = "cancelled" if self._cancelled() else reason
+        out.reply = "dihentikan oleh pengguna" if self._cancelled() else text
+        self._emit("agent_text", agent="orchestrator", step=1, text=out.reply)
+        return out
+
+    def _decide(
+        self,
+        out: Turn,
+        prompt: str,
+        payload: str,
+        tokens: int | None,
+        judge: Callable[[dict | None, str], tuple[str, Any]],
+        parse: Callable[[str | None], tuple[dict | None, str]],
+        failure: str,
+    ) -> Turn | None:
+        """One structured model decision with at most one correction. `judge(decision,
+        parse_error)` checks it against the evidence and acts: ("done", None) when `out` is
+        final, ("other", None) to hand the request to the normal loop (returns None),
+        ("stop", text) to fail, or ("retry", (reason, detail)) to ask for one correction."""
+        convo = [{"role": "system", "content": prompt}, {"role": "user", "content": payload}]
+        tag = "orchestrator"
+        for attempt in range(2):
+            if self._cancelled():
+                return self._stop_decision(out, "", "cancelled")
+            if self.breaker is not None and not self.breaker.allow():
+                return self._stop_decision(
+                    out, "LLM sementara dinonaktifkan (circuit breaker terbuka)."
+                )
+            self._emit("agent_step", agent=tag, step=attempt + 1, max_steps=2)
+            t0 = time.perf_counter()
+            try:
+                resp = self._call(
+                    model=self.model,
+                    messages=convo,
+                    timeout=llm_timeout(),
+                    num_retries=0,
+                    **({"max_completion_tokens": tokens} if tokens else {}),
+                )
+            except _Cancelled:
+                if self.breaker is not None:
+                    self.breaker.release()
+                return self._stop_decision(out, "", "cancelled")
+            except Exception as e:
+                if self.breaker is not None:
+                    self.breaker.failure()
+                log.exception(
+                    "llm.failed",
+                    exc_info=False,
+                    extra={"model": self.model, "error_type": type(e).__name__},
+                )
+                telemetry.observe_llm(str(self.model), time.perf_counter() - t0, "error")
+                return self._stop_decision(out, _llm_failure(e))
+            if self.breaker is not None:
+                self.breaker.success()
+            telemetry.observe_llm(str(self.model), time.perf_counter() - t0, "ok", *_usage(resp))
+            out.tokens += _tokens(resp)
+            out.requests += 1
+            choice = resp.choices[0]
+            msg = choice.message
+            raw = msg.content if isinstance(msg.content, str) else None
+            out.raw_decision = raw
+            if self._cancelled():
+                return self._stop_decision(out, "", "cancelled")
+            if (
+                getattr(choice, "finish_reason", None) != "stop"
+                or getattr(msg, "tool_calls", None)
+                or getattr(msg, "refusal", None)
+            ):
+                out.decision_errors.append("incomplete")
+                return self._stop_decision(out, "Respons model tidak lengkap. Tugas belum selesai.")
+            decision, error = parse(raw)
+            out.model_decision = decision
+            verdict, value = judge(decision, error)
+            if verdict == "other":
+                out.decision_errors.append("route_other")
+                return None
+            if verdict == "stop":
+                return self._stop_decision(out, value)
+            if verdict == "done":
+                out.decision_accepted = True
+                if out.stopped == "answer" and stream_enabled():
+                    self._emit("agent_delta", agent=tag, step=attempt + 1, text=out.reply, offset=0)
+                self._emit("agent_text", agent=tag, step=attempt + 1, text=out.reply)
+                return out
+            reason, detail = value
+            out.decision_errors.append(reason)
+            if attempt == 1 or raw is None or len(raw) > 12000:
+                break
+            convo += [
+                {"role": "assistant", "content": raw},
+                {
+                    "role": "user",
+                    "content": f"Rejected ({reason}). {detail}\nReturn a corrected JSON only.",
+                },
+            ]
+        return self._stop_decision(out, failure)
+
+    def _staged_proposal(self, out: Turn, payload: str, note: str, lead: str) -> tuple[str, Any]:
+        staged = self._staged
+        result = staged.wrap("edit_spec", self.tools.edit_spec)(payload, note)
+        if not result.get("proposed"):
+            return "retry", (
+                "validation",
+                str(result.get("text") or result.get("error") or "")[-1500:],
+            )
+        if self._cancelled() or not self._current_snapshot(staged):
+            out.decision_errors.append("stale")
+            return "stop", "Usulan dibatalkan atau spec berubah."
+        out.grounded = True
+        names = [
+            f"{item['section']}: {item['name']}"
+            for item in (staged.proposal() or {}).get("changes", [])
+        ]
+        out.reply = (
+            f"{lead}, belum disimpan dan belum dijalankan. Pilih Apply atau Reject.\n"
+            + ", ".join(names[:12])
+        )
+        return "done", None
+
+    def _build_first(self, out: Turn) -> Turn | None:
+        """Builder proposal in one model decision. The host reads the saved spec, the real
+        columns of every table and the node catalog; the model returns only new steps and
+        outputs; the host checks them and stages a proposal for Apply or Reject. Returns None
+        when the model says the request is not a pipeline change, so the normal loop runs."""
+        staged = self._staged
+        if self._cancelled():
+            return self._stop_decision(out, "", "cancelled")
+        report = self._host_read(
+            out, "build", "validate_spec", {}, self.tools.validate_spec(staged.before)
+        )
+        nodes = self._host_read(out, "build", "node_catalog", {}, self.tools.node_catalog())
+        columns = builder.tables(str(report.get("text", "")))
+        catalog = builder.catalog(str(nodes.get("text", "")))
+        spec = json.loads(staged.before)
+        if not report.get("ok") or not columns or not catalog:
+            return self._stop_decision(
+                out, "Spec tersimpan belum valid atau skemanya belum terbaca. Usulan belum dibuat."
+            )
+
+        def judge(decision: dict | None, error: str) -> tuple[str, Any]:
+            kind, payload = (
+                ("error", error)
+                if decision is None
+                else builder.compile_patch(decision, staged.base_version, spec, catalog)
+            )
+            if kind == "other":
+                return "other", None
+            if not self._current_snapshot(staged):
+                out.decision_errors.append("stale")
+                return "stop", "Spec berubah sebelum usulan selesai. Ulangi permintaan."
+            if kind == "clarify":
+                out.reply = builder.QUESTIONS[payload]
+                return "done", None
+            if kind == "patch":
+                return self._staged_proposal(
+                    out, payload, "Langkah yang diusulkan model", "Usulan langkah valid"
+                )
+            return "retry", (payload, "")
+
+        return self._decide(
+            out,
+            builder.PROMPT,
+            builder.bundle(
+                self._evidence.request,
+                staged.base_version,
+                spec,
+                columns,
+                builder.detailed(nodes["text"], self.tools.node_catalog),
+            ),
+            self.builder_tokens,
+            judge,
+            builder.parse,
+            "Usulan belum dibuat. Keputusan model tidak valid terhadap katalog atau spec.",
+        )
+
+    def _ml_first(self, out: Turn) -> Turn | None:
+        """ML Prep in one model decision: the host reads the table columns and the
+        ml_candidates profile; the model writes the ml section; the host checks the column
+        placement and split against that evidence and stages a proposal."""
+        staged = self._staged
+        if self._cancelled():
+            return self._stop_decision(out, "", "cancelled")
+        spec = json.loads(staged.before)
+        report = self._host_read(
+            out, "ml", "validate_spec", {}, self.tools.validate_spec(staged.before)
+        )
+        columns = builder.tables(str(report.get("text", "")))
+        role = next(iter(spec["sources"].values())).get("file_role", "")
+        ref = self.tools.job.state.roles.get(role)
+        name = next((f.filename for f in self.tools.job.state.files if f.id == ref), "")
+        source = next(iter(spec["sources"]))
+        target = mlprep.target_in(
+            self._evidence.request, [c.strip() for c in columns.get(source, "").split(",")]
+        )
+        args = {"table": name, "target": target}
+        profile = self._host_read(
+            out, "ml", "ml_candidates", args, self.tools.ml_candidates(**args)
+        )
+        text = str(profile.get("text", ""))
+        if not report.get("ok") or not columns or not name or "error" in profile or not text:
+            return self._stop_decision(
+                out, "Spec atau profil data belum terbaca. Usulan ML belum dibuat."
+            )
+        header = re.match(r"\d+ rows\|(\d+) columns\|columns 1-(\d+)$", text.splitlines()[0])
+        if header is None or header[1] != header[2]:
+            return self._stop_decision(out, "Profil kolom tidak lengkap. Usulan ML belum dibuat.")
+
+        def judge(decision: dict | None, error: str) -> tuple[str, Any]:
+            kind, value = (
+                ("error", (error, ""))
+                if decision is None
+                else mlprep.compile_ml(decision, staged.base_version, columns, text)
+            )
+            if kind == "other":
+                return "other", None
+            if not self._current_snapshot(staged):
+                out.decision_errors.append("stale")
+                return "stop", "Spec berubah sebelum usulan selesai. Ulangi permintaan."
+            if kind == "clarify":
+                out.reply = mlprep.QUESTIONS[value]
+                return "done", None
+            if kind == "patch":
+                return self._staged_proposal(
+                    out, value, "Bagian ML yang diusulkan model", "Usulan pembagian data ML valid"
+                )
+            return "retry", value
+
+        return self._decide(
+            out,
+            mlprep.PROMPT,
+            mlprep.bundle(self._evidence.request, staged.base_version, spec, columns, text),
+            self.builder_tokens,
+            judge,
+            mlprep.parse,
+            "Usulan ML belum dibuat. Keputusan model tidak valid terhadap profil atau spec.",
+        )
+
+    def _load_first(self, out: Turn) -> Turn | None:
+        """Loader planning in one model decision: the host shows outputs with a load target
+        and the last run; the model names platform, output and location from the request;
+        the host rejects guessed locations, then plan_load writes the plan (nothing loads)."""
+        staged = self._staged
+        if self._cancelled():
+            return self._stop_decision(out, "", "cancelled")
+        spec = json.loads(staged.before)
+        run = self._host_read(out, "load", "last_run", {}, self.tools.last_run())
+        request = self._evidence.request
+
+        def judge(decision: dict | None, error: str) -> tuple[str, Any]:
+            kind, value = (
+                ("error", (error, ""))
+                if decision is None
+                else loader.compile_load(decision, staged.base_version, spec, request)
+            )
+            if kind == "other":
+                return "other", None
+            if kind == "clarify":
+                out.reply = loader.QUESTIONS[value]
+                return "done", None
+            if kind != "plan":
+                return "retry", value
+            if not self._current_snapshot(staged) or self._cancelled():
+                out.decision_errors.append("stale")
+                return "stop", "Spec berubah atau permintaan dibatalkan. Ulangi permintaan."
+            result = self._host_read(out, "load", "plan_load", value, self.tools.plan_load(**value))
+            out.trace[-1]["decided_by"] = "model"
+            problem = str(result.get("error", ""))
+            if "approval" in problem:
+                out.stopped = "ask_human"
+                out.reply = (
+                    "Rencana load memerlukan persetujuan before_load dari Anda. "
+                    f"Parameter: {value['platform']}, output {value['output']}."
+                )
+                return "done", None
+            if problem:
+                return "stop", "Rencana load belum dapat dibuat: " + problem[:300]
+            out.grounded = True
+            out.reply = (
+                "Rencana load (belum dijalankan; host menjalankannya setelah disetujui):\n"
+                + str(result.get("text", ""))
+            )
+            return "done", None
+
+        return self._decide(
+            out,
+            loader.PROMPT,
+            loader.bundle(request, staged.base_version, spec, str(run.get("text", ""))),
+            self.builder_tokens,
+            judge,
+            builder.parse,
+            "Rencana load belum dibuat. Keputusan model tidak valid.",
+        )
+
+    def _route(
+        self, out: Turn, plan: RequestPlan, tools: dict[str, Callable]
+    ) -> RequestPlan | None:
+        """One small model call that picks a fast route for a request the patterns missed.
+        The host keeps a route only when its references appear in the request and the scope
+        and deny words allow it; otherwise the normal loop runs."""
+        if self._cancelled() or (self.breaker is not None and not self.breaker.allow()):
+            return None
+        request = self._evidence.request
+        t0 = time.perf_counter()
+        try:
+            resp = self._call(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": router.prompt(self._routes)},
+                    {"role": "user", "content": request},
+                ],
+                timeout=llm_timeout(),
+                num_retries=0,
+            )
+        except _Cancelled:
+            if self.breaker is not None:
+                self.breaker.release()
+            return None
+        except Exception as e:
+            if self.breaker is not None:
+                self.breaker.failure()
+            log.exception(
+                "llm.failed",
+                exc_info=False,
+                extra={"model": self.model, "error_type": type(e).__name__},
+            )
+            telemetry.observe_llm(str(self.model), time.perf_counter() - t0, "error")
+            return None
+        if self.breaker is not None:
+            self.breaker.success()
+        telemetry.observe_llm(str(self.model), time.perf_counter() - t0, "ok", *_usage(resp))
+        out.tokens += _tokens(resp)
+        out.requests += 1
+        choice = resp.choices[0]
+        raw = choice.message.content if isinstance(choice.message.content, str) else None
+        out.trace.append(
+            {
+                "agent": "orchestrator",
+                "tool": "route",
+                "origin": "model",
+                "args": (raw or "")[:500],
+                "result": "",
+                "at": _now(),
+            }
+        )
+        if getattr(choice, "finish_reason", None) != "stop" or getattr(
+            choice.message, "tool_calls", None
+        ):
+            return None
+        picked = router.accept(router.parse(raw), request, self._routes)
+        if picked is None:
+            return None
+        route = picked["route"]
+        deny = {"build": BUILD_DENY, "ml": ML_DENY, "load": LOAD_DENY, "fact": MIXED}[route]
+        if deny.search(request):
+            return None
+        scope = plan.scope
+        if route == "build":
+            routed = RequestPlan(scope, False, "build", "edit_spec")
+        elif route == "ml":
+            routed = RequestPlan(scope, False, "ml", "edit_spec")
+        elif route == "load":
+            routed = RequestPlan(scope, False, "load", "plan_load")
+        elif picked["kind"] in ("filter", "outputs"):
+            routed = RequestPlan(scope, True, "builder", "get_spec", "", picked["kind"])
+        elif picked["kind"] in ("csv", "types"):
+            routed = RequestPlan(
+                scope, True, "explorer", "workbook_map", picked["file_id"], picked["kind"]
+            )
+        else:
+            routed = RequestPlan(
+                scope,
+                True,
+                "explorer",
+                "profile_region",
+                picked["file_id"],
+                "profile",
+                picked["metric"],
+                picked["column"],
+            )
+        if routed.tool not in tools:
+            return None
+        out.routed = route if route != "fact" else f"fact:{routed.kind}"
+        return routed
+
     def _loop(
         self, system: str, messages: list[dict], tools: dict[str, Callable], tag: str
     ) -> Turn:
         out = Turn()
         convo = [{"role": "system", "content": system}, *messages]
         plan = self._plan if tag == "orchestrator" else self._plan.delegated(messages[0]["content"])
+        if tag == "orchestrator" and plan.route == "orchestrator" and self._routes:
+            routed = self._route(out, plan, tools)
+            if routed is not None:
+                plan = self._plan = routed
+        if plan.route in {"build", "ml", "load"} and tag == "orchestrator":
+            built = {"build": self._build_first, "ml": self._ml_first, "load": self._load_first}[
+                plan.route
+            ](out)
+            if built is not None:
+                return built
+            plan = self._plan = RequestPlan(plan.scope, False)
         tools = plan.allowed(tools)
         if plan.tool and plan.route != "quality":
             convo[0]["content"] = SUB_PROMPT.format(

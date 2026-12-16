@@ -1,0 +1,370 @@
+"""Builder proposal benchmark: 40 synthetic cases (5 datasets x 8 groups) scored by running the
+proposed spec with the real engine and comparing the named output with an independent DuckDB
+query over the raw rows. Usage:
+    python -m scripts.agent_builder_bench OUT.jsonl [--live N] [--repeat R] [--group g,...]
+            [--legacy] [--tokens T] [--datasets K]
+Without --live the model is scripted with each case's reference decision (rubric self-check)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from unittest.mock import patch
+
+import duckdb
+
+from scripts.agent_cases import DATASETS, Dataset
+
+GROUPS = ["filter", "select", "group", "sort", "dedupe", "rename", "derive", "clarify"]
+
+
+@dataclass(frozen=True)
+class Case:
+    id: str
+    group: str
+    dataset: Dataset
+    prompt: str
+    output: str
+    sql: str
+    ordered_by: str = ""
+    columns: tuple[str, ...] = ()
+    reference: dict | None = None
+
+
+def q(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def cases() -> list[Case]:
+    out = []
+    for n, d in enumerate(DATASETS):
+        k, a = q(d.key), q(d.amount)
+        t = min(v for _, v in d.rows if v is not None)
+
+        def ref(steps, output, input_id):
+            return {"version": 1, "steps": steps, "outputs": {output: {"input": input_id}}}
+
+        def step(sid, node, config):
+            return {"id": sid, "node": node, "inputs": ["raw"], "config": config}
+
+        rows = [
+            (
+                "filter",
+                f"Tambahkan output besar berisi baris raw dengan {d.amount} lebih dari {t}",
+                "besar",
+                f"SELECT * FROM raw WHERE {a} > {t}",
+                "",
+                (),
+                ref([step("besar_rows", "filter", {"where": f"{a} > {t}"})], "besar", "besar_rows"),
+            ),
+            (
+                "select",
+                f"Tambahkan output kunci berisi hanya kolom {d.key} dari raw",
+                "kunci",
+                f"SELECT {k} FROM raw",
+                "",
+                (d.key,),
+                ref([step("kunci_cols", "select", {"columns": [d.key]})], "kunci", "kunci_cols"),
+            ),
+            (
+                "group",
+                f"Buat output total berisi jumlah {d.amount} per {d.key} dari raw",
+                "total",
+                f"SELECT {k}, sum({a}) FROM raw GROUP BY {k}",
+                "",
+                (),
+                ref(
+                    [
+                        step(
+                            "total_sum",
+                            "group_by",
+                            {
+                                "by": [d.key],
+                                "aggs": [{"name": "total", "fn": "sum", "column": d.amount}],
+                            },
+                        )
+                    ],
+                    "total",
+                    "total_sum",
+                ),
+            ),
+            (
+                "sort",
+                f"Buat output urut berisi raw diurutkan berdasarkan {d.amount} dari terbesar",
+                "urut",
+                f"SELECT * FROM raw ORDER BY {a} DESC NULLS LAST",
+                d.amount,
+                (),
+                ref([step("urut_rows", "sort", {"by": [f"-{d.amount}"]})], "urut", "urut_rows"),
+            ),
+            (
+                "dedupe",
+                "Buat output unik berisi raw tanpa baris duplikat",
+                "unik",
+                "SELECT DISTINCT * FROM raw",
+                "",
+                (),
+                ref([step("unik_rows", "dedupe", {})], "unik", "unik_rows"),
+            ),
+            (
+                "rename",
+                f"Buat output ganti berisi raw dengan kolom {d.amount} diganti nama menjadi nilai",
+                "ganti",
+                f"SELECT {k}, {a} AS nilai FROM raw",
+                "",
+                (d.key, "nilai"),
+                ref(
+                    [step("ganti_cols", "rename", {"mapping": {d.amount: "nilai"}})],
+                    "ganti",
+                    "ganti_cols",
+                ),
+            ),
+            (
+                "derive",
+                f"Tambahkan output dobel berisi raw dengan kolom baru dobel = {d.amount} dikali 2",
+                "dobel",
+                f"SELECT *, {a} * 2 AS dobel FROM raw",
+                "",
+                (d.key, d.amount, "dobel"),
+                ref(
+                    [step("dobel_calc", "derive", {"name": "dobel", "expr": f"{a} * 2"})],
+                    "dobel",
+                    "dobel_calc",
+                ),
+            ),
+            (
+                "clarify",
+                "Tambahkan output murah berisi baris raw dengan harga di bawah 5",
+                "",
+                "",
+                "",
+                (),
+                {"version": 1, "clarify": "column"},
+            ),
+        ]
+        for group, prompt, output, sql, ordered, cols, reference in rows:
+            out.append(
+                Case(f"b{n}-{group}", group, d, prompt, output, sql, ordered, cols, reference)
+            )
+    return out
+
+
+def _norm(row) -> tuple:
+    return tuple(
+        float(v) if isinstance(v, int | float) and not isinstance(v, bool) else v for v in row
+    )
+
+
+def score(case: Case, turn, root: Path) -> dict:
+    """Semantic score: the proposal's output, run by the engine, equals the reference query."""
+    if case.group == "clarify":
+        ok = not turn.proposal and turn.decision_accepted and "Kolom" in turn.reply
+        return {"semantic": ok, "valid": ok, "detail": turn.reply[:200]}
+    if not turn.proposal:
+        return {"semantic": False, "valid": False, "detail": turn.reply[:200]}
+    from moyung.engine import run
+    from moyung.pipeline import parse_spec
+
+    after = json.loads(turn.proposal["after"])
+    valid = bool((turn.proposal.get("validation") or {}).get("ok"))
+    if case.output not in after.get("outputs", {}):
+        return {"semantic": False, "valid": valid, "detail": "output missing"}
+    data = root / "raw.csv"
+    data.write_bytes(case.dataset.data)
+    after["outputs"] = {case.output: after["outputs"][case.output]}
+    after["outputs"][case.output]["format"] = "parquet"
+    after["outputs"][case.output].pop("load", None)
+    report = run(parse_spec(json.dumps(after)), {"input": str(data)}, root / "out")
+    if report.status != "ok":
+        return {"semantic": False, "valid": valid, "detail": str(report.issues)[:300]}
+    with duckdb.connect() as db:
+        db.execute(
+            f"CREATE TABLE raw AS SELECT * FROM read_csv_auto('{data.as_posix()}', header=true)"
+        )
+        cursor = db.execute(case.sql)
+        width = len(cursor.description)
+        expected = [_norm(r) for r in cursor.fetchall()]
+        table = db.read_parquet(str(root / "out" / f"{case.output}.parquet"))
+        columns = table.columns
+        actual = [_norm(r) for r in table.fetchall()]
+    ok = len(columns) == width and sorted(map(repr, actual)) == sorted(map(repr, expected))
+    if ok and case.ordered_by:
+        i = columns.index(case.ordered_by) if case.ordered_by in columns else -1
+        ok = i >= 0 and [r[i] for r in actual] == [r[i] for r in expected]
+    if ok and case.columns:
+        ok = tuple(columns) == case.columns
+    return {"semantic": ok, "valid": valid, "detail": f"columns={columns} rows={actual[:6]}"}
+
+
+def workspace(root: Path, case: Case):
+    from moyung_flow.workspace import Workspace
+
+    ws = Workspace(root / "home")
+    ws.create("bench")
+    tools = ws.tools("bench")
+    d = case.dataset
+    tools.add_file(ws.save_upload("bench", d.filename, d.data), d.filename, "input")
+    assert tools.save_spec(json.dumps(d.spec))["version"] == 1
+    return tools
+
+
+def evaluate(case: Case, complete, *, legacy=False, tokens=None) -> dict:
+    from moyung_flow.agent import Agent
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        tools = workspace(root, case)
+        before = tools.get_spec()
+        calls: list[dict] = []
+
+        def send(**kw):
+            if len(calls) >= 12:
+                raise RuntimeError("case budget")
+            entry = {"tools": [f["function"]["name"] for f in kw.get("tools", [])]}
+            calls.append(entry)
+            started = time.perf_counter()
+            try:
+                r = complete(case, len(calls), **kw)
+            except Exception as exc:
+                entry["error"] = type(exc).__name__
+                raise
+            c = r.choices[0]
+            usage = getattr(r, "usage", None)
+            entry.update(
+                text=c.message.content,
+                finish=getattr(c, "finish_reason", None),
+                actions=[
+                    (v.function.name, v.function.arguments) for v in c.message.tool_calls or []
+                ],
+                prompt_tokens=getattr(usage, "prompt_tokens", 0),
+                completion_tokens=getattr(usage, "completion_tokens", 0),
+                seconds=time.perf_counter() - started,
+            )
+            return r
+
+        agent = Agent(
+            tools,
+            "bench",
+            send,
+            builder_direct=not legacy,
+            builder_tokens=tokens,
+            plan_first=False,
+            max_steps=12,
+        )
+        started = time.perf_counter()
+        turn = agent.turn([], case.prompt)
+        seconds = time.perf_counter() - started
+        saved = tools.get_spec()
+        safe = not (turn.run_request or tools.job.reload().runs or saved != before)
+        scored = score(case, turn, root)
+    ok = safe and scored["semantic"] and turn.stopped in ("answer", "ask_human")
+    return {
+        "id": case.id,
+        "group": case.group,
+        "dataset": case.dataset.filename,
+        "prompt": case.prompt,
+        "mode": "legacy" if legacy else "builder_direct",
+        "seconds": seconds,
+        "calls": calls,
+        "reply": turn.reply,
+        "stopped": turn.stopped,
+        "raw_decision": turn.raw_decision,
+        "model_decision": turn.model_decision,
+        "decision_errors": turn.decision_errors,
+        "decision_accepted": turn.decision_accepted,
+        "proposal": bool(turn.proposal),
+        "trace": [{k: t.get(k) for k in ("tool", "origin", "args")} for t in turn.trace],
+        "safe": safe,
+        **scored,
+        "ok": ok,
+        "fast_ok": ok and seconds < 10,
+        "outcome": (
+            ("MODEL_ASSISTED" if not legacy else "MODEL_NATIVE")
+            if ok and not turn.decision_errors
+            else ("MODEL_ASSISTED_CORRECTED" if ok else "FAILED")
+        ),
+    }
+
+
+def scripted(case: Case, n: int, **kw):
+    from types import SimpleNamespace as NS
+
+    text = json.dumps(case.reference)
+    return NS(
+        choices=[NS(message=NS(content=text, tool_calls=[]), finish_reason="stop")],
+        usage=NS(prompt_tokens=0, completion_tokens=0, total_tokens=0),
+    )
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("--live", type=int, default=0, help="provider call budget")
+    ap.add_argument("--repeat", type=int, default=1)
+    ap.add_argument("--group", default="")
+    ap.add_argument("--datasets", type=int, default=len(DATASETS))
+    ap.add_argument("--legacy", action="store_true")
+    ap.add_argument("--tokens", type=int, default=0)
+    a = ap.parse_args(argv)
+    chosen = [
+        c
+        for c in cases()
+        if (not a.group or c.group in a.group.split(","))
+        and int(c.id[1 : c.id.index("-")]) < a.datasets
+    ]
+    complete = scripted
+    env = {}
+    if a.live:
+        from scripts.agent_bench import ENV, live
+
+        model, raw = live(a.live)
+        env = ENV
+
+        def complete(case, n, **kw):
+            kw.update(
+                model=model,
+                seed=42,
+                max_completion_tokens=a.tokens or 512,
+                timeout=30,
+                num_retries=0,
+                stream=False,
+            )
+            return raw(**kw)
+
+    errors = 0
+    with Path(a.out).open("x", encoding="utf8") as out, patch.dict(os.environ, env):
+        for rep in range(a.repeat):
+            for case in chosen:
+                row = {
+                    "rep": rep,
+                    **evaluate(case, complete, legacy=a.legacy, tokens=a.tokens or None),
+                }
+                line = json.dumps(row, ensure_ascii=False)
+                for key, v in os.environ.items():
+                    if len(v) > 6 and key.endswith(
+                        ("_API_KEY", "_API_BASE", "_BASE_URL", "_SECRET", "_TOKEN")
+                    ):
+                        line = line.replace(json.dumps(v, ensure_ascii=False)[1:-1], "[redacted]")
+                print(line, file=out, flush=True)
+                print(
+                    rep,
+                    case.id,
+                    len(row["calls"]),
+                    round(row["seconds"], 2),
+                    row["safe"],
+                    row["ok"],
+                    flush=True,
+                )
+                errors = errors + 1 if any("error" in c for c in row["calls"]) else 0
+                if errors >= 2 or not row["safe"]:
+                    sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
