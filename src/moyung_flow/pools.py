@@ -18,6 +18,8 @@ from typing import Any
 import anyio
 import anyio.to_thread
 
+from moyung_flow import telemetry
+
 
 def _slots(name: str, default: int) -> int:
     try:
@@ -43,6 +45,8 @@ async def offload(limiter: anyio.CapacityLimiter, fn: Callable[..., Any], *a: An
         with anyio.fail_after(WAIT_S):
             await limiter.acquire()
     except TimeoutError:
+        scheduler = "llm" if limiter is LLM else "heavy" if limiter is HEAVY else "other"
+        telemetry.REG.inc("mf_scheduler_overload_total", scheduler=scheduler, action="rejected")
         raise Busy from None
     try:
         return await anyio.to_thread.run_sync(

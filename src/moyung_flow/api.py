@@ -729,12 +729,18 @@ def create_app(
             """A finished run closes the requests; a refused one keeps them and says why."""
             err = result.get("error")
 
+            recovered = False
+
             def apply(m: dict) -> dict:
+                nonlocal recovered
                 if err:
                     return {**m, "last_run_error": {"at": _now_iso(), "text": str(err)[:2000]}}
+                recovered = bool(result.get("ok") and m.get("last_run_error"))
                 return {**m, "run_requests": [], "last_run_error": None}
 
             ws.update_meta(job_id, apply)
+            if recovered:
+                telemetry.REG.inc("mf_run_recoveries_total")
             changed(job_id)
             runner.emit(job_id, "job_changed", changed=["job", "gates"])
 

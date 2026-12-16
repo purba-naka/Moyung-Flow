@@ -8,6 +8,8 @@ from graphlib import CycleError, TopologicalSorter
 from threading import BoundedSemaphore, Event
 from typing import Any
 
+from moyung_flow import telemetry
+
 MAX_WORKERS = 4
 _slots = BoundedSemaphore(MAX_WORKERS)
 Task = tuple[tuple[str, ...], Callable[[dict], Any]]
@@ -77,6 +79,9 @@ def run_graph(tasks: dict[str, Task], cancelled: Callable[[], bool]) -> dict[str
                 check()
                 if not _slots.acquire(blocking=False):
                     if not running:
+                        telemetry.REG.inc(
+                            "mf_scheduler_overload_total", scheduler="specialist", action="rejected"
+                        )
                         raise GraphBusy("busy: specialist capacity exhausted")
                     break
                 name = ready.popleft()

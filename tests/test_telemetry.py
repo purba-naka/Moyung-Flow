@@ -241,3 +241,106 @@ def test_sse_streams_through_middleware_unbuffered(tmp_path):
         release.set()
         srv.should_exit = True
         th.join(timeout=10)
+
+
+def test_provider_timeout_and_stream_fallback_are_privacy_safe():
+    from moyung_flow.agent import Agent
+
+    def completion(**kwargs):
+        if kwargs.get("stream"):
+
+            def chunks():
+                raise httpx.ReadTimeout("private provider detail")
+                yield
+
+            return chunks()
+        raise TimeoutError("private fallback detail")
+
+    agent = Agent(None, "private-model", completion=completion)
+    with pytest.raises(TimeoutError, match="private fallback detail"):
+        agent._call(_stream=("private-agent", 1), messages=["private prompt"])
+
+    assert telemetry.snapshot()["counters"] == {
+        "mf_llm_fallbacks_total": {"kind=stream_to_plain": 1},
+        "mf_llm_timeouts_total": {"source=provider": 2},
+    }
+    assert "private" not in telemetry.prometheus_text()
+
+
+def test_scheduler_overload_counts_only_capacity_rejections(monkeypatch):
+    import anyio
+
+    from moyung_flow import pools, specialist_graph
+
+    async def reject():
+        limiter = anyio.CapacityLimiter(1)
+        monkeypatch.setattr(pools, "LLM", limiter)
+        monkeypatch.setattr(pools, "WAIT_S", 0.01)
+        limiter.acquire_on_behalf_of_nowait("holder")
+        try:
+            with pytest.raises(pools.Busy):
+                await pools.offload(limiter, lambda: None)
+        finally:
+            limiter.release_on_behalf_of("holder")
+
+    asyncio.run(reject())
+    monkeypatch.setattr(specialist_graph, "_slots", threading.BoundedSemaphore(0))
+    with pytest.raises(specialist_graph.GraphBusy):
+        specialist_graph.run_graph({"private-node": ((), lambda _: {})}, lambda: False)
+    assert telemetry.snapshot()["counters"]["mf_scheduler_overload_total"] == {
+        "action=rejected|scheduler=llm": 1,
+        "action=rejected|scheduler=specialist": 1,
+    }
+
+
+def test_run_queue_counts_capacity_pressure(monkeypatch):
+    from types import SimpleNamespace
+
+    from moyung_flow.runner import Runner
+
+    ws = SimpleNamespace(tools=lambda _: SimpleNamespace(run_pipeline=lambda: {"ok": True}))
+    runner = Runner(ws)
+    queued = threading.Event()
+    emit = runner.emit
+
+    def mark_queued(job_id, kind, **data):
+        emit(job_id, kind, **data)
+        if kind == "run_queued":
+            queued.set()
+
+    monkeypatch.setattr(runner, "emit", mark_queued)
+    slots = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(runner, "_run_slots", slots)
+    slots.acquire()
+    done = threading.Event()
+    try:
+        assert runner.start("private-job", "private-user", on_done=lambda _: done.set())
+        assert queued.wait(5)
+        assert telemetry.snapshot()["counters"]["mf_scheduler_overload_total"] == {
+            "action=queued|scheduler=run": 1,
+        }
+    finally:
+        slots.release()
+    assert done.wait(5)
+
+
+def test_confirmed_run_counts_recovery_only_after_recorded_error(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("MOYUNG_FLOW_METRICS", "1")
+    app = create_app(tmp_path)
+    ws = app.state.ws
+    ws.create("private-job")
+    results = iter([{"error": "private failure"}, {"ok": True}, {"ok": True}])
+    monkeypatch.setattr(ws, "tools", lambda _: SimpleNamespace(run_pipeline=lambda: next(results)))
+    runner = app.state.runner
+    start = runner.start
+    monkeypatch.setattr(runner, "start", lambda *a, **kw: start(*a, **kw, wait=True))
+
+    with TestClient(app) as client:
+        for expected in (0, 1, 1):
+            assert client.post("/api/jobs/private-job/runs").status_code == 202
+            counters = client.get("/api/metrics").json()["counters"]
+            assert counters.get("mf_run_recoveries_total", {}).get("_", 0) == expected
+        prom = client.get("/api/metrics?format=prom").text
+        assert "mf_run_recoveries_total 1\n" in prom

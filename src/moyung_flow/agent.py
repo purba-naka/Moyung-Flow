@@ -24,7 +24,9 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any, Literal
 
+from httpx import TimeoutException
 from moyung.tools import JobTools
+from openai import APITimeoutError
 
 from moyung_flow import builder, factual, loader, mlprep, multisource, router, telemetry
 from moyung_flow.breaker import Breaker
@@ -392,7 +394,12 @@ class Agent:
             import litellm
 
             self._completion = litellm.completion
-        return self._completion(**kwargs)
+        try:
+            return self._completion(**kwargs)
+        except (TimeoutError, TimeoutException, APITimeoutError):
+            if not kwargs.get("stream"):
+                telemetry.REG.inc("mf_llm_timeouts_total", source="provider")
+            raise
 
     def _emit(self, kind: str, **data: Any) -> None:
         if self.on_event is not None:
@@ -582,7 +589,10 @@ class Agent:
             flush(True)
         except _Cancelled:
             raise
-        except Exception:  # noqa: BLE001 - fall back to a plain call
+        except Exception as exc:  # noqa: BLE001 - fall back to a plain call
+            if isinstance(exc, (TimeoutError, TimeoutException, APITimeoutError)):
+                telemetry.REG.inc("mf_llm_timeouts_total", source="provider")
+            telemetry.REG.inc("mf_llm_fallbacks_total", kind="stream_to_plain")
             log.warning("llm.stream_failed", extra={"model": self.model})
             if sent or pending or content:
                 self._emit("agent_delta", agent=tag, step=step, reset=True, offset=0)
@@ -620,6 +630,7 @@ class Agent:
             if self.cancel is not None and self.cancel.is_set():
                 raise _Cancelled
             if time.monotonic() > self._deadline:
+                telemetry.REG.inc("mf_llm_timeouts_total", source="turn_deadline")
                 raise TimeoutError(f"turn deadline of {TURN_DEADLINE_S:.0f}s exceeded")
         if "err" in box:
             raise box["err"]
@@ -654,6 +665,7 @@ class Agent:
             if self.cancel is not None and self.cancel.is_set():
                 raise _Cancelled
             if time.monotonic() > self._deadline:
+                telemetry.REG.inc("mf_llm_timeouts_total", source="turn_deadline")
                 raise TimeoutError(f"turn deadline of {TURN_DEADLINE_S:.0f}s exceeded")
             wait = CANCEL_POLL_S
             if sent == 1:

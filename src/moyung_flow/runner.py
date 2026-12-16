@@ -191,6 +191,7 @@ class Runner:
         t0 = time.perf_counter()
         try:
             if not self._run_slots.acquire(blocking=False):
+                telemetry.REG.inc("mf_scheduler_overload_total", scheduler="run", action="queued")
                 self.emit(job_id, "run_queued", by=by)
                 self._run_slots.acquire()
             try:

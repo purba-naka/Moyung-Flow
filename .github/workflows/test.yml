@@ -27,7 +27,17 @@ jobs:
           if failed:
               raise SystemExit(f'Failed agent controls: {failed}')
           PY
-      - run: uv run pytest -q --cov=moyung_flow --cov-report=term --cov-fail-under=95
+      - name: Offline 5C quality gate
+        shell: bash
+        run: |
+          uv run --offline --no-sync python -m scripts.agent_quality_bench "$RUNNER_TEMP/quality-cases.jsonl" --strict --stream
+          uv run --offline --no-sync python -m scripts.agent_eval_gate "$RUNNER_TEMP/quality-cases.jsonl" | tee "$RUNNER_TEMP/quality-gate.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-5c-quality-gate
+          path: ${{ runner.temp }}/quality-gate.json
+      - run: uv run python -m pytest -q --cov=moyung_flow --cov-report=term --cov-fail-under=95
 
   frontend:
     runs-on: ubuntu-latest

@@ -96,6 +96,68 @@ def test_cross_process_reservation_refused_before_queue(tmp_path, monkeypatch):
     assert calls == ["shared"]
 
 
+def _exit_during_run(root):
+    import os
+
+    ws = Workspace(root)
+    ws.tools = lambda job: SimpleNamespace(run_pipeline=lambda: os._exit(73))
+    assert Runner(ws).start("shared", "interrupted", wait=True)
+
+
+def test_worker_restart_allows_same_job_after_interrupted_run(tmp_path, monkeypatch):
+    import multiprocessing
+
+    Workspace(tmp_path).create("shared")
+    worker = multiprocessing.get_context("spawn").Process(target=_exit_during_run, args=(tmp_path,))
+    worker.start()
+    try:
+        worker.join(20)
+        assert worker.exitcode == 73
+    finally:
+        if worker.is_alive():
+            worker.terminate()
+            worker.join(5)
+
+    ws = Workspace(tmp_path)
+    monkeypatch.setattr(ws, "tools", lambda job: SimpleNamespace(run_pipeline=lambda: {"ok": True}))
+    runner = Runner(ws)
+    assert runner.start("shared", "retry", wait=True)
+    events, _ = runner.snapshot_after("shared", -1)
+    assert [event["kind"] for event in events] == ["run_started", "run_finished"]
+    assert events[-1]["ok"] and not runner.busy("shared")
+
+
+def test_provider_timeout_returns_error_and_next_chat_succeeds(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from httpx import ReadTimeout
+    from test_api import job, reply
+
+    from moyung_flow.api import create_app
+
+    monkeypatch.setenv("MOYUNG_FLOW_LLM_TIMEOUT", "0.25")
+    timeouts = []
+
+    def completion(**kwargs):
+        timeouts.append(kwargs["timeout"])
+        # The first turn tries streaming, then falls back to non-streaming.
+        if len(timeouts) <= 2:
+            raise ReadTimeout("provider timed out")
+        return reply("Recovered")
+
+    with TestClient(create_app(tmp_path, completion=completion)) as client:
+        job(client)
+        path = "/api/jobs/j1/chat"
+        failure = client.post(path, json={"message": "first"})
+        assert failure.status_code == 200
+        assert failure.json()["stopped"] == "error"
+        assert "provider timed out" in failure.json()["reply"]
+        retry = client.post(path, json={"message": "retry"})
+        assert retry.status_code == 200
+        assert retry.json()["stopped"] == "answer"
+        assert retry.json()["reply"] == "Recovered"
+    assert timeouts == [0.25, 0.25, 0.25]
+
+
 def test_reservation_covers_metadata_callback(tmp_path, monkeypatch):
     ws = Workspace(tmp_path)
     ws.create("shared")
