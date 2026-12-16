@@ -46,3 +46,34 @@ def tool_schema(fn: Callable[..., Any], name: str | None = None) -> dict:
             "parameters": {"type": "object", "properties": props, "required": required},
         },
     }
+
+
+def quality_format() -> dict:
+    def closed(**fields: dict) -> dict:
+        return {
+            "type": "object",
+            "properties": fields,
+            "required": list(fields),
+            "additionalProperties": False,
+        }
+
+    def check(kind: str, **params: dict) -> dict:
+        return closed(
+            kind={"type": "string", "enum": [kind]},
+            table={"type": "string"},
+            severity={"type": "string", "enum": ["warn", "error"]},
+            **params,
+        )
+
+    variants = [
+        check("row_count", min={"type": "integer", "minimum": 1}),
+        check("not_null", columns={"type": "array", "items": {"type": "string"}, "minItems": 1}),
+    ]
+    schema = closed(
+        version={"type": "integer"},
+        additions={"anyOf": [{"type": "array", "items": {"anyOf": variants}}, {"type": "null"}]},
+    )
+    return {
+        "type": "json_schema",
+        "json_schema": {"name": "quality_delta", "strict": True, "schema": schema},
+    }

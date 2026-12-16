@@ -937,3 +937,188 @@ def test_no_tool_request_hides_and_blocks_calls(project):
     script = Script(invoke("list_files"))
     result = Agent(project(), "m", script).turn([], "Jawab tanpa tool.")
     assert "tools" not in script.sent[0] and result.stopped == "error" and not result.trace
+
+
+def completed(text, finish="stop"):
+    response = reply(text)
+    response.choices[0].finish_reason = finish
+    return response
+
+
+def decision(**changes):
+    return json.dumps(
+        {
+            "version": 1,
+            "additions": [
+                {"kind": "row_count", "table": "sales", "min": 3, "severity": "warn", **changes}
+            ],
+        }
+    )
+
+
+def test_quality_pilot(project):
+    tools = project()
+    before = tools.get_spec()
+
+    def send(**kwargs):
+        assert "tools" not in kwargs and "qty_ok" in str(kwargs["messages"])
+        return completed(decision())
+
+    turn = Agent(tools, "m", send, optimized=True, plan_first=False).turn(
+        [], "Susun pemeriksaan semua tabel"
+    )
+    assert turn.decision_accepted and turn.proposal["status"] == "pending"
+    after = json.loads(turn.proposal["after"])
+    assert after["checks"].pop("rows_1")["min"] == 3
+    assert after == json.loads(before["text"]) and tools.get_spec() == before
+    assert turn.trace[0]["origin"] == "host" and not turn.run_request
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        decision(table="big"),
+        decision(table="fake"),
+        decision(min=True),
+        decision(min=0),
+        decision(kind="unknown"),
+        decision(severity="ignore"),
+        decision(run=True),
+        "{}",
+        "broken",
+        '{"version":true,"additions":[]}',
+        decision().replace('"version": 1', '"version": 2'),
+    ],
+)
+def test_quality_pilot_closed(project, bad):
+    tools = project()
+    turn = Agent(
+        tools, "m", Script(completed(bad), completed(bad)), optimized=True, plan_first=False
+    ).turn([], "Buat cek seluruh tabel")
+    assert turn.stopped == "error" and not turn.proposal and not turn.decision_accepted
+    assert tools.get_spec()["version"] == 1 and not tools.job.state.runs
+
+
+@pytest.mark.parametrize(
+    "fault",
+    ["stale", "length", "tool", "cancel", "engine", "duplicate", "stream", "covered", "history"],
+)
+def test_quality_pilot_integrity(project, tmp_path, monkeypatch, fault):
+    import threading
+
+    tools = project()
+    cancel = threading.Event()
+    events = []
+    if fault == "stream":
+        monkeypatch.setenv("MOYUNG_FLOW_STREAM", "1")
+    if fault == "engine":
+        monkeypatch.setattr(tools, "validate_spec", lambda text: {"ok": False, "error": "invalid"})
+    if fault == "covered":
+        checks = {**SPEC["checks"], "rows_1": json.loads(decision())["additions"][0]}
+        tools.save_spec(json.dumps({**SPEC, "checks": checks}), "coverage")
+
+    def send(**kwargs):
+        if fault == "history":
+            assert kwargs.get("tools")
+            return reply("legacy")
+        if fault == "stale":
+            Workspace(tmp_path / "home").tools("j1").save_spec(
+                json.dumps({**SPEC, "checks": {}}), "manual"
+            )
+        if fault == "cancel":
+            cancel.set()
+        if fault == "tool":
+            return invoke("request_run")
+        if fault == "duplicate":
+            return completed('{"version":2,' + decision()[1:])
+        if fault == "covered":
+            return completed('{"version":2,"additions":[]}')
+        return completed(decision(), "length" if fault == "length" else "stop")
+
+    history = [{"role": "user", "content": "previous"}] if fault == "history" else []
+    turn = Agent(
+        tools,
+        "m",
+        send,
+        optimized=True,
+        plan_first=False,
+        cancel=cancel,
+        on_event=lambda event, data: events.append((event, data)),
+    ).turn(history, "Susun pemeriksaan semua tabel")
+    assert not tools.job.state.runs and not turn.run_request
+    if fault == "stream":
+        assert turn.decision_accepted and turn.proposal
+        assert [data["text"] for event, data in events if event == "agent_delta"] == [turn.reply]
+    elif fault == "covered":
+        assert turn.decision_accepted and not turn.proposal
+    else:
+        assert not turn.proposal and not turn.decision_accepted
+        assert turn.stopped == ("cancelled" if fault == "cancel" else "error")
+        if fault == "history":
+            assert not turn.trace
+
+
+@pytest.mark.parametrize(
+    "columns", [["Item"], ["Qty"], ["Item", "Item"], [], ["Unknown"], ["Item", False]]
+)
+def test_quality_pilot_declared_column(project, columns):
+    tools = project()
+    spec = {
+        **SPEC,
+        "sources": {
+            "sales": {
+                **SPEC["sources"]["sales"],
+                "expect_columns": [{"match": "Item"}, {"match": "Qty", "required": False}],
+            }
+        },
+    }
+    assert tools.save_spec(json.dumps(spec), "contract")["version"] == 2
+    check = {"kind": "not_null", "table": "sales", "columns": columns, "severity": "error"}
+    response = completed(json.dumps({"version": 2, "additions": [check]}))
+    turn = Agent(tools, "m", Script(response), optimized=True, plan_first=False).turn(
+        [], "Usulkan pemeriksaan semua tabel"
+    )
+    if columns == ["Item"]:
+        assert turn.decision_accepted and turn.proposal["validation"]["ok"]
+        assert check in json.loads(turn.proposal["after"])["checks"].values()
+    else:
+        assert not turn.decision_accepted and not turn.proposal
+    assert tools.get_spec()["version"] == 2
+
+
+@pytest.mark.parametrize("second_valid", [True, False])
+def test_quality_correction(project, second_valid):
+    tools = project()
+    bad = decision(table="big")
+    script = Script(completed(bad), completed(decision(min=7) if second_valid else bad))
+    result = Agent(tools, "m", script, optimized=True, strict_quality=True, plan_first=False).turn(
+        [], "Susun pemeriksaan semua tabel"
+    )
+    assert len(script.sent) == 2 and result.decision_errors == ["coverage"] * (
+        1 if second_valid else 2
+    )
+    first, second = script.sent
+    assert first["response_format"]["json_schema"]["strict"] is True
+    evidence = json.loads(first["messages"][1]["content"])
+    assert evidence["existing_checks"] == json.loads(tools.get_spec()["text"])["checks"]
+    assert "checks" not in evidence["spec"]
+    assert (
+        second["messages"][-2]["content"] == bad and "coverage" in second["messages"][-1]["content"]
+    )
+    assert result.decision_accepted is second_valid and tools.get_spec()["version"] == 1
+    if second_valid:
+        assert json.loads(result.proposal["after"])["checks"]["rows_1"]["min"] == 7
+    else:
+        assert not result.proposal
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["null", '{"version":1,"additions":null}', decision().replace('"version": 1', '"version": 9')],
+)
+def test_quality_no_retry(project, raw):
+    script = Script(completed(raw), completed(decision()))
+    result = Agent(project(), "m", script, optimized=True, plan_first=False).turn(
+        [], "Susun pemeriksaan semua tabel"
+    )
+    assert len(script.sent) == 1 and not result.proposal

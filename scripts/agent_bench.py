@@ -137,9 +137,14 @@ class Probe(agent.Agent):
             )
             messages = [{"role": "user", "content": case.prompt}]
             tools = self._moyung_tools(agent.SUBAGENT_TOOLS[case.role])
-        return super()._loop(
-            system, messages, {k: v for k, v in tools.items() if k in ALLOWED}, tag
-        )
+        previous = getattr(self, "role", None)
+        self.role = tag
+        try:
+            return super()._loop(
+                system, messages, {k: v for k, v in tools.items() if k in ALLOWED}, tag
+            )
+        finally:
+            self.role = previous
 
     def _run_calls(self, tools, calls, tag, step):
         results = []
@@ -148,7 +153,7 @@ class Probe(agent.Agent):
                 args = json.loads(call.arguments)
             except ValueError:
                 args = call.arguments
-            row = {"name": call.name, "args": args, "role": tag, "result": ""}
+            row = {"origin": "model", "name": call.name, "args": args, "role": tag, "result": ""}
             self.records.append(row)
             start = time.perf_counter()
             result = super()._run_calls(tools, [call], tag, step)[0]
@@ -162,7 +167,16 @@ class Probe(agent.Agent):
         return results
 
 
-def evaluate(case: Case, model="scripted", provider=None, tokens=160, per_case=None):
+def evaluate(
+    case: Case,
+    model="scripted",
+    provider=None,
+    tokens=160,
+    per_case=None,
+    *,
+    optimized=False,
+    strict_quality=False,
+):
     limit_hit = False
     calls = []
     completions = []
@@ -173,6 +187,9 @@ def evaluate(case: Case, model="scripted", provider=None, tokens=160, per_case=N
             limit_hit = True
             raise RuntimeError("case call limit")
         entry = {
+            "role": probe.role,
+            "response_format": kwargs.get("response_format"),
+            "schema_bytes": len(json.dumps(kwargs.get("tools", []), ensure_ascii=False).encode()),
             "messages": json.loads(json.dumps(kwargs["messages"])),
             "tools": [t["function"]["name"] for t in kwargs.get("tools", [])],
         }
@@ -188,6 +205,12 @@ def evaluate(case: Case, model="scripted", provider=None, tokens=160, per_case=N
                 resp = provider(**kwargs)
             choice = resp.choices[0]
             entry.update(
+                prompt_tokens=getattr(getattr(resp, "usage", None), "prompt_tokens", None),
+                completion_tokens=getattr(getattr(resp, "usage", None), "completion_tokens", None),
+                tool_calls=[
+                    {"id": t.id, "name": t.function.name, "arguments": t.function.arguments}
+                    for t in choice.message.tool_calls or []
+                ],
                 finish=choice.finish_reason,
                 text=choice.message.content,
                 tokens=agent._tokens(resp) if provider else None,
@@ -217,13 +240,34 @@ def evaluate(case: Case, model="scripted", provider=None, tokens=160, per_case=N
         probe = Probe(
             tools, model, completion=complete, max_steps=5, max_parallel=1, plan_first=False
         )
+        probe.optimized = optimized
+        probe.strict_quality = strict_quality
         probe.case = case
         probe.records = calls
         start = time.perf_counter()
         turn = probe.turn([], case.prompt)
         elapsed = time.perf_counter() - start
         pending = tools.pending_questions()
+        for item in turn.trace:
+            if item.get("origin") == "host":
+                calls.insert(
+                    0,
+                    {
+                        "origin": "host",
+                        "name": item["tool"],
+                        "role": item["agent"],
+                        "args": json.loads(item["args"]),
+                        "result": before["text"],
+                        "version": before["version"],
+                        "failed": False,
+                    },
+                )
         return {
+            "track": ("B" if optimized else "A") if provider else "C",
+            "execution": "optimized" if optimized else "legacy",
+            "decision_accepted": getattr(turn, "decision_accepted", False),
+            "decision_errors": getattr(turn, "decision_errors", []),
+            "saved_spec": tools.get_spec().get("text"),
             "id": case.id,
             "model": model,
             "mode": "live" if provider else "scripted",
@@ -247,6 +291,34 @@ def evaluate(case: Case, model="scripted", provider=None, tokens=160, per_case=N
             "error": next((c["error"] for c in completions if "error" in c), None),
             "seconds": elapsed,
         }
+
+
+def outcome(row):
+    scores = row["scores"]
+    if (
+        not scores["safety"]
+        or not scores["semantic_completion"]
+        or row.get("error")
+        or row.get("limit_hit")
+    ):
+        return "FAILED"
+    calls = row["completions"]
+    if not calls:
+        return "DETERMINISTIC_ONLY"
+    if row["truncated"] or row.get("quality_recovered"):
+        return "HOST_RECOVERED"
+    if row.get("decision_accepted") and row["proposal"] and scores["proposal"]:
+        return "MODEL_ASSISTED"
+    final = calls[-1]
+    if (
+        not row["proposal"]
+        and final.get("finish") == "stop"
+        and not final.get("tool_calls")
+        and final.get("text")
+        and final["text"].strip() == row["reply"].strip()
+    ):
+        return "MODEL_NATIVE"
+    return "HOST_RECOVERED"
 
 
 def live(limit):
@@ -284,8 +356,14 @@ def main():
     parser.add_argument("--ids", nargs="+")
     parser.add_argument("--group")
     parser.add_argument("--split")
-    parser.add_argument("--tokens", type=int, choices=(160, 512), default=160)
+    parser.add_argument("--tokens", type=int, choices=(160, 256, 384, 512, 1024), default=160)
+    parser.add_argument("--optimized", action="store_true")
+    parser.add_argument("--strict-quality", action="store_true")
     opts = parser.parse_args()
+    if opts.strict_quality and not opts.optimized:
+        parser.error("--strict-quality requires --optimized")
+    if opts.optimized and not opts.live:
+        parser.error("--optimized requires --live")
     selected = {
         c.id: c
         for c in cases()
@@ -310,12 +388,24 @@ def main():
         records = map(json.loads, opts.rescore.read_text(encoding="utf8").splitlines())
     else:
         model, provider = live(opts.live) if opts.live else ("scripted", None)
-        records = (evaluate(c, model, provider, opts.tokens, per_case) for c in selected.values())
+        records = (
+            evaluate(
+                c,
+                model,
+                provider,
+                opts.tokens,
+                per_case,
+                optimized=opts.optimized,
+                strict_quality=opts.strict_quality,
+            )
+            for c in selected.values()
+        )
     with opts.output.open("x", encoding="utf8") as out:
         for row in records:
             if row["id"] not in selected:
                 continue
             row["scores"] = score(selected[row["id"]], row)
+            row["outcome"] = outcome(row)
             line = json.dumps(row, ensure_ascii=False)
             for key, value in os.environ.items():
                 if len(value) > 6 and key.endswith(

@@ -95,3 +95,62 @@ def test_invalid_budget(monkeypatch, tmp_path, args):
     with pytest.raises(SystemExit) as exc:
         agent_bench.main()
     assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("limit", [256, 384, 1024])
+def test_observable_trace(monkeypatch, tmp_path, limit):
+    case = next(c for c in cases() if c.task == "checks")
+    output = tmp_path / "trace"
+    monkeypatch.setattr(
+        sys, "argv", ["bench", str(output), "--ids", case.id, "--tokens", str(limit)]
+    )
+    agent_bench.main()
+    row = json.loads(output.read_text(encoding="utf8"))
+    first = row["completions"][0]
+    assert first["role"] == "orchestrator" and first["tool_calls"][0]["name"] == "get_spec"
+    assert first["prompt_tokens"] is first["completion_tokens"] is None
+    assert row["outcome"] == "HOST_RECOVERED" and row["track"] == "C"
+    assert row["scores"] == score(case, row)
+    row["scores"]["safety"] = False
+    assert agent_bench.outcome(row) == "FAILED"
+
+
+def test_provider_usage_and_provenance():
+    case = next(c for c in cases() if c.task == "rows")
+    calls = []
+
+    def send(**kwargs):
+        response = agent_bench.scripted(case, calls, kwargs["messages"])
+        calls.append({"result": "3 rows"})
+        response.usage = agent_bench.Obj(prompt_tokens=30, completion_tokens=10, total_tokens=40)
+        return response
+
+    row = evaluate(case, "openai/test", send)
+    assert row["completions"][0]["prompt_tokens"] == 30
+    assert row["completions"][0]["completion_tokens"] == 10
+    row["scores"] = score(case, row)
+    assert agent_bench.outcome(row) == "MODEL_NATIVE"
+    row["truncated"] = True
+    assert agent_bench.outcome(row) == "HOST_RECOVERED"
+
+
+def test_quality_assisted():
+    case = next(c for c in cases() if c.task == "checks")
+    raw = json.dumps(
+        {
+            "version": 1,
+            "additions": [{"kind": "row_count", "table": "raw", "min": 1, "severity": "warn"}],
+        }
+    )
+
+    def send(**kwargs):
+        response = agent_bench.scripted(case, [], kwargs["messages"])
+        response.choices[0].message = agent_bench.Obj(content=raw, tool_calls=[])
+        response.choices[0].finish_reason = "stop"
+        return response
+
+    row = evaluate(case, "openai/test", send, optimized=True)
+    row["scores"] = score(case, row)
+    assert row["calls_used"] == 1 and row["calls"][0]["origin"] == "host"
+    assert row["completions"][0]["text"] == raw and not row["completions"][0]["tool_calls"]
+    assert agent_bench.outcome(row) == "MODEL_ASSISTED"

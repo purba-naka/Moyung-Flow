@@ -61,6 +61,38 @@ def _validation(result: dict) -> dict:
     }
 
 
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate field")
+    return result
+
+
+def _valid_check(check: dict, spec: dict) -> bool:
+    fields = {"kind", "table", "severity"}
+    if check.get("kind") == "row_count":
+        return (
+            check.keys() == fields | {"min"}
+            and type(check["min"]) is int
+            and 0 < check["min"] <= 2**63 - 1
+        )
+    if check.get("kind") != "not_null" or check.keys() != fields | {"columns"}:
+        return False
+    source = spec.get("sources", {}).get(check["table"], {})
+    declared = {
+        col["match"]
+        for col in source.get("expect_columns", [])
+        if col.get("match") and col.get("required", True)
+    }
+    cols = check["columns"]
+    return (
+        isinstance(cols, list)
+        and bool(cols)
+        and all(isinstance(c, str) and c in declared for c in cols)
+        and len(set(cols)) == len(cols)
+    )
+
+
 class Staged:
     """One turn's working copy of the spec and the wrappers that keep the model on it."""
 
@@ -102,6 +134,52 @@ class Staged:
                 "validate_spec now show your proposal.\n" + _tail(str(check.get("text", "")))
             ),
         }
+
+    def compile_checks(self, raw: str) -> str | None:
+        if self.working is not None or not self.before or not isinstance(raw, str):
+            return "invalid"
+        try:
+            decision = json.loads(raw, object_pairs_hook=_unique_fields)
+        except (ValueError, RecursionError):
+            return "invalid"
+        if (
+            not isinstance(decision, dict)
+            or decision.keys() != {"version", "additions"}
+            or type(decision["version"]) is not int
+            or decision["version"] != self.base_version
+        ):
+            return "contract"
+        spec = json.loads(self.before)
+        checks = spec.setdefault("checks", {})
+        missing = set(spec.get("sources", {})) | {step["id"] for step in spec.get("steps", [])}
+        missing.difference_update(check.get("table") for check in checks.values())
+        additions = decision["additions"]
+        if additions is None:
+            return "insufficient"
+        if not isinstance(additions, list) or len(additions) != len(missing):
+            return "coverage"
+        index = 1
+        for check in additions:
+            if (
+                not isinstance(check, dict)
+                or not isinstance(check.get("table"), str)
+                or check["table"] not in missing
+            ):
+                return "coverage"
+            if check.get("severity") not in ("warn", "error") or not _valid_check(check, spec):
+                return "parameters"
+            missing.remove(check["table"])
+            prefix = "rows" if check["kind"] == "row_count" else "required"
+            while f"{prefix}_{index}" in checks:
+                index += 1
+            checks[f"{prefix}_{index}"] = check
+        if not additions:
+            return None
+        staged = self._stage(
+            json.dumps(spec, ensure_ascii=False, indent=2),
+            "Pemeriksaan yang diusulkan model",
+        )["proposed"]
+        return None if staged else "validation"
 
     def propose_missing_checks(self, version: int) -> dict:
         if version != self.base_version or not self.before or self.working is not None:
