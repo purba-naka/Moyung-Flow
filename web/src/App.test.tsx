@@ -58,7 +58,8 @@ describe('App routing', () => {
     start(hash)
     await waitFor(() => expect(tabLink(tab)).toHaveAttribute('aria-current', 'page'))
     expect(tabLink('Persetujuan')).toHaveAttribute('href', '#/rkap/approvals')
-    expect(await screen.findByText('Menunggu 2 persetujuan')).toHaveTextContent('2')
+    await waitFor(() => expect(tabLink('Persetujuan')).toHaveAccessibleDescription('Menunggu 2 persetujuan'))
+    expect(screen.queryByRole('region', { name: 'Konteks workflow' })).toBeNull()
   })
 
   it('every job tab link has a name and only one is current', async () => {

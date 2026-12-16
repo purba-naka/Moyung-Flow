@@ -9,7 +9,7 @@ import { cn } from '@/utils'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Tip } from '@/components/tip'
-import { Suspense, lazy, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { go, runBlockers, type JobCtx } from '../route'
 import { FlowNode, NodeActions, type NodeAction } from '../components/FlowNode'
@@ -27,8 +27,7 @@ import { RunRequestBanner } from '../components/flow/RunRequestBanner'
 import { NodeSearch } from '../components/flow/NodeSearch'
 import { StepList } from '../components/flow/StepList'
 import { EmptyPipeline } from '../components/flow/EmptyPipeline'
-import { WorkflowActionsSlot, WorkflowBar, WorkflowStatus } from '../components/flow/WorkflowBar'
-import { createPortal } from 'react-dom'
+import { WorkflowStatus } from '../components/flow/WorkflowStatus'
 import type { Step } from '../components/NodeForm'
 import { layout } from '../flowLayout'
 import { buildAdjacency, lineageSplit } from '../lineage'
@@ -266,30 +265,47 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   useEffect(() => { setCopilotSelection(copilotSel); return () => setCopilotSelection(null) }, [copilotSel])
   const lastLevel = last && data.data?.report ? reportLevel(data.data.report) : last ? summaryLevel(last) : { level: 'ok' as const, label: '' }
 
-  const actionsSlot = useContext(WorkflowActionsSlot)
-  const actions = (
-    <>
+  const sep = <span className="mx-1 h-4 w-px flex-none bg-border" aria-hidden />
+  const toolbar = (
+    <div className="absolute top-3 right-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-panel border border-border-strong bg-surface p-1 shadow-[var(--shadow-pop)]" role="toolbar" aria-label="Aksi workflow">
+      <WorkflowStatus job={job} level={last ? lastLevel : undefined} />
+      {laid.nodes.length > 0 && (
+        <>
+          <span className="mx-1 h-4 w-px flex-none bg-border max-sm:hidden" aria-hidden />
+          <div className="inline-flex" role="radiogroup" aria-label="Tampilan pipeline">
+            {([['diagram', 'Diagram', Workflow], ['list', 'Daftar langkah', ListOrdered]] as const).map(([k, l, I]) => (
+              <Tip key={k} content={l}>
+                <button type="button" role="radio" aria-checked={view === k} onClick={() => setView(k)}
+                  className={cn('inline-flex size-[var(--control-h)] items-center justify-center rounded-control transition-colors', view === k ? 'bg-raised text-t1' : 'text-t3 hover:text-t1')}>
+                  <I className="size-4" aria-hidden /><span className="sr-only">{l}</span>
+                </button>
+              </Tip>
+            ))}
+          </div>
+        </>
+      )}
+      {sep}
       {validation && (
         <Tip content={validation.text}>
-          <span className={cn('inline-flex items-center gap-1 text-caption font-medium', validation.ok ? 'text-success' : 'text-error')} tabIndex={0}>
-            {validation.ok ? <CheckCircle2 className="size-3.5" /> : <CircleAlert className="size-3.5" />}{validation.ok ? 'Validasi lolos' : 'Validasi gagal'}
+          <span className={cn('inline-flex flex-none items-center gap-1 px-1 text-caption font-medium', validation.ok ? 'text-success' : 'text-error')} tabIndex={0}>
+            {validation.ok ? <CheckCircle2 className="size-3.5" aria-hidden /> : <CircleAlert className="size-3.5" aria-hidden />}
+            <span className="max-xl:sr-only">{validation.ok ? 'Validasi lolos' : 'Validasi gagal'}</span>
           </span>
         </Tip>
       )}
       <Tip content={<>Periksa spec terhadap file tanpa menjalankan <Kbd>V</Kbd></>}>
-        <Button variant="ghost" size="md" className="text-t2" onClick={validate} disabled={!job.spec_version}><CheckCircle2 />Validasi</Button>
+        <Button variant="ghost" size="md" className="text-t2" onClick={validate} disabled={!job.spec_version}><CheckCircle2 /><span className="max-lg:sr-only">Validasi</span></Button>
       </Tip>
       <Tip content="Edit spec sebagai JSON">
-        <Button variant="ghost" size="md" className="text-t2" onClick={() => setEditing(true)}><Braces />Edit JSON</Button>
+        <Button variant="ghost" size="md" className="text-t2" onClick={() => setEditing(true)}><Braces /><span className="max-lg:sr-only">Edit JSON</span></Button>
       </Tip>
       <RunButton job={job} reload={reload} blockers={gates} shortcut={!editing} />
-    </>
+    </div>
   )
 
   return (
     <>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {actionsSlot ? createPortal(actions, actionsSlot) : <WorkflowBar actions={actions}><WorkflowStatus job={job} gates={allGates} level={last ? lastLevel : undefined} /></WorkflowBar>}
         <div className="flex min-h-0 flex-1 items-stretch">
           <div className={cn('flow-wrap', lod && 'lod')}>
             {data.loading && !data.data ? <Loading /> : data.error ? <ErrorBox error={data.error} onRetry={data.reload} />
@@ -318,7 +334,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                 >
                   <FitOnChange deps={[density, laid.nodes.length, layoutTick, Object.keys(dims).length]} />
                   <CanvasKeys />
-                  <Panel position="top-left" className="!m-3">
+                  <Panel position="top-left" className="!m-3 max-md:!mt-16">
                     <NodeSearch nodes={laid.nodes} onPick={pickNode} />
                   </Panel>
                   <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--grid-dot)" />
@@ -334,16 +350,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                 </ReactFlow>
                 </NodeActions.Provider>
               )}
-            {laid.nodes.length > 0 && (
-              <div className="absolute top-3 right-3 z-10 inline-flex rounded-control border border-border-strong bg-surface p-0.5 shadow-[var(--shadow-pop)]" role="radiogroup" aria-label="Tampilan pipeline">
-                {([['diagram', 'Diagram', Workflow], ['list', 'Daftar langkah', ListOrdered]] as const).map(([k, l, I]) => (
-                  <button key={k} type="button" role="radio" aria-checked={view === k} onClick={() => setView(k)}
-                    className={cn('inline-flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-body transition-colors', view === k ? 'bg-raised font-medium text-t1' : 'text-t2 hover:text-t1')}>
-                    <I className="size-4" aria-hidden />{l}
-                  </button>
-                ))}
-              </div>
-            )}
+            {toolbar}
             {job.run_requests.length > 0 && <RunRequestBanner job={job} reload={reload} blockers={gates} />}
           </div>
           <SideBar
@@ -404,7 +411,7 @@ function RunButton({ job, reload, blockers: gates, shortcut }: { job: JobCtx['jo
   return (
     <Tip content={<>Jalankan spec yang tersimpan <Kbd>R</Kbd></>}>
       <Button size="md" onClick={start} disabled={!job.spec_version || job.running || busy}>
-        <Play />{job.running ? 'Berjalan...' : label} <Kbd>R</Kbd>
+        <Play />{job.running ? 'Berjalan...' : label} <Kbd className="max-md:hidden">R</Kbd>
       </Button>
     </Tip>
   )

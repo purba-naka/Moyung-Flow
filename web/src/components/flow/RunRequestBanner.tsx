@@ -20,7 +20,7 @@ export function RunRequestBanner({ job, reload, blockers: gates }: { job: JobCtx
   }
   const [runBusy, run] = useRun(job, reload, 'run dimulai')
   return (
-    <div className="absolute top-4 right-20 left-6 z-[5] flex items-center gap-3 rounded-lg border border-agent/35 bg-surface p-3 text-body shadow-[var(--shadow-pop)] duration-300 animate-in fade-in slide-in-from-top-2" role="region" aria-label="Permintaan run">
+    <div className="absolute top-16 right-3 left-3 z-[5] md:left-6 flex items-center gap-3 rounded-lg border border-agent/35 bg-surface p-3 text-body shadow-[var(--shadow-pop)] duration-300 animate-in fade-in slide-in-from-top-2" role="region" aria-label="Permintaan run">
       <span className="size-2 flex-none rounded-full bg-agent" aria-hidden />
       <div className="min-w-0 flex-1">
         <div className="font-semibold">{req.by === 'watch' ? 'Folder pantauan meminta run' : `Agent meminta run${req.spec_version ? ` v${req.spec_version}` : ''}`}</div>

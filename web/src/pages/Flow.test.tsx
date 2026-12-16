@@ -158,10 +158,9 @@ describe('FlowPage run and validate', () => {
     await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && c.url === '/api/jobs/rkap/runs')).toHaveLength(2))
   })
 
-  it('a blocking run gate turns Run into a link to approvals and shows the waiting badge', async () => {
+  it('a blocking run gate turns Run into a link to approvals', async () => {
     const { user, calls } = setup(job(), [runGate])
     await screen.findByLabelText(/rkap/)
-    expect(screen.getByRole('link', { name: /Menunggu 1 persetujuan/ })).toHaveAttribute('href', '#/rkap/approvals')
     await user.click(screen.getByRole('button', { name: /Jalankan v3/ }))
     expect(location.hash).toBe('#/rkap/approvals')
     fireEvent.keyDown(document.body, { key: 'r' })
