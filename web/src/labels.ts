@@ -9,6 +9,7 @@ export const STATUS_LABEL: Record<FlowNodeStatus, string> = {
   blocked: 'Dilewati',
   waiting: 'Menunggu persetujuan',
   failed: 'Gagal',
+  running: 'Berjalan',
   idle: 'Belum dijalankan',
 }
 

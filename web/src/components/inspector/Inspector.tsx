@@ -213,6 +213,7 @@ function Overview({ summary, validation, history = [], jobId, children }: { summ
             <h3 className={OVERLINE}>Ringkasan pipeline</h3>
             <div className="grid grid-cols-2 gap-x-4 gap-y-3">
               {stat(summary.nodes.length, 'node')}
+              {stat(summary.nodes.filter((n) => !['idle', 'waiting', 'running'].includes(n.data.status ?? 'idle')).length, 'node punya hasil')}
               {stat(failed, 'gagal / dilewati', failed ? 'text-error' : undefined)}
               {stat(summary.waiting, 'persetujuan tertunda', summary.waiting ? 'text-warning' : undefined)}
               {stat(summary.lastStatus ? (RUN_STATUS_LABEL[summary.lastStatus] ?? summary.lastStatus) : '-', 'eksekusi terakhir')}

@@ -108,11 +108,11 @@ describe('layout', () => {
       expect(node.data.status).toBe('idle')
       expect(node.data.rows).toBeUndefined()
     }
-    expect(byId(r, 'load:hasil').status).toBe('ok')
+    expect(byId(r, 'load:hasil').status).toBe('idle')
   })
 
   it.each([
-    [false, 'ok', false, undefined],
+    [false, 'idle', false, undefined],
     [true, 'waiting', true, 'e-waiting'],
   ])('load waiting=%s -> load status %s, edge animated=%s class=%s', (waiting, status, animated, cls) => {
     const r = layout(GRAPH, null, waiting)
@@ -178,6 +178,55 @@ describe('layout', () => {
 
   it('an empty graph lays out to nothing', () => {
     expect(layout({ nodes: [], edges: [] }, null, false)).toEqual({ nodes: [], edges: [] })
+  })
+})
+
+const LOAD = { output: 'hasil', platform: 'snowflake', table: 'DW.HASIL', status: 'ok' as const, rows: 12, note: '', ref: 'v3' }
+
+describe('node status comes only from reported results', () => {
+  const st = (rep: RunReport | null, id: string, ctx = {}, waiting = false) => byId(layout(GRAPH, rep, waiting, 'detailed', ctx), id).status
+
+  it('berhasil: a node with a result in the report', () => {
+    expect(st(report(), 'step:clean')).toBe('ok')
+    expect(st(report(), 'out:hasil')).toBe('ok')
+    expect(st(report(), 'check:not_null')).toBe('ok')
+  })
+
+  it('gagal: a failed check, and the node a failed run names', () => {
+    const rep = report({ checks: [{ name: 'not_null', kind: 'not_null', severity: 'error', passed: false, bad_rows: 2, message: '' }] })
+    expect(st(rep, 'check:not_null')).toBe('failed')
+    const bad = report({ status: 'failed', nodes: [], outputs: [], issues: [{ where: 'steps.clean', message: 'x' }] })
+    expect(st(bad, 'step:clean')).toBe('failed')
+    expect(st(bad, 'step:joined')).toBe('idle')
+    expect(st(bad, 'out:hasil')).toBe('idle')
+  })
+
+  it('dilewati: an output the run held back', () => {
+    expect(st(report({ status: 'partial', outputs: [], blocked: { hasil: ['not_null'] } }), 'out:hasil')).toBe('blocked')
+  })
+
+  it('berjalan: while an execution is in flight, apart from loads', () => {
+    expect(st(report(), 'step:clean', { running: true })).toBe('running')
+    expect(st(null, 'src:rkap', { running: true })).toBe('running')
+    expect(st(report(), 'load:hasil', { running: true })).toBe('idle')
+  })
+
+  it('belum dijalankan: no report, no result, or an output the run did not write', () => {
+    expect(st(null, 'step:clean')).toBe('idle')
+    expect(st(report(), 'out:extra')).toBe('idle')
+    expect(st(report({ checks: [] }), 'check:not_null')).toBe('idle')
+  })
+
+  it('a load node is ok only with a recorded load of this version; never by default', () => {
+    expect(st(report(), 'load:hasil')).toBe('idle')
+    expect(st(report(), 'load:hasil', { loads: [] })).toBe('idle')
+    expect(st(report(), 'load:hasil', { loads: [LOAD] })).toBe('ok')
+    expect(byId(layout(GRAPH, report(), false, 'detailed', { loads: [LOAD] }), 'load:hasil').rows).toBe(12)
+    expect(st(report(), 'load:hasil', { loads: [{ ...LOAD, status: 'failed' }] })).toBe('failed')
+    expect(st(report(), 'load:hasil', { loads: [{ ...LOAD, ref: 'v2' }] })).toBe('idle')
+    expect(st(report(), 'load:hasil', { loads: [{ ...LOAD, output: 'lain' }] })).toBe('idle')
+    expect(st(report(), 'load:hasil', {}, true)).toBe('waiting')
+    expect(st(report(), 'load:hasil', { loads: [LOAD] }, true)).toBe('ok')
   })
 })
 

@@ -1,6 +1,6 @@
 import dagre from '@dagrejs/dagre'
 import type { Edge } from '@xyflow/react'
-import type { FlowGraph, FlowNode as ApiNode, RunReport } from './api'
+import type { FlowGraph, FlowNode as ApiNode, Job, RunReport } from './api'
 import type { FlowNodeCategory, FlowNodeData, FlowNodeDensity, FlowNodeMetrics, FlowNodeStatus, FlowNodeType } from './components/FlowNode'
 import { fmtNum } from './lib'
 import { summarize } from './nodeSummary'
@@ -27,21 +27,48 @@ function categoryOf(n: ApiNode): FlowNodeCategory {
   return 'step'
 }
 
-function statusOf(n: ApiNode, report: RunReport | null, loadWaiting: boolean, gated: boolean): FlowNodeStatus {
-  if (n.zone === 'load') return loadWaiting ? 'waiting' : 'ok'
+/** What the page knows beyond the last report: recorded loads and whether an execution is in flight. */
+export type RunContext = { loads?: Job['loads']; running?: boolean }
+
+type LoadRecord = Job['loads'][number]
+
+/** The newest recorded load of the output feeding this load node, for the report's own spec version. */
+function loadRecordOf(n: ApiNode, graph: FlowGraph, report: RunReport | null, loads: Job['loads'] | undefined): LoadRecord | undefined {
+  const feeding = graph.edges.filter((e) => e.target === n.id).map((e) => graph.nodes.find((m) => m.id === e.source)?.label)
+  return (loads ?? []).filter((l) => feeding.includes(l.output) && (!report?.ref || !l.ref || l.ref === report.ref)).at(-1)
+}
+
+/** Ids of nodes a failed report points at through `issues[].where` ("steps.long", "outputs.x"). */
+function namedByIssues(graph: FlowGraph, report: RunReport | null): Set<string> {
+  if (report?.status !== 'failed') return new Set()
+  const parts = new Set(report.issues.flatMap((i) => String(i.where ?? '').split('.')))
+  return new Set(graph.nodes.filter((m) => parts.has(m.label)).map((m) => m.id))
+}
+
+/**
+ * Status comes only from what a run or a load actually reported. A node with no result is "idle"
+ * (not run), never "ok". In a failed run, nodes the report does not name are "idle" too, unless it
+ * names none at all: then every node without a result is shown failed, as before.
+ */
+function statusOf(
+  n: ApiNode, report: RunReport | null, loadWaiting: boolean, gated: boolean,
+  rec: LoadRecord | undefined, running: boolean, named: Set<string>,
+): FlowNodeStatus {
+  if (n.zone === 'load') return rec ? (rec.status === 'ok' ? 'ok' : 'failed') : loadWaiting ? 'waiting' : 'idle'
+  if (running) return 'running'
   if (!report) return 'idle'
+  const lost = report.status === 'failed' && (named.size === 0 || named.has(n.id)) ? 'failed' : 'idle'
   if (n.kind === 'check') {
     const c = report.checks.find((x) => x.name === n.label)
     return c ? (c.passed ? 'ok' : 'failed') : 'idle'
   }
   if (n.zone === 'output') {
     if (n.label in (report.blocked ?? {})) return 'blocked'
-    if (gated && !report.outputs.some((o) => o.name === n.label)) return 'blocked'
-    return report.outputs.some((o) => o.name === n.label) ? 'ok' : report.status === 'failed' ? 'failed' : 'idle'
+    const written = report.outputs.some((o) => o.name === n.label)
+    if (gated && !written) return 'blocked'
+    return written ? 'ok' : lost
   }
-  const stat = report.nodes.find((x) => x.id === n.label)
-  if (stat) return 'ok'
-  return report.status === 'failed' ? 'failed' : 'idle'
+  return report.nodes.some((x) => x.id === n.label) ? 'ok' : lost
 }
 
 function metricsOf(n: ApiNode, report: RunReport | null): FlowNodeMetrics | undefined {
@@ -58,29 +85,31 @@ function metricsOf(n: ApiNode, report: RunReport | null): FlowNodeMetrics | unde
   return st ? { rowsIn: st.rows_in, rowsOut: st.rows_out, columns: st.columns, seconds: st.seconds } : undefined
 }
 
-function rowsOf(n: ApiNode, report: RunReport | null): number | undefined {
+function rowsOf(n: ApiNode, report: RunReport | null, rec?: LoadRecord): number | undefined {
+  if (n.zone === 'load') return rec?.status === 'ok' ? rec.rows : undefined
   if (!report) return undefined
   if (n.zone === 'output') return report.outputs.find((o) => o.name === n.label)?.rows
   if (n.kind === 'check') return report.checks.find((c) => c.name === n.label)?.bad_rows || undefined
   return report.nodes.find((x) => x.id === n.label)?.rows_out
 }
 
-const LAYOUT_MEMO = new WeakMap<FlowGraph, Map<string, { report: RunReport | null; out: ReturnType<typeof computeLayout> }>>()
+const LAYOUT_MEMO = new WeakMap<FlowGraph, Map<string, { report: RunReport | null; loads?: Job['loads']; out: ReturnType<typeof computeLayout> }>>()
 
-/** Memoized per (graph, report, loadWaiting, density) object identity, so revisiting a tab skips dagre. */
-export function layout(graph: FlowGraph, report: RunReport | null, loadWaiting: boolean, density: FlowNodeDensity = 'detailed') {
+/** Memoized per (graph, report, loads, loadWaiting, running, density) identity, so revisiting a tab skips dagre. */
+export function layout(graph: FlowGraph, report: RunReport | null, loadWaiting: boolean, density: FlowNodeDensity = 'detailed', ctx: RunContext = {}) {
   let per = LAYOUT_MEMO.get(graph)
   if (!per) { per = new Map(); LAYOUT_MEMO.set(graph, per) }
-  const k = `${+loadWaiting}|${density}`
+  const k = `${+loadWaiting}|${+!!ctx.running}|${density}`
   const hit = per.get(k)
-  if (hit && hit.report === report) return hit.out
-  const out = computeLayout(graph, report, loadWaiting, density)
-  per.set(k, { report, out })
+  if (hit && hit.report === report && hit.loads === ctx.loads) return hit.out
+  const out = computeLayout(graph, report, loadWaiting, density, ctx)
+  per.set(k, { report, loads: ctx.loads, out })
   return out
 }
 
 /** Depth = longest path from a source. Columns by depth, rows in graph order. Deterministic. */
-function computeLayout(graph: FlowGraph, report: RunReport | null, loadWaiting: boolean, density: FlowNodeDensity) {
+function computeLayout(graph: FlowGraph, report: RunReport | null, loadWaiting: boolean, density: FlowNodeDensity, ctx: RunContext) {
+  const named = namedByIssues(graph, report)
   const incoming = new Map<string, string[]>()
   for (const e of graph.edges) incoming.set(e.target, [...(incoming.get(e.target) ?? []), e.source])
   const depth = new Map<string, number>()
@@ -101,6 +130,7 @@ function computeLayout(graph: FlowGraph, report: RunReport | null, loadWaiting: 
     perCol.set(col, row + 1)
     const ins = (incoming.get(n.id) ?? []).length
     const sum = summarize(n, { graph, report })
+    const rec = n.zone === 'load' ? loadRecordOf(n, graph, report, ctx.loads) : undefined
     const data: FlowNodeData = {
       category: categoryOf(n),
       subkind: n.zone === 'ingest' ? String(n.data.kind ?? 'excel') : n.kind,
@@ -110,8 +140,8 @@ function computeLayout(graph: FlowGraph, report: RunReport | null, loadWaiting: 
       lines: sum.lines,
       delta: sum.delta,
       sink: sum.sink,
-      status: statusOf(n, report, loadWaiting, !!sum.gatedBy?.length),
-      rows: rowsOf(n, report),
+      status: statusOf(n, report, loadWaiting, !!sum.gatedBy?.length, rec, !!ctx.running, named),
+      rows: rowsOf(n, report, rec),
       metrics: metricsOf(n, report),
       density,
       inputs: n.zone === 'ingest' ? 0 : MULTI_INPUT.has(n.kind) || ins > 1 ? 2 : 1,

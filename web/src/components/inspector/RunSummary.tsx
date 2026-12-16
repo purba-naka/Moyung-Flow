@@ -102,7 +102,7 @@ export function RunPanel({ report, lastRun }: { report: RunReport; lastRun?: Run
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <Tile label="node diproses" value={report.nodes.length} />
+        <Tile label="tabel diproses" value={report.nodes.length} />
         <Tile label="output" value={report.outputs.length} />
         <Tile label="mesin" value={report.engine_version} />
       </div>

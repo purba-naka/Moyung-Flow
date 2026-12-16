@@ -86,8 +86,8 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const [validation, setValidation] = useState<{ ok: boolean; text: string } | null>(null)
 
   const laid = useMemo(
-    () => (data.data ? layout(data.data.graph, data.data.report, !!loadGate?.blocking, density) : { nodes: [], edges: [] }),
-    [data.data, loadGate?.blocking, density],
+    () => (data.data ? layout(data.data.graph, data.data.report, !!loadGate?.blocking, density, { loads: job.loads, running: job.running }) : { nodes: [], edges: [] }),
+    [data.data, loadGate?.blocking, density, job.loads, job.running],
   )
   const posKey = `flow-pos:${job.id}`
   const [moved, setMoved] = useState<Record<string, { x: number; y: number }>>(() => {

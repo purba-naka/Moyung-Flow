@@ -1,7 +1,7 @@
 import type { Node, NodeProps } from '@xyflow/react'
 import type { NodeDelta, SummaryLine } from '../../nodeSummary'
 
-export type FlowNodeStatus = 'ok' | 'blocked' | 'waiting' | 'failed' | 'idle'
+export type FlowNodeStatus = 'ok' | 'blocked' | 'waiting' | 'failed' | 'running' | 'idle'
 
 export type FlowNodeCategory = 'source' | 'step' | 'check' | 'output' | 'load' | 'ml'
 

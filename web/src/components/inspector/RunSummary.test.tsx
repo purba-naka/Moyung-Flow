@@ -30,7 +30,7 @@ describe('RunPanel', () => {
     expect(screen.getByText('v1')).toBeInTheDocument()
     expect(screen.getByText(/0,19 s/)).toBeInTheDocument()
     const tile = (l: string) => screen.getByText(l).nextElementSibling?.textContent
-    expect(tile('node diproses')).toBe('2')
+    expect(tile('tabel diproses')).toBe('2')
     expect(tile('output')).toBe('1')
     expect(tile('mesin')).toBe('0.1.0')
     expect(screen.queryByText('Peringatan')).toBeNull()
