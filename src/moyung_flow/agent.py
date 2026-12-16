@@ -31,6 +31,7 @@ from moyung_flow.breaker import Breaker
 from moyung_flow.evidence import Evidence
 from moyung_flow.proposals import Staged
 from moyung_flow.schema import QUALITY_QUESTIONS, quality_format, tool_schema
+from moyung_flow.turn_reads import TurnReads
 
 log = logging.getLogger("moyung_flow.agent")
 
@@ -283,6 +284,7 @@ class Turn:
     grounded: bool = False
     coverage_version: int | None = None
     quality_recovered: bool = False
+    read_stats: dict[str, int] = field(default_factory=dict)
     decision_accepted: bool = False
     decision_errors: list[str] = field(default_factory=list)
 
@@ -314,9 +316,12 @@ class Agent:
         plan_first: bool | None = None,
         optimized: bool = False,
         strict_quality: bool = False,
+        shared_reads: bool = False,
     ) -> None:
         self.optimized = optimized
         self.strict_quality = strict_quality
+        self.shared_reads = shared_reads
+        self._reads: TurnReads | None = None
         self.plan_first = plan_first
         self.on_event = on_event
         self.breaker = breaker
@@ -354,7 +359,10 @@ class Agent:
         chosen = {n: found[n] for n in picked if n in found and n not in NEVER_FOR_MODELS}
         if self._staged is None:
             return chosen
-        return {n: self._staged.wrap(n, fn) for n, fn in chosen.items()}
+        wrapped = {n: self._staged.wrap(n, fn) for n, fn in chosen.items()}
+        if self._reads is not None:
+            return {n: self._reads.wrap(n, fn) for n, fn in wrapped.items()}
+        return wrapped
 
     def _orchestrator_tools(self, run_requests: list[dict]) -> dict[str, Callable]:
         tools = self._moyung_tools()
@@ -576,12 +584,41 @@ class Agent:
         self._sub_traces: list[Turn] = []
         self._staged = Staged(self.tools)
         self._evidence = Evidence(user_message)
+        self._reads = (
+            TurnReads(self._staged, self._cancelled)
+            if self.shared_reads and not self._evidence.scope.no_tools
+            else None
+        )
+        try:
+            result = self._turn(history, user_message, context)
+            if self._reads is not None:
+                result.read_stats = dict(self._reads.stats)
+            return result
+        finally:
+            self._reads = None
+
+    def _turn(self, history: list[dict], user_message: str, context: str) -> Turn:
         run_requests: list[dict] = []
         sent = f"{user_message}\n\n[UI context: {context}]" if context else user_message
+        tools = self._orchestrator_tools(run_requests)
         self._direct_quality = (
-            self.optimized and not history and not context and not self._plan_first()
+            self.optimized
+            and not history
+            and not context
+            and not self._plan_first()
+            and self._evidence.draft_checks
+            and not re.search(
+                r"\b(?:run|execute|jalankan|eksekusi|delegate|delegasikan|subagent|explorer|builder|loader|orchestrator|simpan|save|apply|hapus|delete|versi|version|v\d+|profiling|profile|join|transform|export|ekspor)\b",
+                self._evidence.request,
+                re.IGNORECASE,
+            )
+            and "get_spec" in tools
+            and self._staged is not None
+            and self._staged.base_version is not None
+            and bool(self._staged.before)
+            and len(self._staged.before) <= 12000
         )
-        brief = self._brief() if brief_enabled() else ""
+        brief = self._brief() if brief_enabled() and not self._direct_quality else ""
         if brief:
             sent = f"[Job brief]\n{brief}\n[/Job brief]\n\n{sent}"
         messages = [*history, {"role": "user", "content": sent}]
@@ -592,7 +629,7 @@ class Agent:
                 + ("\n" + PLAN_FIRST if self._plan_first() else ""),
             ),
             messages,
-            self._orchestrator_tools(run_requests),
+            tools,
             tag="orchestrator",
         )
         for sub in self._sub_traces:
@@ -622,6 +659,8 @@ class Agent:
 
         def text(fn: Callable[..., dict], *args: Any, **kw: Any) -> str:
             try:
+                if self._reads is not None:
+                    fn = self._reads.wrap(fn.__name__, fn)
                 r = fn(*args, **kw)
             except Exception:  # noqa: BLE001 - the brief is a shortcut, never a failure
                 return ""
@@ -833,21 +872,7 @@ class Agent:
             evidence.report = self.tools.job.state.last_run
         if tag == "orchestrator" and len(self._evidence.csv) == 1:
             evidence.answer = self._evidence.csv[0]
-        direct = (
-            self._direct_quality
-            and evidence.draft_checks
-            and not re.search(
-                r"\b(?:run|execute|jalankan|eksekusi|delegate|delegasikan|subagent|explorer|builder|loader|orchestrator|simpan|save|apply|hapus|delete|versi|version|v\d+|profiling|profile|join|transform|export|ekspor)\b",
-                evidence.request,
-                re.IGNORECASE,
-            )
-            and tag == "orchestrator"
-            and "get_spec" in tools
-            and self._staged is not None
-            and self._staged.base_version is not None
-            and bool(self._staged.before)
-            and len(self._staged.before) <= 12000
-        )
+        direct = self._direct_quality and tag == "orchestrator" and "get_spec" in tools
         if direct:
             snapshot = {"version": self._staged.base_version, "text": self._staged.before}
             evidence.observe("get_spec", "{}", snapshot)

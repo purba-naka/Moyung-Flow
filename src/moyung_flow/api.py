@@ -214,6 +214,7 @@ def create_app(
     *,
     optimized_quality: bool = False,
     strict_quality: bool = False,
+    shared_reads: bool = False,
     quality_observer: Callable[[str, dict], None] | None = None,
 ) -> FastAPI:
     ws = Workspace(root or os.environ.get("MOYUNG_FLOW_HOME", Path.home() / ".moyung-flow"))
@@ -828,6 +829,7 @@ def create_app(
                 on_event=on_event,
                 optimized=optimized_quality,
                 strict_quality=strict_quality,
+                shared_reads=shared_reads,
                 breaker=breaker,
                 plan_first=body.plan_first,
             )
@@ -845,6 +847,7 @@ def create_app(
                     job_id,
                     decision_accepted=turn.decision_accepted,
                     decision_errors=list(turn.decision_errors),
+                    **({"read_stats": turn.read_stats} if shared_reads else {}),
                 )
         finally:
             cancels.pop(job_id, None)
