@@ -227,6 +227,7 @@ def create_app(
     builder_tokens: int | None = None,
     ml_direct: bool = False,
     load_direct: bool = False,
+    quality_loader: bool = False,
     fast_router: bool = False,
     quality_observer: Callable[[str, dict], None] | None = None,
 ) -> FastAPI:
@@ -855,6 +856,7 @@ def create_app(
                 builder_tokens=builder_tokens,
                 ml_direct=ml_direct,
                 load_direct=load_direct,
+                quality_loader=quality_loader,
                 fast_router=fast_router,
                 breaker=breaker,
                 plan_first=body.plan_first,

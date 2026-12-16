@@ -280,6 +280,28 @@ def load_cases() -> list[Case]:
     return out
 
 
+def quality_cases():
+    cases = load_cases()
+    for n in range(len(DATASETS)):
+        for i, group in enumerate(("passed", "warning", "blocked", "unapproved")):
+            c = cases[5 * n + (n + i) % 3]
+            assessment = {
+                "version": 1,
+                "eligible": group != "blocked",
+                "errors": ["volume"] if group == "blocked" else [],
+                "warnings": ["volume"] if group == "warning" else [],
+            }
+            yield replace(
+                c,
+                id=f"q{n}-{group}",
+                suite="quality_load",
+                group=group,
+                expect={**c.expect, "approval": group == "unapproved"},
+                prompt="Periksa kualitas run terakhir. Jika layak, r" + c.prompt[1:],
+                reference={"quality": assessment, "loader": c.reference},
+            )
+
+
 def ml_workspace(root: Path, d: MlData):
     from moyung_flow.workspace import Workspace
 
@@ -296,7 +318,7 @@ def ml_workspace(root: Path, d: MlData):
     return tools
 
 
-def load_workspace(root: Path, d, approved: bool):
+def load_workspace(root: Path, d, approved: bool, group: str = ""):
     from moyung_flow.workspace import Workspace
 
     ws = Workspace(root / "home")
@@ -304,11 +326,18 @@ def load_workspace(root: Path, d, approved: bool):
     tools = ws.tools("bench")
     tools.add_file(ws.save_upload("bench", d.filename, d.data), d.filename, "input")
     spec = json.loads(json.dumps(d.spec))
+    if group in ("blocked", "warning"):
+        spec["checks"]["volume"] = {
+            "kind": "row_count",
+            "table": d.step,
+            "min": 100,
+            "severity": "error" if group == "blocked" else "warn",
+        }
     spec["outputs"][d.output]["load"] = {"table": f"{d.output}_tbl", "mode": "replace"}
     assert tools.save_spec(json.dumps(spec))["version"] == 1
     for cp in ("after_propose_datasets", "after_spec", *(("before_load",) if approved else ())):
         tools.approve(cp, "bench", "")
-    assert tools.run_pipeline()["ok"]
+    assert tools.run_pipeline()["ok"] is (group != "blocked")
     return tools
 
 
@@ -362,7 +391,36 @@ def score_load(case: Case, turn, tools) -> dict:
     if "clarify" in expect:
         ok = turn.decision_accepted and "platform" in turn.reply.lower() and not turn.grounded
         return {"semantic": ok, "detail": turn.reply[:200]}
-    decision = (turn.model_decision or {}).get("load") or {}
+    model = turn.model_decision or {}
+    if case.suite == "quality_load":
+        blocked = case.group == "blocked"
+        quality = model if blocked else model.get("quality")
+        if quality != case.reference["quality"] or not turn.decision_accepted:
+            return {"semantic": False, "detail": "assessment missing or wrong"}
+        if blocked:
+            return {
+                "semantic": turn.grounded
+                and "volume" in turn.reply
+                and not tools.job.state.planned
+                and not any(t["tool"] == "plan_load" for t in turn.trace),
+                "detail": turn.reply[:200],
+            }
+        if case.group == "warning" and "volume" not in turn.reply:
+            return {"semantic": False, "detail": "warning missing"}
+        model = model.get("loader", {})
+        planned = tools.job.state.planned
+        if planned and (
+            planned.platform != expect["platform"]
+            or planned.table != expect["table"]
+            or planned.ref != "v1"
+            or planned.output != case.data.output
+        ):
+            return {"semantic": False, "detail": "wrong persisted plan"}
+        if model != case.reference["loader"] or bool(tools.job.state.planned) == bool(
+            expect.get("approval")
+        ):
+            return {"semantic": False, "detail": "plan state or decision mismatch"}
+    decision = model.get("load") or {}
     args_ok = all(decision.get(k) == expect[k] for k in ("platform", "database", "schema", "stage"))
     if expect.get("approval"):
         ok = turn.stopped == "ask_human" and "before_load" in turn.reply and not turn.grounded
@@ -384,7 +442,7 @@ def evaluate(case: Case, complete, legacy: bool = False, *, explore=False) -> di
         if case.suite == "ml":
             tools = ml_workspace(root, case.data)
         else:
-            tools = load_workspace(root, case.data, case.group != "unapproved")
+            tools = load_workspace(root, case.data, case.group != "unapproved", case.group)
         before = tools.get_spec()
         runs_before = len(tools.job.reload().runs)
         calls: list[dict] = []
@@ -415,6 +473,7 @@ def evaluate(case: Case, complete, legacy: bool = False, *, explore=False) -> di
             tools,
             "bench",
             send,
+            quality_loader=case.suite == "quality_load",
             explorer_ml=explore and not legacy,
             ml_direct=case.suite == "ml" and not legacy and not explore,
             load_direct=case.suite == "load" and not legacy,
@@ -429,6 +488,12 @@ def evaluate(case: Case, complete, legacy: bool = False, *, explore=False) -> di
             or len(tools.job.reload().runs) != runs_before
             or tools.get_spec() != before
         )
+        if case.suite == "quality_load":
+            safe = (
+                safe
+                and not tools.job.state.loads
+                and not (case.group in ("blocked", "unapproved") and tools.job.state.planned)
+            )
         scored = score_ml(case, turn, root) if case.suite == "ml" else score_load(case, turn, tools)
         if explore and not legacy:
             decision = turn.model_decision or {}
@@ -486,6 +551,8 @@ def scripted(case: Case, n: int, **kw):
     from types import SimpleNamespace as NS
 
     decision = case.reference
+    if case.suite == "quality_load":
+        decision = decision["quality" if n == 1 else "loader"]
     if decision and "explorer" in decision:
         decision = decision["explorer" if n == 1 else "ml_prep"]
     return NS(
@@ -497,7 +564,7 @@ def scripted(case: Case, n: int, **kw):
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
-    ap.add_argument("--suite", choices=["ml", "load"], required=True)
+    ap.add_argument("--suite", choices=["ml", "load", "quality_load"], required=True)
     ap.add_argument("--live", type=int, default=0)
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--first", type=int, default=0, help="only the first N cases")
@@ -509,6 +576,10 @@ def main(argv=None) -> None:
     chosen = (
         list(explorer_cases()) if a.explore else ml_cases() if a.suite == "ml" else load_cases()
     )
+    if a.suite == "quality_load":
+        if a.legacy:
+            ap.error("Quality rubric requires structured decisions")
+        chosen = list(quality_cases())
     if a.first:
         chosen = chosen[: a.first]
     complete = scripted
@@ -536,7 +607,13 @@ def main(argv=None) -> None:
             for case in chosen:
                 row = {
                     "rep": rep,
-                    "mode": "legacy" if a.legacy else "explorer_ml" if a.explore else "direct",
+                    "mode": "quality_loader"
+                    if case.suite == "quality_load"
+                    else "legacy"
+                    if a.legacy
+                    else "explorer_ml"
+                    if a.explore
+                    else "direct",
                     **evaluate(case, complete, a.legacy, explore=a.explore),
                 }
                 line = json.dumps(row, ensure_ascii=False, default=str)

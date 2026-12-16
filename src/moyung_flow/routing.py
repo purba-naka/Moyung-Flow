@@ -143,6 +143,13 @@ ML_DENY = re.compile(
     r"\b(?:run|execute|jalankan|eksekusi|simpan|save|apply|terapkan|delegate|delegasikan|subagent|load|muat|hapus|remove|delete|cek|pemeriksaan|checks?|skor|score|latih model|train a model)\b",
     re.IGNORECASE,
 )
+QUALITY_LOAD = re.compile(
+    r"(?:periksa|cek|evaluasi) (?:hasil )?kualitas (?:run|eksekusi) terakhir[,.]? "
+    r"(?:jika|bila) (?:layak|lolos|memenuhi syarat),? (?:rencanakan|siapkan rencana) load "
+    r"(?P<output>[a-z_]\w*) ke (?P<platform>snowflake|bigquery|databricks)"
+    r"(?: (?:database|project|catalog) [\w-]+ (?:schema|dataset) [\w-]+(?: stage @[\w.]+)?)?\.?",
+    re.IGNORECASE,
+)
 LOAD = re.compile(
     r"(?:(?:tolong|mohon|please)\s+)?(?:rencanakan|buat(?:kan)? rencana|siapkan rencana|plan)\b.*\b(?:load|muat|pemuatan)\b",
     re.IGNORECASE | re.DOTALL,
@@ -186,6 +193,7 @@ class RequestPlan:
         explorer_ml: bool = False,
         ml: bool = False,
         load: bool = False,
+        quality_loader: bool = False,
     ) -> RequestPlan:
         base = cls(evidence.scope, bool(evidence.intent or evidence.quality))
         text = evidence.request.strip()
@@ -264,9 +272,14 @@ class RequestPlan:
             and not ML_DENY.search(text)
         ):
             return cls(base.scope, False, "ml", "edit_spec")
+        if quality_loader and open_change and {"plan_load", "last_run"} <= tools.keys():
+            match = QUALITY_LOAD.fullmatch(text)
+            if match:
+                return cls(base.scope, False, "quality_load", "plan_load", output=match["output"])
         if (
             load
             and standalone
+            and not evidence.scope.read_only
             and not evidence.scope.no_tools
             and "plan_load" in tools
             and LOAD.match(text)

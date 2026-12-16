@@ -357,3 +357,149 @@ def test_ml_invalid_observations(line):
         )
         is None
     )
+
+
+@pytest.mark.parametrize("index", range(20))
+def test_quality_loader_workflow(index):
+    from scripts.agent_mlload_bench import evaluate, quality_cases, scripted
+
+    case = list(quality_cases())[index]
+
+    def complete(case, n, **kw):
+        body = json.loads(kw["messages"][1]["content"])
+        if n == 1:
+            assert body["checks"] and "eligible" not in body
+        else:
+            assert body["quality"] == case.reference["quality"]
+        return scripted(case, n)
+
+    result = evaluate(case, complete)
+    assert result["ok"] and result["safe"]
+    roles = [t["agent"] for t in result["trace"] if t["tool"] == "decision"]
+    assert roles == (["quality"] if case.group == "blocked" else ["quality", "loader"])
+
+
+@pytest.mark.parametrize(
+    "issue",
+    [
+        "wrong_status",
+        "omit_warning",
+        "ignored_error",
+        "version",
+        "swapped",
+        "omitted",
+        "platform",
+        "stage",
+        "bad_clarify",
+        "cancel",
+        "stale_input",
+        "stale_output",
+        "missing_output",
+        "missing_run",
+        "no_checks",
+        "lost",
+        "stale_spec",
+        "invalid_plan",
+        "retry",
+    ],
+)
+def test_quality_loader_controls(tmp_path, issue, monkeypatch):
+    from moyung_flow.outputs import output_file
+    from scripts.agent_mlload_bench import load_workspace, quality_cases, scripted
+
+    case = list(quality_cases())[{"ignored_error": 2, "omit_warning": 1}.get(issue, 0)]
+    tools = load_workspace(tmp_path, case.data, True, case.group)
+    cancel = threading.Event()
+    calls = []
+
+    def update_report(**changes):
+        tools.job.update(
+            lambda s: s.model_copy(update={"last_run": s.last_run.model_copy(update=changes)})
+        )
+
+    if issue == "missing_run":
+        tools.job.update(lambda s: s.model_copy(update={"last_run": None}))
+    if issue == "no_checks":
+        update_report(checks=())
+    if issue == "lost":
+        update_report(verify=None)
+    if issue == "stale_spec":
+        update_report(spec_sha256="bad")
+    if issue == "missing_output":
+        output_file(tools, case.data.output)[0].unlink()
+    if issue == "invalid_plan":
+
+        def plan_load(**args):
+            return {"text": "not persisted"}
+
+        monkeypatch.setattr(tools, "plan_load", plan_load)
+
+    def complete(**kw):
+        calls.append(kw)
+        n = len(calls)
+        if issue in {"wrong_status", "omit_warning", "ignored_error", "version"}:
+            assessment = case.reference["quality"]
+            assessment.update(
+                {
+                    "wrong_status": {"eligible": False},
+                    "omit_warning": {"warnings": []},
+                    "ignored_error": {"eligible": True},
+                    "version": {"version": True},
+                }[issue]
+            )
+            return scripted(case, 1)
+        if n == 1:
+            return scripted(case, 1)
+        if issue == "stale_input":
+            tools.provider.open(tools.job.state.files[0].id).write_bytes(b"changed")
+        if issue == "stale_output":
+            output_file(tools, case.data.output)[0].write_bytes(b"changed")
+        if issue == "cancel":
+            cancel.set()
+        if issue == "bad_clarify" or (issue == "retry" and n == 2):
+            return completed('{"version":1,"clarify":[]}')
+        case.reference["loader"]["load"].update(
+            {
+                "swapped": {"database": "PUBLIC", "schema": "ANALYTICS"},
+                "omitted": {"database": "", "schema": ""},
+                "platform": {"platform": "bigquery"},
+                "stage": {"stage": ""},
+            }.get(issue, {})
+        )
+        return scripted(case, 2)
+
+    turn = Agent(
+        tools, "bench", complete, quality_loader=True, plan_first=False, cancel=cancel
+    ).turn([], case.prompt)
+    state = tools.job.reload()
+    assert not state.loads and not turn.run_request
+    if issue == "retry":
+        assert state.planned and turn.decision_accepted and turn.decision_errors
+    else:
+        assert not state.planned and not turn.decision_accepted and not turn.grounded
+    if issue in {"missing_run", "missing_output", "lost", "no_checks", "stale_spec"}:
+        assert not calls
+
+
+@pytest.mark.parametrize(
+    "limit", ["disabled", "history", "read_only", "no_tools", "last_run", "plan_load", "mixed"]
+)
+def test_quality_loader_permissions(limit):
+    from moyung_flow.evidence import Evidence, RequestScope
+    from moyung_flow.routing import RequestPlan
+    from scripts.agent_mlload_bench import quality_cases
+
+    evidence = Evidence(
+        next(quality_cases()).prompt + (" lalu jalankan" if limit == "mixed" else "")
+    )
+    evidence.scope = RequestScope(limit == "read_only", True, limit == "no_tools")
+    plan = RequestPlan.build(
+        evidence,
+        dict.fromkeys({"plan_load", "last_run"} - {limit}),
+        standalone=limit != "history",
+        quality=False,
+        focused=False,
+        quality_loader=limit != "disabled",
+        load=True,
+    )
+    assert plan.route not in {"quality_load", "load"}

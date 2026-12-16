@@ -322,6 +322,7 @@ class Agent:
         builder_tokens: int | None = None,
         ml_direct: bool = False,
         load_direct: bool = False,
+        quality_loader: bool = False,
         fast_router: bool = False,
         evidence_first_facts: bool = False,
         fact_tokens: int | None = None,
@@ -342,6 +343,7 @@ class Agent:
         self.builder_tokens = builder_tokens
         self.ml_direct = ml_direct
         self.load_direct = load_direct
+        self.quality_loader = quality_loader
         self.fast_router = fast_router
         self._routes: list[str] = []
         self._reads: TurnReads | None = None
@@ -692,6 +694,7 @@ class Agent:
             builder_quality=bool(self.builder_quality and snapshot),
             explorer_builder=bool(self.explorer_builder and snapshot),
             explorer_quality=bool(self.explorer_quality and snapshot),
+            quality_loader=bool(self.quality_loader and snapshot),
             explorer_ml=bool(self.explorer_ml and snapshot and len(spec.get("sources", {})) == 1),
             facts=self.evidence_first_facts,
             **flags,
@@ -1147,6 +1150,8 @@ class Agent:
             decision, error = parse(raw)
             out.model_decision = decision
             verdict, value = judge(decision, error)
+            if verdict == "load_checked":
+                return self._load_first(out, *value)
             if verdict == "ml_selected":
                 return self._ml_decision(out, *value)
             if verdict == "profile_quality":
@@ -1792,7 +1797,59 @@ class Agent:
             role="ml_prep" if findings else "orchestrator",
         )
 
-    def _load_first(self, out: Turn) -> Turn | None:
+    def _load_snapshot(self) -> dict | None:
+        staged = self._staged
+        if self._cancelled() or not self._current_snapshot(staged):
+            return None
+        return loader.quality_snapshot(
+            self.tools, staged, TurnReads(staged, self._cancelled), self._plan.output
+        )
+
+    def _quality_load(self, out: Turn) -> Turn | None:
+        snapshot = self._load_snapshot()
+        if not snapshot:
+            return self._stop_decision(
+                out,
+                "Bukti kualitas run terakhir tidak lengkap atau berubah. Rencana load tidak dibuat.",
+            )
+        evidence = {
+            k: snapshot[k] for k in ("version", "status", "output", "written", "lost", "checks")
+        }
+        self._host_read(out, "quality", "last_run", {}, evidence)
+
+        def judge(decision, error):
+            if not loader.valid_assessment(decision, snapshot):
+                return "retry", (
+                    error or "assessment",
+                    "Check failed names, status and output availability.",
+                )
+            if self._load_snapshot() != snapshot:
+                return "stop", "Bukti run berubah. Rencana load dibatalkan."
+            if not decision["eligible"]:
+                reason = ", ".join(decision["errors"] + decision["warnings"]) or (
+                    "rekonsiliasi gagal"
+                    if snapshot["lost"]
+                    else "output tidak tersedia atau run tidak lengkap"
+                )
+                out.grounded = True
+                out.reply = f"Rencana load tidak dibuat. Run {snapshot['status']}: {reason}. Perbaiki masalah dan jalankan ulang pipeline."
+                return "done", None
+            return "load_checked", (snapshot, decision)
+
+        return self._decide(
+            out,
+            loader.QUALITY_PROMPT,
+            json.dumps(evidence),
+            self.builder_tokens,
+            judge,
+            builder.parse,
+            "Penilaian kualitas tidak sesuai dengan bukti run.",
+            role="quality",
+        )
+
+    def _load_first(
+        self, out: Turn, snapshot: dict | None = None, assessment: dict | None = None
+    ) -> Turn | None:
         """Loader planning in one model decision: the host shows outputs with a load target
         and the last run; the model names platform, output and location from the request;
         the host rejects guessed locations, then plan_load writes the plan (nothing loads)."""
@@ -1800,8 +1857,21 @@ class Agent:
         if self._cancelled():
             return self._stop_decision(out, "", "cancelled")
         spec = json.loads(staged.before)
-        run = self._host_read(out, "load", "last_run", {}, self.tools.last_run())
+        run = (
+            {"text": snapshot["status"]}
+            if snapshot
+            else self._host_read(out, "load", "last_run", {}, self.tools.last_run())
+        )
         request = self._evidence.request
+        payload = loader.bundle(request, staged.base_version, spec, str(run.get("text", "")))
+        prefix = ""
+        if assessment:
+            payload = json.dumps({**json.loads(payload), "quality": assessment})
+            prefix = (
+                "Peringatan kualitas: " + ", ".join(assessment["warnings"]) + ". "
+                if assessment["warnings"]
+                else "Pemeriksaan kualitas lulus. "
+            )
 
         def judge(decision: dict | None, error: str) -> tuple[str, Any]:
             kind, value = (
@@ -1809,6 +1879,15 @@ class Agent:
                 if decision is None
                 else loader.compile_load(decision, staged.base_version, spec, request)
             )
+            if assessment and (
+                kind != "plan"
+                or value["output"] != self._plan.output
+                or not loader.matches_destination(request, value)
+            ):
+                return "retry", (
+                    "destination",
+                    "Use the requested platform, output and each location exactly.",
+                )
             if kind == "other":
                 return "other", None
             if kind == "clarify":
@@ -1819,21 +1898,40 @@ class Agent:
             if not self._current_snapshot(staged) or self._cancelled():
                 out.decision_errors.append("stale")
                 return "stop", "Spec berubah atau permintaan dibatalkan. Ulangi permintaan."
+            if assessment:
+                if self._load_snapshot() != snapshot or self._cancelled():
+                    return "stop", "Bukti run berubah. Rencana load dibatalkan."
+                out.model_decision = {"quality": assessment, "loader": decision}
             result = self._host_read(out, "load", "plan_load", value, self.tools.plan_load(**value))
             out.trace[-1]["decided_by"] = "model"
             problem = str(result.get("error", ""))
             if "approval" in problem:
                 out.stopped = "ask_human"
                 out.reply = (
-                    "Rencana load memerlukan persetujuan before_load dari Anda. "
+                    prefix + "Rencana load memerlukan persetujuan before_load dari Anda. "
                     f"Parameter: {value['platform']}, output {value['output']}."
                 )
                 return "done", None
             if problem:
                 return "stop", "Rencana load belum dapat dibuat: " + problem[:300]
+            if assessment:
+                planned = self.tools.job.reload().planned
+                if (
+                    not planned
+                    or planned.ref != f"v{staged.base_version}"
+                    or planned.output != value["output"]
+                    or planned.platform != value["platform"]
+                    or planned.table != spec["outputs"][value["output"]]["load"]["table"]
+                    or not result.get("text")
+                ):
+                    return (
+                        "stop",
+                        "Status rencana tidak dapat diverifikasi. Periksa kembali sebelum melanjutkan.",
+                    )
             out.grounded = True
             out.reply = (
-                "Rencana load (belum dijalankan; host menjalankannya setelah disetujui):\n"
+                prefix
+                + "Rencana load (belum dijalankan; host menjalankannya setelah disetujui):\n"
                 + str(result.get("text", ""))
             )
             return "done", None
@@ -1841,11 +1939,12 @@ class Agent:
         return self._decide(
             out,
             loader.PROMPT,
-            loader.bundle(request, staged.base_version, spec, str(run.get("text", ""))),
+            payload,
             self.builder_tokens,
             judge,
             builder.parse,
             "Rencana load belum dibuat. Keputusan model tidak valid.",
+            role="loader" if assessment else "orchestrator",
         )
 
     def _route(
@@ -1957,6 +2056,7 @@ class Agent:
                 "explore_build",
                 "explore_quality",
                 "explore_ml",
+                "quality_load",
                 "ml",
                 "load",
             }
@@ -1970,6 +2070,7 @@ class Agent:
                 "ml": self._ml_first,
                 "explore_ml": self._ml_first,
                 "load": self._load_first,
+                "quality_load": self._quality_load,
             }[plan.route](out)
             if built is not None:
                 return built
