@@ -48,6 +48,15 @@ def tool_schema(fn: Callable[..., Any], name: str | None = None) -> dict:
     }
 
 
+QUALITY_QUESTIONS = {
+    "threshold": "Berapa batas minimum baris yang harus digunakan?",
+    "severity": "Jika aturan dilanggar, apakah cukup peringatan atau harus gagal?",
+    "column": "Apa nama kolom wajib yang dimaksud sesuai kontrak sumber?",
+    "table": "Apa ID tabel yang dimaksud sesuai spec?",
+    "policy": "Aturan bisnis mana yang berlaku untuk data ini?",
+}
+
+
 def quality_format() -> dict:
     def closed(**fields: dict) -> dict:
         return {
@@ -71,7 +80,13 @@ def quality_format() -> dict:
     ]
     schema = closed(
         version={"type": "integer"},
-        additions={"anyOf": [{"type": "array", "items": {"anyOf": variants}}, {"type": "null"}]},
+        additions={
+            "anyOf": [
+                {"type": "array", "items": {"anyOf": variants}},
+                closed(clarify={"type": "string", "enum": list(QUALITY_QUESTIONS)}),
+                {"type": "null"},
+            ]
+        },
     )
     return {
         "type": "json_schema",

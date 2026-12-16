@@ -14,6 +14,8 @@ from typing import Any
 from moyung.pipeline import SpecError, dump_spec, parse_spec, patch_spec
 from moyung.tools import JobTools
 
+from moyung_flow.schema import QUALITY_QUESTIONS
+
 SECTIONS = ("sources", "steps", "outputs", "checks", "excluded", "ml")
 _PREFIX = {"sources": "src", "steps": "step", "outputs": "out", "checks": "check"}
 
@@ -106,6 +108,7 @@ class Staged:
             self.before = got.get("text", "")
         self.working: str | None = None
         self.notes: list[str] = []
+        self.clarification: str | None = None
         self.validation: dict | None = None
         self._draft_validation: dict | None = None
 
@@ -154,6 +157,12 @@ class Staged:
         missing = set(spec.get("sources", {})) | {step["id"] for step in spec.get("steps", [])}
         missing.difference_update(check.get("table") for check in checks.values())
         additions = decision["additions"]
+        if isinstance(additions, dict) and additions.keys() == {"clarify"}:
+            reason = additions["clarify"]
+            if not isinstance(reason, str) or reason not in QUALITY_QUESTIONS:
+                return "contract"
+            self.clarification = reason
+            return None
         if additions is None:
             return "insufficient"
         if not isinstance(additions, list) or len(additions) != len(missing):

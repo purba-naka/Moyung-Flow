@@ -30,7 +30,7 @@ from moyung_flow import telemetry
 from moyung_flow.breaker import Breaker
 from moyung_flow.evidence import Evidence
 from moyung_flow.proposals import Staged
-from moyung_flow.schema import quality_format, tool_schema
+from moyung_flow.schema import QUALITY_QUESTIONS, quality_format, tool_schema
 
 log = logging.getLogger("moyung_flow.agent")
 
@@ -835,7 +835,12 @@ class Agent:
             evidence.answer = self._evidence.csv[0]
         direct = (
             self._direct_quality
-            and recovery_allowed
+            and evidence.draft_checks
+            and not re.search(
+                r"\b(?:run|execute|jalankan|eksekusi|delegate|delegasikan|subagent|explorer|builder|loader|orchestrator|simpan|save|apply|hapus|delete|versi|version|v\d+|profiling|profile|join|transform|export|ekspor)\b",
+                evidence.request,
+                re.IGNORECASE,
+            )
             and tag == "orchestrator"
             and "get_spec" in tools
             and self._staged is not None
@@ -870,7 +875,11 @@ class Agent:
                         "Choose kind, table, severity (warn or error), and exactly one parameter: "
                         "row_count uses min (positive integer); not_null uses columns (nonempty "
                         "list of required literal source expect_columns.match names). "
-                        "Use [] when fully covered or null for additions if evidence is insufficient. "
+                        "Respect requested thresholds and severity. Use [] when fully covered. "
+                        "If the user asks for clarification first, requirements are ambiguous or "
+                        "a requested reference is missing, do not guess or substitute a check. "
+                        'Instead set additions to {"clarify":"<reason>"}, choosing one reason: '
+                        "threshold, severity, column, table, policy. Use null only if none fits. "
                         "Do not claim execution."
                     ),
                 },
@@ -1013,7 +1022,9 @@ class Agent:
                     out.grounded = True
                     out.coverage_version = evidence.spec_version
                     out.reply = evidence.answer
-                    if staged.working:
+                    if staged.clarification:
+                        out.reply = QUALITY_QUESTIONS[staged.clarification]
+                    elif staged.working:
                         out.reply += "\nUsulan pemeriksaan valid, belum disimpan dan belum dijalankan. Pilih Apply atau Reject."
                 if stream_enabled():
                     self._emit("agent_delta", agent=tag, step=step + 1, text=out.reply, offset=0)

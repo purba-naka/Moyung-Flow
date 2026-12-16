@@ -10,10 +10,12 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 import uuid
-from contextlib import asynccontextmanager
+from collections.abc import Callable
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from functools import cache, wraps
 from pathlib import Path
@@ -209,6 +211,10 @@ def create_app(
     completion: Any = None,
     watch_interval: float | None = None,
     web_dir: str | Path | None = None,
+    *,
+    optimized_quality: bool = False,
+    strict_quality: bool = False,
+    quality_observer: Callable[[str, dict], None] | None = None,
 ) -> FastAPI:
     ws = Workspace(root or os.environ.get("MOYUNG_FLOW_HOME", Path.home() / ".moyung-flow"))
     runner = Runner(ws)
@@ -762,9 +768,25 @@ def create_app(
         start = max(0, end - limit)
         return {"messages": msgs[start:end], "total": len(msgs), "next_before": start or None}
 
+    def observe(event: str, job_id: str, **data) -> None:
+        if quality_observer is not None:
+            with suppress(Exception):
+                quality_observer(event, {"job_id": job_id, **data})
+
+    if quality_observer is not None:
+
+        @app.middleware("http")
+        async def observe_chat(request: Request, call_next):
+            if request.method == "POST":
+                match = re.fullmatch(r"/api/jobs/([^/]+)/chat", request.scope["path"])
+                if match:
+                    observe("accepted", match[1])
+            return await call_next(request)
+
     @app.post("/api/jobs/{job_id}/chat")
     @pools.llm
     def chat(job_id: JobId, body: Chat) -> dict:
+        observe("handler", job_id)
         t = tools(job_id)
         meta = ws.read_meta(job_id)
         history = [{"role": m["role"], "content": m["content"]} for m in meta.get("chat", [])]
@@ -780,19 +802,50 @@ def create_app(
         cancel = cancels[job_id] = threading.Event()
         version = (t.job.state.history.current.number) if t.job.state.history else None
         context = _context_line(job_id, version, body.context) if body.context else ""
+        seen: set[str] = set()
+
+        def mark_once(event: str) -> None:
+            if event not in seen:
+                seen.add(event)
+                observe(event, job_id)
+
+        def on_event(kind: str, data: dict) -> None:
+            if quality_observer is not None:
+                mark_once("first_event")
+                if kind == "agent_delta" and data.get("text") and not agent._evidence.buffered:
+                    mark_once("first_token")
+                elif kind == "agent_text":
+                    mark_once("useful")
+            emit = runner.emit_ephemeral if kind == "agent_delta" else runner.emit
+            emit(job_id, kind, **data)
+
         try:
             agent = Agent(
                 t,
                 model,
                 completion,
                 cancel=cancel,
-                on_event=lambda kind, data: (
-                    runner.emit_ephemeral if kind == "agent_delta" else runner.emit
-                )(job_id, kind, **data),
+                on_event=on_event,
+                optimized=optimized_quality,
+                strict_quality=strict_quality,
                 breaker=breaker,
                 plan_first=body.plan_first,
             )
+            observe("agent_start", job_id)
             turn = agent.turn(history[-30:], body.message, context)
+            if quality_observer is not None:
+                if (
+                    turn.proposal
+                    and turn.proposal.get("status") == "pending"
+                    and (turn.proposal.get("validation") or {}).get("ok")
+                ):
+                    observe("validated", job_id)
+                observe(
+                    "decision",
+                    job_id,
+                    decision_accepted=turn.decision_accepted,
+                    decision_errors=list(turn.decision_errors),
+                )
         finally:
             cancels.pop(job_id, None)
 
@@ -816,6 +869,7 @@ def create_app(
             return m
 
         ws.update_meta(job_id, record)
+        observe("persisted", job_id)
         runner.emit(job_id, "agent_turn", stopped=turn.stopped, tools=len(turn.trace))
         return {
             "reply": turn.reply,
