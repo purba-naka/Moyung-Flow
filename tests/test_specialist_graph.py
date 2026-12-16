@@ -134,3 +134,35 @@ def test_cancelled_reads_keep_process_capacity_until_done():
         extra.assert_not_called()
     finally:
         release.set()
+
+
+def test_overload_rejects_concurrent_jobs_without_queueing():
+    from concurrent.futures import ThreadPoolExecutor
+
+    saturated, release = Event(), Event()
+    all_started = Barrier(MAX_WORKERS, action=saturated.set, timeout=5)
+
+    def hold(_):
+        all_started.wait()
+        assert release.wait(10)
+        return "completed"
+
+    def submit():
+        with pytest.raises(GraphError, match="busy"):
+            run_graph({"read": ((), unexpected)}, lambda: False)
+
+    unexpected = Mock()
+    tasks = {str(i): ((), hold) for i in range(MAX_WORKERS)}
+    with ThreadPoolExecutor(max_workers=9) as pool:
+        active = pool.submit(run_graph, tasks, lambda: False)
+        try:
+            assert saturated.wait(5)
+            rejected = [pool.submit(submit) for _ in range(8)]
+            for job in rejected:
+                job.result(timeout=2)
+            unexpected.assert_not_called()
+            assert not active.done()
+        finally:
+            release.set()
+        assert active.result(timeout=5) == dict.fromkeys(tasks, "completed")
+    assert run_graph({"read": ((), lambda _: "admitted")}, lambda: False) == {"read": "admitted"}

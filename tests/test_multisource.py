@@ -26,17 +26,21 @@ SUM = {
 
 @pytest.fixture
 def project(tmp_path):
-    ws = Workspace(tmp_path)
-    ws.create("job")
-    tools = ws.tools("job")
+    return make_project(Workspace(tmp_path), "job")
+
+
+def make_project(ws, job, rows=1, marker="A"):
+    ws.create(job)
+    tools = ws.tools(job)
     data = {
-        "orders": b"customer_id,region,store,amount\n1,A,S,10\n1,A,T,20\n",
+        "orders": f"customer_id,region,store,amount,{marker}_column\n".encode()
+        + f"1,A,S,10,{marker}\n1,A,T,20,{marker}\n".encode() * rows,
         "feb": b"customer_id,region,store,amount\n2,B,S,30\n",
         "customers": b"customer_id,label\n1,A\n1,B\n",
     }
     for key, body in data.items():
         filename = key + ".csv"
-        tools.add_file(ws.save_upload("job", filename, body), filename, key)
+        tools.add_file(ws.save_upload(job, filename, body), filename, key)
     spec = {
         "sources": {k: {"kind": "csv", "file_role": k} for k in data},
         "outputs": {"raw": {"input": "orders"}},
@@ -215,3 +219,47 @@ def test_conflicting_model_decisions(project):
     for d in [dict(JOIN, inputs=["customers", "orders"]), dict(JOIN, output="other")]:
         assert judge(*project, ctx, d)[0] == "retry"
         assert project[1].working is None
+
+
+def test_concurrent_jobs_keep_large_csv_evidence_isolated(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Event
+    from types import SimpleNamespace as NS
+
+    from moyung_flow.agent import Agent
+
+    ws = Workspace(tmp_path)
+    a, _ = make_project(ws, "first", rows=100_000, marker="alpha")
+    b, _ = make_project(ws, "second", rows=100_000, marker="beta")
+    cancelled = Event()
+    rendezvous = Barrier(2, action=cancelled.set, timeout=20)
+    request = "Buat left join orders dengan customers pada customer_id untuk output enriched"
+
+    def run(tools, marker, other, cancel=None):
+        before = tools.get_spec()
+
+        def complete(**kw):
+            evidence = json.loads(kw["messages"][1]["content"])["tables"]["orders"]
+            assert f"{marker}_column" in evidence and f"{other}_column" not in evidence
+            rendezvous.wait()
+            return NS(
+                choices=[
+                    NS(message=NS(content=json.dumps(JOIN), tool_calls=[]), finish_reason="stop")
+                ],
+                usage=None,
+            )
+
+        turn = Agent(
+            tools, "bench", complete, multi_source=True, plan_first=False, cancel=cancel
+        ).turn([], request)
+        state = tools.job.reload()
+        assert tools.get_spec() == before
+        assert not state.runs and not state.loads and not state.planned and not turn.run_request
+        return turn
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(run, a, "alpha", "beta", cancelled)
+        second = pool.submit(run, b, "beta", "alpha")
+        stopped, finished = first.result(), second.result()
+    assert stopped.stopped == "cancelled" and not stopped.proposal
+    assert finished.proposal and finished.grounded and finished.model_decision == JOIN
