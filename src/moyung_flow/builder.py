@@ -78,7 +78,15 @@ def tables(report: str) -> dict[str, str]:
     return found
 
 
-def bundle(request: str, version: int, spec: dict, columns: dict[str, str], nodes: str) -> str:
+def bundle(
+    request: str,
+    version: int,
+    spec: dict,
+    columns: dict[str, str],
+    nodes: str,
+    *,
+    explorer: dict | None = None,
+) -> str:
     body = {
         "request": request,
         "version": version,
@@ -88,6 +96,8 @@ def bundle(request: str, version: int, spec: dict, columns: dict[str, str], node
         "columns": columns,
         "catalog": nodes,
     }
+    if explorer:
+        body["explorer"] = explorer
     return json.dumps(body, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -123,7 +133,11 @@ def compile_patch(
     keys = set(decision) - {"version"}
     if keys == {"clarify"}:
         reason = decision["clarify"]
-        return ("clarify", reason) if reason in QUESTIONS else ("error", "contract")
+        return (
+            ("clarify", reason)
+            if isinstance(reason, str) and reason in QUESTIONS
+            else ("error", "contract")
+        )
     if keys == {"route"}:
         return ("other", "") if decision["route"] == "other" else ("error", "contract")
     if not keys or not keys <= {"steps", "outputs"}:
@@ -139,7 +153,7 @@ def compile_patch(
         sid, node, inputs, config = step["id"], step["node"], step["inputs"], step["config"]
         if not isinstance(sid, str) or not IDENT.fullmatch(sid) or sid in known:
             return "error", "ids"
-        if node not in nodes or not isinstance(config, dict):
+        if not isinstance(node, str) or node not in nodes or not isinstance(config, dict):
             return "error", "node"
         allowed, required = nodes[node]
         if not set(config) <= allowed or not required <= set(config):
@@ -157,6 +171,7 @@ def compile_patch(
             not IDENT.fullmatch(name)
             or not isinstance(out, dict)
             or not set(out) <= {"input", "format"}
+            or not isinstance(out.get("input"), str)
             or out.get("input") not in known
             or out.get("format", "parquet") not in ("parquet", "csv")
         ):

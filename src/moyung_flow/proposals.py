@@ -138,6 +138,21 @@ class Staged:
             ),
         }
 
+    def stage_workflow(self, patch: dict, check: dict) -> bool:
+        if self.working is not None or not self.before:
+            return False
+        spec = json.loads(self.before)
+        if not _valid_check(check, spec) or check.get("severity") not in ("warn", "error"):
+            return False
+        spec.setdefault("steps", []).extend(patch["steps"])
+        spec.setdefault("outputs", {}).update(patch["outputs"])
+        checks = spec.setdefault("checks", {})
+        name = "rows_" + check["table"]
+        if name in checks:
+            return False
+        checks[name] = check
+        return self._stage(json.dumps(spec, ensure_ascii=False), "Builder + Quality")["proposed"]
+
     def compile_checks(self, raw: str) -> str | None:
         if self.working is not None or not self.before or not isinstance(raw, str):
             return "invalid"

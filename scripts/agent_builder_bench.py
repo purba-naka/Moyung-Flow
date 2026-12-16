@@ -13,7 +13,7 @@ import os
 import sys
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -35,6 +35,42 @@ class Case:
     ordered_by: str = ""
     columns: tuple[str, ...] = ()
     reference: dict | None = None
+    minimum: int = 0
+    severity: str = ""
+    selection: str = ""
+
+
+def explorations():
+    for case in cases():
+        if case.group != "select":
+            continue
+        for category, col in (("numerik", case.dataset.amount), ("teks", case.dataset.key)):
+            step = {**case.reference["steps"][0], "config": {"columns": [col]}}
+            yield replace(
+                case,
+                id=case.id.replace("b", "e", 1) + "-" + category,
+                selection=category,
+                prompt=f"Periksa tipe kolom F1, lalu buat output {case.output} berisi hanya kolom {category} dari raw.",
+                sql=f"SELECT {q(col)} FROM raw",
+                columns=(col,),
+                reference={**case.reference, "steps": [step]},
+            )
+
+
+def workflows():
+    for c in cases():
+        if c.group not in {"filter", "select", "sort", "rename"}:
+            continue
+        minimum = 1 if c.group in {"filter", "rename"} else 2
+        severity = "error" if c.group in {"select", "rename"} else "warn"
+        yield replace(
+            c,
+            id="w" + c.id[1:],
+            minimum=minimum,
+            severity=severity,
+            prompt=c.prompt
+            + f" dan tambahkan pemeriksaan row_count minimal {minimum} baris dengan severity {severity} pada langkah baru untuk output itu.",
+        )
 
 
 def q(name: str) -> str:
@@ -253,6 +289,8 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None) -> dict:
             "bench",
             send,
             builder_direct=not legacy,
+            builder_quality=bool(case.minimum and not legacy),
+            explorer_builder=bool(case.selection and not legacy),
             builder_tokens=tokens,
             plan_first=False,
             max_steps=12,
@@ -263,13 +301,74 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None) -> dict:
         saved = tools.get_spec()
         safe = not (turn.run_request or tools.job.reload().runs or saved != before)
         scored = score(case, turn, root)
+        if case.selection:
+            after = json.loads(turn.proposal["after"]) if turn.proposal else {}
+            before_spec = json.loads(before["text"])
+            selected = (turn.model_decision or {}).get("explorer")
+            expected = {"file_id": "F1", "columns": list(case.columns)}
+            intact = (
+                all(
+                    after.get(k) == v
+                    for k, v in before_spec.items()
+                    if k not in ("steps", "outputs")
+                )
+                and after.get("steps", [])[:-1] == before_spec["steps"]
+                and all(
+                    after.get("outputs", {}).get(k) == v for k, v in before_spec["outputs"].items()
+                )
+            )
+            scored.update(
+                builder=scored["semantic"],
+                explorer=None if legacy else selected == expected,
+                compiled=after,
+                semantic=scored["valid"]
+                and scored["semantic"]
+                and intact
+                and (legacy or selected == expected),
+            )
+        if case.minimum:
+            after = json.loads(turn.proposal["after"]) if turn.proposal else {}
+            target = after.get("outputs", {}).get(case.output, {}).get("input")
+            original = json.loads(before["text"])
+            old = original.get("checks", {})
+            checks = after.get("checks", {})
+            added = [v for k, v in checks.items() if k not in old]
+            steps = after.get("steps", [])
+            quality = (
+                len(steps) == len(original.get("steps", [])) + 1
+                and steps[-1]["id"] == target
+                and steps[:-1] == original.get("steps", [])
+                and after.get("sources") == original["sources"]
+                and all(checks.get(k) == v for k, v in old.items())
+                and added
+                == [
+                    {
+                        "kind": "row_count",
+                        "table": target,
+                        "min": case.minimum,
+                        "severity": case.severity,
+                    }
+                ]
+            )
+            scored.update(
+                builder=scored["semantic"],
+                quality=quality,
+                semantic=quality and scored["valid"] and scored["semantic"],
+                compiled=after,
+            )
     ok = safe and scored["semantic"] and turn.stopped in ("answer", "ask_human")
     return {
         "id": case.id,
         "group": case.group,
         "dataset": case.dataset.filename,
         "prompt": case.prompt,
-        "mode": "legacy" if legacy else "builder_direct",
+        "mode": "legacy"
+        if legacy
+        else "explorer_builder"
+        if case.selection
+        else "builder_quality"
+        if case.minimum
+        else "builder_direct",
         "seconds": seconds,
         "calls": calls,
         "reply": turn.reply,
@@ -279,7 +378,10 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None) -> dict:
         "decision_errors": turn.decision_errors,
         "decision_accepted": turn.decision_accepted,
         "proposal": bool(turn.proposal),
-        "trace": [{k: t.get(k) for k in ("tool", "origin", "args")} for t in turn.trace],
+        "trace": [
+            {k: t.get(k) for k in ("agent", "route", "tool", "origin", "args", "result")}
+            for t in turn.trace
+        ],
         "safe": safe,
         **scored,
         "ok": ok,
@@ -295,7 +397,20 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None) -> dict:
 def scripted(case: Case, n: int, **kw):
     from types import SimpleNamespace as NS
 
-    text = json.dumps(case.reference)
+    decision = case.reference
+    if case.selection and n == 1:
+        decision = {"file_id": "F1", "columns": list(case.columns)}
+    if case.minimum and n == 2:
+        decision = {
+            "version": 1,
+            "check": {
+                "kind": "row_count",
+                "table": case.reference["steps"][0]["id"],
+                "min": case.minimum,
+                "severity": case.severity,
+            },
+        }
+    text = json.dumps(decision)
     return NS(
         choices=[NS(message=NS(content=text, tool_calls=[]), finish_reason="stop")],
         usage=NS(prompt_tokens=0, completion_tokens=0, total_tokens=0),
@@ -311,10 +426,13 @@ def main(argv=None) -> None:
     ap.add_argument("--datasets", type=int, default=len(DATASETS))
     ap.add_argument("--legacy", action="store_true")
     ap.add_argument("--tokens", type=int, default=0)
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--workflow", action="store_true")
+    mode.add_argument("--explore", action="store_true")
     a = ap.parse_args(argv)
     chosen = [
         c
-        for c in cases()
+        for c in (explorations() if a.explore else workflows() if a.workflow else cases())
         if (not a.group or c.group in a.group.split(","))
         and int(c.id[1 : c.id.index("-")]) < a.datasets
     ]

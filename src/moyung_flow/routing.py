@@ -105,6 +105,19 @@ BUILD = re.compile(
     r"(?:(?:tolong|mohon|please)\s+)?(?:tambahkan|tambah|buat|buatkan|add|create)\b.*\b(?:output|langkah|step)\b",
     re.IGNORECASE | re.DOTALL,
 )
+EXPLORE_BUILD = re.compile(
+    r"(?:periksa|baca|lihat) (?:tipe kolom|skema) (F[1-9][0-9]*),? (?:lalu|kemudian|dan) "
+    r"(?:buat|tambahkan) output ([a-z_][a-z0-9_]*) (?:berisi )?hanya kolom (numerik|angka|teks) dari ([a-z_][a-z0-9_]*)\.?",
+    re.IGNORECASE,
+)
+WORKFLOW = re.compile(
+    r"\s+(?:dan|lalu|serta|kemudian)\s+(?:(?:tambahkan|buat|pasang)\s+)?"
+    r"(?:pemeriksaan|cek|check)\s+(?:row_count|jumlah baris)\s+"
+    r"(?:minimal|minimum|setidaknya)\s+([1-9][0-9]{0,17})\s+baris[, ]+"
+    r"(?:dengan\s+)?(?:severity\s+)?(warn|error)\s+(?:pada|untuk|di)\s+"
+    r"(?:langkah|step) baru(?: untuk output (?:itu|tersebut))?\.?$",
+    re.IGNORECASE,
+)
 BUILD_DENY = re.compile(
     r"\b(?:run|execute|jalankan|eksekusi|simpan|save|apply|terapkan|delegate|delegasikan|subagent|explorer|loader|orchestrator|cek|pemeriksaan|checks?|ml|train|load|muat|sumber|source|hapus|remove|delete)\b",
     re.IGNORECASE,
@@ -138,6 +151,8 @@ class RequestPlan:
     kind: str = ""
     metric: str = ""
     column: str = ""
+    source: str = ""
+    output: str = ""
 
     @classmethod
     def build(
@@ -150,6 +165,8 @@ class RequestPlan:
         focused: bool,
         facts: bool = False,
         builder: bool = False,
+        builder_quality: bool = False,
+        explorer_builder: bool = False,
         ml: bool = False,
         load: bool = False,
     ) -> RequestPlan:
@@ -161,6 +178,32 @@ class RequestPlan:
             and not evidence.scope.read_only
             and not evidence.quality
         )
+        if (
+            explorer_builder
+            and open_change
+            and {"edit_spec", "workbook_map", "list_files", "validate_spec", "node_catalog"}
+            <= tools.keys()
+        ):
+            selection = EXPLORE_BUILD.fullmatch(text)
+            if selection:
+                return cls(
+                    base.scope,
+                    False,
+                    "explore_build",
+                    "edit_spec",
+                    file_id=selection[1].upper(),
+                    output=selection[2],
+                    metric=selection[3].lower(),
+                    source=selection[4],
+                )
+        match = WORKFLOW.search(text) if builder_quality and open_change else None
+        if (
+            match
+            and "edit_spec" in tools
+            and BUILD.match(text[: match.start()])
+            and not BUILD_DENY.search(text[: match.start()])
+        ):
+            return cls(base.scope, False, "build_quality", "edit_spec")
         if (
             ml
             and open_change

@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from scripts.agent_builder_bench import GROUPS, cases, evaluate, scripted
+from scripts.agent_builder_bench import GROUPS, cases, evaluate, explorations, scripted, workflows
 
 
 def answer(text):
@@ -52,3 +52,218 @@ def test_wrong_decision_scores_failed(case):
     wrong = json.dumps(mutate(case))
     row = evaluate(case, lambda c, n, **kw: answer(wrong))
     assert not row["ok"]
+
+
+@pytest.mark.parametrize("case", list(workflows()), ids=lambda case: case.id)
+def test_workflow(case):
+    result = evaluate(case, scripted)
+    assert result["ok"] and result["builder"] and result["quality"]
+    assert len(result["calls"]) == 2
+    assert set(result["model_decision"]) == {"builder", "quality"}
+    assert "Apply" in result["reply"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"min": 2}, {"table": "raw"}, {"severity": "error"}, {"min": True}, {"kind": "not_null"}],
+)
+def test_no_partial_builder_on_quality_failure(change):
+    def wrong(case, n, **kw):
+        r = scripted(case, min(n, 2))
+        if n > 1:
+            message = r.choices[0].message
+            data = json.loads(message.content)
+            data["check"].update(change)
+            message.content = json.dumps(data)
+        return r
+
+    result = evaluate(next(workflows()), wrong)
+    assert result["safe"] and not result["proposal"] and not result["ok"]
+    assert not result["decision_accepted"]
+
+
+@pytest.mark.parametrize(
+    "failure", ["cancel", "stale", "malformed", "wrong_output", "retry", "permission"]
+)
+def test_workflow_boundaries(tmp_path, failure):
+    import threading
+
+    from moyung_flow.agent import Agent
+    from scripts.agent_builder_bench import workspace
+
+    case = next(workflows())
+    tools = workspace(tmp_path, case)
+    before = tools.get_spec()
+    cancel = threading.Event()
+    calls = []
+
+    def complete(**kw):
+        calls.append(kw)
+        n = len(calls)
+        if failure == "permission":
+            return answer("Tidak ada perubahan.")
+        if failure == "wrong_output":
+            return answer(json.dumps({**case.reference, "outputs": {"besar": {"input": "raw"}}}))
+        if n == 2:
+            if failure == "cancel":
+                cancel.set()
+            if failure == "stale":
+                saved = tools.save_spec(
+                    json.dumps({**case.dataset.spec, "outputs": {"manual": {"input": "raw"}}}),
+                    "Manual output change during Quality decision",
+                )
+                assert saved["version"] == 2
+            if failure == "retry":
+                return answer("{}")
+        if n >= 2 and failure == "malformed":
+            return answer("[]")
+        return scripted(case, min(n, 2))
+
+    agent = Agent(tools, "bench", complete, builder_quality=True, cancel=cancel, plan_first=False)
+    prompt = case.prompt.replace("dan tambahkan pemeriksaan row_count", "lalu cek jumlah baris")
+    if failure == "permission":
+        prompt = prompt.replace(" lalu ", " dan jalankan pipeline lalu ")
+    turn = agent.turn([], prompt)
+    if failure == "retry":
+        assert turn.proposal["status"] == "pending" and turn.decision_errors
+        assert len(calls) == 3
+    else:
+        assert not turn.proposal and not turn.decision_accepted
+    if failure == "stale":
+        assert "manual" in json.loads(tools.get_spec()["text"])["outputs"]
+    else:
+        assert tools.get_spec() == before
+    assert not tools.job.reload().runs
+
+
+@pytest.mark.parametrize("case", list(explorations()), ids=lambda c: c.id)
+def test_explorer_builder(case):
+    def respond(case, n, **kw):
+        payload = json.loads(kw["messages"][1]["content"])
+        if n == 1:
+            assert "explorer" not in payload and "schema" in payload
+        else:
+            assert payload["explorer"] == {"file_id": "F1", "columns": list(case.columns)}
+            assert payload["request"] == case.prompt
+        return scripted(case, n)
+
+    row = evaluate(case, respond)
+    assert row["ok"] and row["explorer"] and row["builder"]
+    assert [t["agent"] for t in row["trace"] if t["tool"] == "decision"] == ["explorer", "builder"]
+    assert sum(t["tool"] == "workbook_map" for t in row["trace"]) == 1
+
+
+@pytest.mark.parametrize(
+    "issue",
+    [
+        "wrong_file",
+        "partial",
+        "paged",
+        "changed",
+        "wrong_type",
+        "wrong_columns",
+        "clarify",
+        "output",
+        "source",
+        "unknown_type",
+        "duplicate",
+        "missing",
+        "wrong_role",
+        "stale_explorer",
+    ],
+)
+def test_explorer_fail_closed(tmp_path, monkeypatch, issue):
+    from moyung_flow.agent import Agent
+    from scripts.agent_builder_bench import workspace
+
+    case = next(explorations())
+    tools = workspace(tmp_path, case)
+    before = tools.get_spec()
+    original = tools.workbook_map
+
+    def mapped(file):
+        result = original(file=file)
+        if issue == "partial":
+            result["partial"] = True
+        if issue == "paged":
+            result["next_offset"] = 2
+        if issue == "unknown_type":
+            result["text"] = result["text"].replace("VARCHAR", "DECIMAL")
+        if issue == "duplicate":
+            result["text"] = result["text"].replace("Product", "Units")
+        if issue == "missing":
+            result["text"] = result["text"].replace("2 columns", "3 columns")
+        return result
+
+    mapped.__name__ = original.__name__
+    monkeypatch.setattr(tools, "workbook_map", mapped)
+    if issue == "wrong_role":
+
+        def list_files():
+            return {"text": "F1|orders.csv|role other|csv"}
+
+        monkeypatch.setattr(tools, "list_files", list_files)
+    calls = []
+
+    def complete(**kw):
+        calls.append(kw)
+        n = len(calls)
+        if issue == "wrong_type":
+            return answer(json.dumps({"file_id": "F1", "columns": ["Product"]}))
+        if (issue == "changed" and n == 2) or (issue == "stale_explorer" and n == 1):
+            tools.provider.open(tools.job.state.files[0].id).write_bytes(
+                case.dataset.data + b"extra,10\n"
+            )
+        if n > 1 and issue == "wrong_columns":
+            return answer(json.dumps(cases()[1].reference))
+        if n > 1 and issue == "clarify":
+            return answer('{"version":1,"clarify":"column"}')
+        return scripted(case, n)
+
+    prompt = case.prompt
+    if issue == "wrong_file":
+        prompt = prompt.replace("F1", "F2")
+    if issue == "output":
+        prompt = prompt.replace(case.output, case.dataset.output)
+    if issue == "source":
+        prompt = prompt.replace("raw", "unknown")
+    turn = Agent(tools, "bench", complete, explorer_builder=True, plan_first=False).turn([], prompt)
+    assert not turn.proposal and not turn.decision_accepted
+    assert tools.get_spec() == before and not tools.job.reload().runs
+    if issue not in {"wrong_type", "wrong_columns", "changed", "clarify", "stale_explorer"}:
+        assert not calls
+
+
+def test_explorer_selects_multiple_columns_in_file_order(tmp_path):
+    from moyung_flow.agent import Agent
+    from moyung_flow.workspace import Workspace
+
+    ws = Workspace(tmp_path)
+    ws.create("multi")
+    tools = ws.tools("multi")
+    csv = b"Units,Product,Amount\n3,pen,2.5\n5,paper,4.5\n"
+    tools.add_file(ws.save_upload("multi", "products.csv", csv), "products.csv", "input")
+    case = next(explorations())
+    assert tools.save_spec(json.dumps(case.dataset.spec))["version"] == 1
+    names = ["Units", "Amount"]
+    choices = iter(
+        [
+            {"file_id": "F1", "columns": names},
+            {
+                **case.reference,
+                "steps": [{**case.reference["steps"][0], "config": {"columns": names}}],
+            },
+        ]
+    )
+    agent = Agent(
+        tools,
+        "bench",
+        lambda **kw: answer(json.dumps(next(choices))),
+        plan_first=False,
+        explorer_builder=True,
+        shared_reads=True,
+    )
+    turn = agent.turn([], case.prompt.replace("Periksa tipe kolom", "Baca skema"))
+    assert turn.proposal["status"] == "pending"
+    assert json.loads(turn.proposal["after"])["steps"][-1]["config"]["columns"] == names
+    assert turn.requests == 2 and tools.get_spec()["version"] == 1
