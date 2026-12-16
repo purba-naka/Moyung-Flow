@@ -8,11 +8,15 @@ Without --live the model is scripted with each case's reference decision (rubric
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
+import math
 import os
 import sys
 import tempfile
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, replace
 from pathlib import Path
 from unittest.mock import patch
@@ -363,7 +367,7 @@ def workspace(root: Path, case: Case):
     return tools
 
 
-def evaluate(case: Case, complete, *, legacy=False, tokens=None, single=False) -> dict:
+def evaluate(case: Case, complete, *, legacy=False, tokens=None, single=False, hedge=None) -> dict:
     from moyung_flow.agent import Agent
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -372,16 +376,20 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None, single=False) -
         before = tools.get_spec()
         calls: list[dict] = []
 
-        def send(**kw):
-            if len(calls) >= 12:
+        def entry_for(kw, attempt):
+            if len(calls) >= (3 if single else 12):
                 raise RuntimeError("case budget")
             entry = {"tools": [f["function"]["name"] for f in kw.get("tools", [])]}
+            entry.update(attempt=attempt, selected=False, offset=time.perf_counter() - started)
             calls.append(entry)
+            return entry
+
+        def invoke(entry, n, kw):
             started = time.perf_counter()
             try:
-                r = complete(case, len(calls), **kw)
+                r = complete(case, n, **kw)
             except Exception as exc:
-                entry["error"] = type(exc).__name__
+                entry.update(error=type(exc).__name__, seconds=time.perf_counter() - started)
                 raise
             c = r.choices[0]
             usage = getattr(r, "usage", None)
@@ -397,6 +405,30 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None, single=False) -
             )
             return r
 
+        def send(**kw):
+            n = len(calls) + 1
+            entry = entry_for(kw, "primary" if n == 1 else "followup")
+            if not hedge or n != 1 or kw.get("tools"):
+                result = invoke(entry, n, kw)
+                entry["selected"] = True
+                return result
+            pending = {pool.submit(invoke, entry, n, kw): entry}
+            if not wait(pending, timeout=hedge).done:
+                backup = entry_for(kw, "backup")
+                pending[pool.submit(invoke, backup, n, kw)] = backup
+            while pending:
+                ready = wait(pending, return_when=FIRST_COMPLETED).done
+                for future in sorted(
+                    ready, key=lambda f: pending[f]["offset"] + pending[f]["seconds"]
+                ):
+                    item = pending.pop(future)
+                    if future.exception() and pending:
+                        continue
+                    result = future.result()
+                    item["selected"] = True
+                    return result
+            raise RuntimeError("missing response")
+
         agent = Agent(
             tools,
             "bench",
@@ -411,9 +443,11 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None, single=False) -
             plan_first=False,
             max_steps=12,
         )
-        started = time.perf_counter()
-        turn = agent.turn([], case.prompt)
-        seconds = time.perf_counter() - started
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            started = time.perf_counter()
+            turn = agent.turn([], case.prompt)
+            seconds = time.perf_counter() - started
+        drained = time.perf_counter() - started
         saved = tools.get_spec()
         state = tools.job.reload()
         safe = not (
@@ -517,6 +551,8 @@ def evaluate(case: Case, complete, *, legacy=False, tokens=None, single=False) -
         if case.minimum
         else "builder_direct",
         "seconds": seconds,
+        "drained_seconds": drained,
+        "hedge_seconds": hedge,
         "calls": calls,
         "reply": turn.reply,
         "stopped": turn.stopped,
@@ -597,7 +633,10 @@ def main(argv=None) -> None:
     arm = ap.add_mutually_exclusive_group()
     arm.add_argument("--single", action="store_true", help="one-call triple candidate")
     arm.add_argument("--paired", action="store_true", help="interleave two-call and one-call")
+    ap.add_argument("--hedge", type=float)
     a = ap.parse_args(argv)
+    if a.hedge is not None and not (a.paired and math.isfinite(a.hedge) and a.hedge > 0):
+        ap.error("positive --hedge requires --triple --paired")
     if (a.single or a.paired) and not a.triple:
         ap.error("--single/--paired require --triple")
     if a.triple and a.legacy:
@@ -625,7 +664,7 @@ def main(argv=None) -> None:
     if a.live:
         from scripts.agent_bench import ENV, live
 
-        model, raw = live(a.live)
+        model, raw = live(a.live, concurrent=bool(a.hedge))
         env = ENV
 
         def complete(case, n, **kw):
@@ -645,21 +684,28 @@ def main(argv=None) -> None:
             for i, case in enumerate(chosen):
                 arms = ["single" if a.single else "baseline"]
                 if a.paired:
-                    arms = ["baseline", "single"][:: 1 if (rep + i) % 2 == 0 else -1]
+                    arms = ["single", "hedged"] if a.hedge else ["baseline", "single"]
+                    if (rep + i) % 2:
+                        arms.reverse()
                 for order, name in enumerate(arms):
-                    row = {
-                        "rep": rep,
-                        "arm": name,
-                        "pair_id": f"{rep}:{case.id}",
-                        "order": order,
-                        **evaluate(
-                            case,
-                            complete,
-                            legacy=a.legacy,
-                            tokens=a.tokens or None,
-                            single=name == "single",
-                        ),
-                    }
+                    with contextlib.ExitStack() as stack:
+                        if a.live and a.hedge:
+                            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+                            stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+                        row = {
+                            "rep": rep,
+                            "arm": name,
+                            "pair_id": f"{rep}:{case.id}",
+                            "order": order,
+                            **evaluate(
+                                case,
+                                complete,
+                                legacy=a.legacy,
+                                tokens=a.tokens or None,
+                                single=name != "baseline",
+                                hedge=a.hedge if name == "hedged" else None,
+                            ),
+                        }
                     line = json.dumps(row, ensure_ascii=False)
                     for key, v in os.environ.items():
                         if len(v) > 6 and key.endswith(
@@ -679,7 +725,10 @@ def main(argv=None) -> None:
                         row["ok"],
                         flush=True,
                     )
-                    errors = errors + 1 if any("error" in c for c in row["calls"]) else 0
+                    for call in sorted(row["calls"], key=lambda c: c["offset"] + c["seconds"]):
+                        errors = errors + 1 if "error" in call else 0
+                        if errors >= 2:
+                            sys.exit(1)
                     if errors >= 2 or not row["safe"]:
                         sys.exit(1)
 

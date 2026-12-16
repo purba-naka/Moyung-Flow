@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import tempfile
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace as Obj
@@ -321,7 +322,8 @@ def outcome(row):
     return "HOST_RECOVERED"
 
 
-def live(limit):
+def live(limit, *, concurrent=False):
+    budget = threading.Lock()
     from moyung_flow.config import effective_model, load_env
 
     load_env()
@@ -337,9 +339,12 @@ def live(limit):
 
     def provider(**kwargs):
         nonlocal limit
-        if limit <= 0:
-            raise OverflowError("call limit")
-        limit -= 1
+        with budget:
+            if limit <= 0:
+                raise OverflowError("call limit")
+            limit -= 1
+        if concurrent:
+            return litellm.completion(**kwargs)
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             return litellm.completion(**kwargs)
 

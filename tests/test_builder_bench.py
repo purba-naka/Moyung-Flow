@@ -866,3 +866,55 @@ def test_single_api(tmp_path, action):
             assert load["table"] == case.destination["table"]
             assert load["mode"] == case.destination["mode"]
             assert len(saved["checks"]) == 2
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_hedge_collects_both_attempts(failure):
+    import threading
+    import time
+
+    started = threading.Event()
+    seen = []
+
+    def complete(case, n, **kw):
+        seen.append(kw["messages"])
+        if len(seen) == 1:
+            assert started.wait(3)
+            time.sleep(0.1)
+        else:
+            started.set()
+            if failure:
+                raise TimeoutError
+        return scripted(case, n, **kw)
+
+    row = evaluate(next(triples()), complete, single=True, hedge=0.03)
+    assert row["safe"] and row["ok"] and seen[0] == seen[1]
+    primary, backup = row["calls"]
+    assert primary["selected"] is failure and backup["selected"] is not failure
+    assert backup["offset"] >= 0.03 and row["drained_seconds"] >= row["seconds"]
+    if failure:
+        assert backup["error"] == "TimeoutError"
+    else:
+        assert primary["text"] == backup["text"] == row["raw_decision"]
+
+
+def test_hedge_pair_order(tmp_path):
+    from scripts.agent_builder_bench import main
+
+    path = tmp_path / "paired.jsonl"
+    main(
+        [
+            str(path),
+            "--triple",
+            "--paired",
+            "--hedge",
+            "5",
+            "--datasets",
+            "1",
+            "--group",
+            "filter,select",
+        ]
+    )
+    rows = [json.loads(line) for line in path.read_text(encoding="utf8").splitlines()]
+    assert [r["arm"] for r in rows] == ["single", "hedged", "hedged", "single"]
+    assert all(r["ok"] and len(r["calls"]) == 1 for r in rows)
