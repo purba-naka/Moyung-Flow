@@ -229,3 +229,131 @@ def test_load_cancel(tmp_path):
 
     turn = load_agent(tools, send, cancel=stop).turn([], ASK_LOAD)
     assert turn.stopped == "cancelled" and not turn.grounded
+
+
+@pytest.mark.parametrize("index", range(20))
+def test_explorer_ml_workflow(index):
+    from scripts.agent_mlload_bench import evaluate, explorer_cases, scripted
+
+    case = list(explorer_cases())[index]
+
+    def complete(case, n, **kw):
+        body = json.loads(kw["messages"][1]["content"])
+        if n == 1:
+            assert "explorer" not in body and "profile" in body
+        else:
+            assert body["explorer"] == case.reference["explorer"]
+        return scripted(case, n)
+
+    result = evaluate(case, complete, explore=True)
+    assert result["ok"] and result["safe"]
+    assert result["proposal"] == ("clarify" not in case.expect)
+    assert len(result["calls"]) == 1 + int(result["proposal"])
+    assert sum(t["tool"] == "ml_candidates" for t in result["trace"]) == 1
+    if case.group == "validation":
+        assert "review_result" in result["reply"] and "Nilai kosong" in result["reply"]
+
+
+@pytest.mark.parametrize(
+    "issue",
+    [
+        "file",
+        "source",
+        "late",
+        "size",
+        "partial",
+        "stale",
+        "cancel",
+        "constant",
+        "missing",
+        "target",
+        "id",
+        "leak",
+        "leak_feature",
+        "split",
+        "bad_input",
+        "retry",
+        "bad_clarify",
+    ],
+)
+def test_explorer_ml_controls(tmp_path, issue, monkeypatch):
+    from scripts.agent_mlload_bench import explorer_cases, ml_workspace, scripted
+
+    case = list(explorer_cases())[1]
+    tools = ml_workspace(tmp_path, case.data)
+    before = tools.get_spec()
+    cancel = threading.Event()
+    calls = []
+    if issue == "partial":
+        original = tools.ml_candidates
+
+        def ml_candidates(**kw):
+            return {**original(**kw), "partial": True}
+
+        monkeypatch.setattr(tools, "ml_candidates", ml_candidates)
+
+    def respond(**kw):
+        calls.append(kw)
+        n = len(calls)
+        if issue in {"constant", "missing", "target", "id", "leak"}:
+            field = {
+                "constant": "constants",
+                "missing": "missing",
+                "target": "target",
+                "id": "ids",
+                "leak": "unavailable",
+            }[issue]
+            case.reference["explorer"][field] = []
+            return scripted(case, 1)
+        if n == 1:
+            return scripted(case, n)
+        ml = case.reference["ml_prep"]["ml"]
+        if issue == "stale":
+            tools.provider.open(tools.job.state.files[0].id).write_bytes(b"changed")
+        if issue == "cancel":
+            cancel.set()
+        if issue == "leak_feature":
+            ml["features"].append("review_result")
+            ml["exclude"] = [case.data.const]
+        if issue == "split":
+            ml["split"]["test_size"] = 0.3
+        if issue == "bad_input":
+            ml["input"] = []
+        if issue == "bad_clarify":
+            case.reference["ml_prep"] = {"version": 1, "clarify": []}
+        if issue == "retry" and n == 2:
+            return completed("{}")
+        return scripted(case, n)
+
+    prompt = case.prompt
+    for key, old, new in [
+        ("file", "F1", "F2"),
+        ("source", "dari cust", "dari unknown"),
+        ("late", "review_result", "unknown"),
+        ("size", "20%", "95%"),
+    ]:
+        if issue == key:
+            prompt = prompt.replace(old, new)
+    turn = Agent(tools, "bench", respond, plan_first=False, explorer_ml=True, cancel=cancel).turn(
+        [], prompt
+    )
+    assert not tools.job.reload().runs and tools.get_spec() == before
+    if issue == "retry":
+        assert turn.proposal and turn.decision_accepted and turn.decision_errors
+    else:
+        assert not turn.proposal and not turn.decision_accepted
+    if issue in {"file", "source", "partial", "late", "size"}:
+        assert not calls
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["x|VARCHAR|0|0|", "x|VARCHAR|1|2|", "x|VARCHAR|bad|2|", "other|VARCHAR|0|2|", "partial"],
+)
+def test_ml_invalid_observations(line):
+    assert (
+        mlprep.observations(
+            "2 rows|1 columns|columns 1-1\ncolumn|type|empty|distinct|notes\n" + line, ["x"]
+        )
+        is None
+    )

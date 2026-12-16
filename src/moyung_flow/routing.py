@@ -105,6 +105,13 @@ BUILD = re.compile(
     r"(?:(?:tolong|mohon|please)\s+)?(?:tambahkan|tambah|buat|buatkan|add|create)\b.*\b(?:output|langkah|step)\b",
     re.IGNORECASE | re.DOTALL,
 )
+EXPLORE_ML = re.compile(
+    r"(?:analisis|periksa|profilkan) (?:data )?(F[1-9][0-9]{0,5}),? (?:lalu|dan|kemudian) "
+    r"(?:siapkan|buat) (?:data )?ML(?: untuk (?:memprediksi|prediksi) ([\w]+))? dari ([\w]+)"
+    r" dengan (?:data )?uji ([1-9][0-9]?)%(?: dan validasi ([1-9][0-9]?)%)?"
+    r"(?:[.;] kolom ([\w]+) baru tersedia setelah prediksi)?\.?",
+    re.IGNORECASE,
+)
 EXPLORE_QUALITY = re.compile(
     r"(?:periksa|analisis|profilkan) (?:kualitas |profil )?(F[1-9][0-9]*) (?:untuk|pada) (?:tabel )?([a-z_][a-z0-9_]*),? "
     r"(?:lalu|dan|kemudian) (?:usulkan|rekomendasikan) (?:pemeriksaan|cek) (?:untuk )?(?:nilai kosong|null) dan (?:baris )?duplikat (?:yang ditemukan|berdasarkan profil)\.?",
@@ -158,6 +165,9 @@ class RequestPlan:
     column: str = ""
     source: str = ""
     output: str = ""
+    test_pct: int = 0
+    validation_pct: int = 0
+    unavailable: str = ""
 
     @classmethod
     def build(
@@ -173,6 +183,7 @@ class RequestPlan:
         builder_quality: bool = False,
         explorer_builder: bool = False,
         explorer_quality: bool = False,
+        explorer_ml: bool = False,
         ml: bool = False,
         load: bool = False,
     ) -> RequestPlan:
@@ -184,6 +195,25 @@ class RequestPlan:
             and not evidence.scope.read_only
             and not evidence.quality
         )
+        if (
+            explorer_ml
+            and open_change
+            and {"edit_spec", "validate_spec", "ml_candidates"} <= tools.keys()
+        ):
+            audit = EXPLORE_ML.fullmatch(text)
+            if audit:
+                return cls(
+                    base.scope,
+                    False,
+                    "explore_ml",
+                    "edit_spec",
+                    file_id=audit[1].upper(),
+                    column=audit[2] or "",
+                    source=audit[3],
+                    test_pct=int(audit[4]),
+                    validation_pct=int(audit[5] or 0),
+                    unavailable=audit[6] or "",
+                )
         if (
             explorer_quality
             and open_change

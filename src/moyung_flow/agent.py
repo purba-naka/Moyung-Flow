@@ -318,6 +318,7 @@ class Agent:
         builder_quality: bool = False,
         explorer_builder: bool = False,
         explorer_quality: bool = False,
+        explorer_ml: bool = False,
         builder_tokens: int | None = None,
         ml_direct: bool = False,
         load_direct: bool = False,
@@ -337,6 +338,7 @@ class Agent:
         self.builder_quality = builder_quality
         self.explorer_builder = explorer_builder
         self.explorer_quality = explorer_quality
+        self.explorer_ml = explorer_ml
         self.builder_tokens = builder_tokens
         self.ml_direct = ml_direct
         self.load_direct = load_direct
@@ -690,6 +692,7 @@ class Agent:
             builder_quality=bool(self.builder_quality and snapshot),
             explorer_builder=bool(self.explorer_builder and snapshot),
             explorer_quality=bool(self.explorer_quality and snapshot),
+            explorer_ml=bool(self.explorer_ml and snapshot and len(spec.get("sources", {})) == 1),
             facts=self.evidence_first_facts,
             **flags,
         )
@@ -1144,6 +1147,8 @@ class Agent:
             decision, error = parse(raw)
             out.model_decision = decision
             verdict, value = judge(decision, error)
+            if verdict == "ml_selected":
+                return self._ml_decision(out, *value)
             if verdict == "profile_quality":
                 return self._profile_quality(out, *value)
             if verdict == "build_selected":
@@ -1606,6 +1611,29 @@ class Agent:
         target = mlprep.target_in(
             self._evidence.request, [c.strip() for c in columns.get(source, "").split(",")]
         )
+        plan = self._plan
+        explore = plan.route == "explore_ml"
+        if explore:
+            files = self.tools.job.state.files
+            index = int(plan.file_id[1:]) - 1
+            if (
+                index >= len(files)
+                or files[index].id != ref
+                or source != plan.source
+                or spec["sources"][source].get("kind") != "csv"
+                or spec.get("ml")
+                or not TurnReads(staged, self._cancelled).file_current(plan.file_id)
+            ):
+                return self._stop_decision(out, "Sumber tidak cocok atau konfigurasi ML sudah ada.")
+            name = plan.file_id
+            target = next(
+                (
+                    c
+                    for c in columns.get(source, "").split(", ")
+                    if c.casefold() == plan.column.casefold()
+                ),
+                "",
+            )
         args = {"table": name, "target": target}
         profile = self._host_read(
             out, "ml", "ml_candidates", args, self.tools.ml_candidates(**args)
@@ -1618,6 +1646,76 @@ class Agent:
         header = re.match(r"\d+ rows\|(\d+) columns\|columns 1-(\d+)$", text.splitlines()[0])
         if header is None or header[1] != header[2]:
             return self._stop_decision(out, "Profil kolom tidak lengkap. Usulan ML belum dibuat.")
+        if not explore:
+            return self._ml_decision(out, columns, text, None)
+        evidence = mlprep.observations(text, columns.get(source, "").split(", "))
+        if (
+            not evidence
+            or profile.get("ok") is False
+            or profile.get("next_offset") is not None
+            or any(profile.get(k) for k in ("truncated", "partial", "incomplete", "next"))
+            or not self._ml_current()
+        ):
+            return self._stop_decision(out, "Profil ML tidak lengkap atau berubah.")
+        late = plan.unavailable
+        if late and (late not in evidence["columns"] or late == target):
+            return self._stop_decision(
+                out, "Periksa nama kolom yang baru tersedia setelah prediksi."
+            )
+        if plan.test_pct + plan.validation_pct >= 100:
+            return self._stop_decision(out, mlprep.QUESTIONS["split"])
+
+        def findings(decision, error):
+            if not self._ml_current():
+                return "stop", "Bukti ML berubah."
+            if not target and decision == {"clarify": "target"}:
+                out.reply = mlprep.QUESTIONS["target"]
+                return "done", None
+            if not target or not mlprep.valid_findings(decision, evidence, target, late):
+                return "retry", (
+                    error or "profile",
+                    "Check target, identifier, constant, missing and unavailable columns.",
+                )
+            info = evidence["columns"][target]
+            if info["empty"] or info["distinct"] < 2:
+                return (
+                    "stop",
+                    "Target kosong atau konstan. Periksa target sebelum menyiapkan data ML.",
+                )
+            return "ml_selected", (columns, text, decision)
+
+        return self._decide(
+            out,
+            mlprep.EXPLORE_PROMPT,
+            json.dumps({"request": self._evidence.request, "profile": evidence}),
+            self.builder_tokens,
+            findings,
+            mlprep.parse,
+            "Temuan Explorer tidak sesuai profil.",
+            role="explorer",
+        )
+
+    def _ml_current(self) -> bool:
+        if self._cancelled() or not self._current_snapshot(self._staged):
+            return False
+        state = self.tools.job.state
+        role = json.loads(self._staged.before)["sources"][self._plan.source]["file_role"]
+        index = int(self._plan.file_id[1:]) - 1
+        return (
+            index < len(state.files)
+            and state.files[index].id == state.roles.get(role)
+            and TurnReads(self._staged, self._cancelled).file_current(self._plan.file_id)
+        )
+
+    def _ml_decision(
+        self, out: Turn, columns: dict, text: str, findings: dict | None
+    ) -> Turn | None:
+        staged = self._staged
+        spec = json.loads(staged.before)
+        plan = self._plan
+        payload = mlprep.bundle(self._evidence.request, staged.base_version, spec, columns, text)
+        if findings:
+            payload = json.dumps({**json.loads(payload), "explorer": findings})
 
         def judge(decision: dict | None, error: str) -> tuple[str, Any]:
             kind, value = (
@@ -1625,6 +1723,45 @@ class Agent:
                 if decision is None
                 else mlprep.compile_ml(decision, staged.base_version, columns, text)
             )
+            if findings:
+                if not self._ml_current():
+                    return "stop", "Bukti ML berubah."
+                if kind != "patch":
+                    return "retry", ("ml", "Use the verified Explorer findings.")
+                ml = decision["ml"]
+                split = ml["split"]
+                if (
+                    ml["input"] != plan.source
+                    or ml["target"] != findings["target"]
+                    or set(ml.get("ids", [])) != set(findings["ids"])
+                    or set(ml.get("exclude", []))
+                    != set(findings["constants"] + findings["unavailable"])
+                    or split.get("by") in findings["unavailable"]
+                    or split["test_size"] != plan.test_pct / 100
+                    or split.get("validation_size", 0) != plan.validation_pct / 100
+                ):
+                    return "retry", (
+                        "placement",
+                        "Respect Explorer ids, constants, post-prediction exclusions and requested split sizes.",
+                    )
+                result = self._staged_proposal(out, value, "Explorer + ML Prep", "Usulan ML valid")
+                if not self._ml_current():
+                    out.grounded = False
+                    return "stop", "Bukti ML berubah."
+                if result[0] == "done":
+                    out.model_decision = {"explorer": findings, "ml_prep": decision}
+                    out.reply += f"\nTarget: {ml['target']}; fitur: {', '.join(ml['features'])}; strategi: {split['strategy']}."
+                    if findings["unavailable"]:
+                        out.reply += (
+                            " Dikecualikan karena baru tersedia setelah prediksi: "
+                            + plan.unavailable
+                            + "."
+                        )
+                    if findings["missing"]:
+                        out.reply += " Nilai kosong: " + json.dumps(
+                            findings["missing"], ensure_ascii=False
+                        )
+                return result
             if kind == "other":
                 return "other", None
             if not self._current_snapshot(staged):
@@ -1641,12 +1778,18 @@ class Agent:
 
         return self._decide(
             out,
-            mlprep.PROMPT,
-            mlprep.bundle(self._evidence.request, staged.base_version, spec, columns, text),
+            mlprep.PROMPT
+            + (
+                " Follow verified explorer findings: ids go in ids, constants and unavailable columns in exclude. Use remaining non-target columns as features."
+                if findings
+                else ""
+            ),
+            payload,
             self.builder_tokens,
             judge,
             mlprep.parse,
             "Usulan ML belum dibuat. Keputusan model tidak valid terhadap profil atau spec.",
+            role="ml_prep" if findings else "orchestrator",
         )
 
     def _load_first(self, out: Turn) -> Turn | None:
@@ -1808,7 +1951,15 @@ class Agent:
                 plan = self._plan = routed
         if (
             plan.route
-            in {"build", "build_quality", "explore_build", "explore_quality", "ml", "load"}
+            in {
+                "build",
+                "build_quality",
+                "explore_build",
+                "explore_quality",
+                "explore_ml",
+                "ml",
+                "load",
+            }
             and tag == "orchestrator"
         ):
             built = {
@@ -1817,6 +1968,7 @@ class Agent:
                 "explore_quality": self._explore_csv,
                 "build": self._build_first,
                 "ml": self._ml_first,
+                "explore_ml": self._ml_first,
                 "load": self._load_first,
             }[plan.route](out)
             if built is not None:

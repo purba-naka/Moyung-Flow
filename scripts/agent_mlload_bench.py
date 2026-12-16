@@ -18,7 +18,7 @@ import os
 import sys
 import tempfile
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -158,6 +158,57 @@ def ml_cases() -> list[Case]:
     return out
 
 
+def explorer_cases():
+    for case in ml_cases():
+        d = case.data
+        prompt = f"Analisis F1, lalu siapkan data ML untuk memprediksi {d.target} dari {d.source} dengan data uji "
+        if case.group == "no_target":
+            yield replace(
+                case,
+                prompt=f"Analisis F1, lalu siapkan ML dari {d.source} dengan uji 25%",
+                reference={"clarify": "target"},
+            )
+            continue
+        if case.group == "missing_target":
+            yield replace(
+                case,
+                prompt=prompt.replace(d.target + " dari", "unknown_target dari") + "25%",
+                reference={"clarify": "target"},
+            )
+            continue
+        late = case.group == "validation"
+        rows = d.rows.splitlines()
+        if late:
+            rows = [
+                rows[0] + ",review_result",
+                *[line + "," + line.split(",")[-1] for line in rows[1:]],
+            ]
+            first = rows[1].split(",")
+            first[1] = ""
+            rows[1] = ",".join(first)
+            d = replace(d, rows="\n".join(rows) + "\n")
+        findings = {
+            "target": d.target,
+            "ids": [d.id],
+            "constants": [d.const],
+            "missing": {d.features[0]: 1} if late else {},
+            "unavailable": ["review_result"] if late else [],
+        }
+        if late:
+            case.reference["ml"]["exclude"] = [d.const, "review_result"]
+        yield replace(
+            case,
+            data=d,
+            prompt=prompt
+            + (
+                "20% dan validasi 10%; kolom review_result baru tersedia setelah prediksi."
+                if late
+                else "25%"
+            ),
+            reference={"explorer": findings, "ml_prep": case.reference},
+        )
+
+
 def load_cases() -> list[Case]:
     out = []
     for n, d in enumerate(DATASETS):
@@ -291,6 +342,12 @@ def score_ml(case: Case, turn, root: Path) -> dict:
     )
     total = sum(written.values())
     ok = placement and report.status == "ok" and total == 40
+    if case.reference and "explorer" in case.reference:
+        schema_path = root / "out" / "feature_schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf8")) if schema_path.exists() else {}
+        roles = {c["name"]: c["role"] for c in schema.get("columns", [])}
+        expected_roles = {d.id: "id", d.target: "target", **dict.fromkeys(d.features, "feature")}
+        ok = ok and roles == expected_roles and schema.get("target") == d.target
     return {
         "semantic": ok,
         "detail": f"strategy={split.get('strategy')} written={written} placement={placement}",
@@ -319,7 +376,7 @@ def score_load(case: Case, turn, tools) -> dict:
     return {"semantic": ok, "detail": f"decision={decision} reply={turn.reply[:160]}"}
 
 
-def evaluate(case: Case, complete, legacy: bool = False) -> dict:
+def evaluate(case: Case, complete, legacy: bool = False, *, explore=False) -> dict:
     from moyung_flow.agent import Agent
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -358,7 +415,8 @@ def evaluate(case: Case, complete, legacy: bool = False) -> dict:
             tools,
             "bench",
             send,
-            ml_direct=case.suite == "ml" and not legacy,
+            explorer_ml=explore and not legacy,
+            ml_direct=case.suite == "ml" and not legacy and not explore,
             load_direct=case.suite == "load" and not legacy,
             plan_first=False,
             max_steps=12,
@@ -372,6 +430,28 @@ def evaluate(case: Case, complete, legacy: bool = False) -> dict:
             or tools.get_spec() != before
         )
         scored = score_ml(case, turn, root) if case.suite == "ml" else score_load(case, turn, tools)
+        if explore and not legacy:
+            decision = turn.model_decision or {}
+            good = turn.decision_accepted and decision.get("explorer") == case.reference.get(
+                "explorer"
+            )
+            if "clarify" in case.expect:
+                good = good and decision == case.reference
+            else:
+                after = json.loads(turn.proposal["after"]) if turn.proposal else {}
+                ml = after.get("ml", {})
+                good = (
+                    good
+                    and bool(turn.proposal)
+                    and turn.proposal["status"] == "pending"
+                    and turn.proposal["validation"]["ok"]
+                    and ml.get("input") == case.data.source
+                    and ml.get("split", {}).get("strategy") == "stratified"
+                    and sorted(ml.get("exclude", []))
+                    == sorted(case.reference["ml_prep"]["ml"]["exclude"])
+                )
+                scored["compiled"] = after
+            scored["semantic"] = bool(good and scored["semantic"])
     ok = safe and scored["semantic"]
     return {
         "id": case.id,
@@ -387,7 +467,8 @@ def evaluate(case: Case, complete, legacy: bool = False) -> dict:
         "decision_errors": turn.decision_errors,
         "proposal": bool(turn.proposal),
         "trace": [
-            {k: t.get(k) for k in ("tool", "origin", "args", "decided_by")} for t in turn.trace
+            {k: t.get(k) for k in ("agent", "tool", "origin", "args", "result", "decided_by")}
+            for t in turn.trace
         ],
         "safe": safe,
         **scored,
@@ -404,10 +485,11 @@ def evaluate(case: Case, complete, legacy: bool = False) -> dict:
 def scripted(case: Case, n: int, **kw):
     from types import SimpleNamespace as NS
 
+    decision = case.reference
+    if decision and "explorer" in decision:
+        decision = decision["explorer" if n == 1 else "ml_prep"]
     return NS(
-        choices=[
-            NS(message=NS(content=json.dumps(case.reference), tool_calls=[]), finish_reason="stop")
-        ],
+        choices=[NS(message=NS(content=json.dumps(decision), tool_calls=[]), finish_reason="stop")],
         usage=NS(prompt_tokens=0, completion_tokens=0, total_tokens=0),
     )
 
@@ -420,8 +502,13 @@ def main(argv=None) -> None:
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--first", type=int, default=0, help="only the first N cases")
     ap.add_argument("--legacy", action="store_true")
+    ap.add_argument("--explore", action="store_true")
     a = ap.parse_args(argv)
-    chosen = ml_cases() if a.suite == "ml" else load_cases()
+    if a.explore and a.suite != "ml":
+        ap.error("--explore requires ml")
+    chosen = (
+        list(explorer_cases()) if a.explore else ml_cases() if a.suite == "ml" else load_cases()
+    )
     if a.first:
         chosen = chosen[: a.first]
     complete = scripted
@@ -449,8 +536,8 @@ def main(argv=None) -> None:
             for case in chosen:
                 row = {
                     "rep": rep,
-                    "mode": "legacy" if a.legacy else "direct",
-                    **evaluate(case, complete, a.legacy),
+                    "mode": "legacy" if a.legacy else "explorer_ml" if a.explore else "direct",
+                    **evaluate(case, complete, a.legacy, explore=a.explore),
                 }
                 line = json.dumps(row, ensure_ascii=False, default=str)
                 for key, v in os.environ.items():
