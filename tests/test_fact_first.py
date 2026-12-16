@@ -13,10 +13,13 @@ from moyung_flow.workspace import Workspace
 FILTER = "Apa kondisi filter big pada spec tersimpan?"
 OUTPUTS = "Tampilkan input setiap output"
 CSV_Q = "Sebutkan nama CSV dan kolom F1"
+TYPES = "Apa tipe kolom F1?"
+COLS = [{"name": "Item", "type": "VARCHAR"}, {"name": "Qty", "type": "BIGINT"}]
 GOOD = {
     FILTER: {"kind": "filter", "step": "big", "condition": '"Qty" > 1'},
     OUTPUTS: {"kind": "outputs", "mappings": [{"output": "big_out", "input": "big"}]},
     CSV_Q: {"kind": "csv", "file_id": "F1", "filename": "sales.csv", "columns": ["Item", "Qty"]},
+    TYPES: {"kind": "types", "file_id": "F1", "columns": COLS},
 }
 
 
@@ -42,6 +45,7 @@ def agent(tools, send, **kw):
         (FILTER, '"Qty" > 1'),
         (OUTPUTS, "big_out ← big"),
         (CSV_Q, "Nama: sales.csv; ID: F1; Item, Qty"),
+        (TYPES, "Item VARCHAR, Qty BIGINT"),
     ],
 )
 def test_one_completion_model_answer_accepted(project, prompt, expected):
@@ -54,7 +58,7 @@ def test_one_completion_model_answer_accepted(project, prompt, expected):
     assert turn.reply == expected and turn.grounded and turn.decision_accepted
     assert turn.raw_decision == raw and turn.model_decision == GOOD[prompt]
     assert [(t["tool"], t["origin"]) for t in turn.trace] == [
-        ("workbook_map" if prompt == CSV_Q else "get_spec", "host")
+        ("workbook_map" if prompt in {CSV_Q, TYPES} else "get_spec", "host")
     ]
     assert not turn.proposal and not turn.run_request and turn.stopped == "answer"
     assert "Nama:" not in script.sent[0]["messages"][1]["content"]
@@ -92,6 +96,10 @@ def test_prompt_carries_evidence_not_formatted_answer(project):
         (CSV_Q, {**GOOD[CSV_Q], "filename": "F1"}, "mismatch"),
         (CSV_Q, {**GOOD[FILTER]}, "kind"),
         (CSV_Q, {"kind": "unknown"}, "unknown"),
+        (TYPES, {**GOOD[TYPES], "columns": COLS[::-1]}, "mismatch"),
+        (TYPES, {**GOOD[TYPES], "columns": [COLS[0], {"name": "Qty", "type": "TEXT"}]}, "mismatch"),
+        (TYPES, {**GOOD[TYPES], "columns": ["Item", "Qty"]}, "format"),
+        (TYPES, {**GOOD[TYPES], "file_id": "F2"}, "mismatch"),
     ],
 )
 def test_wrong_model_answer_not_replaced(project, prompt, bad, error):
@@ -253,3 +261,15 @@ def test_check_helpers_cover_edges():
         ),
     }
     assert factual.bundle("filter", "s", huge) is None
+
+
+def test_types_focused_path_and_unreferenced_fallback(project):
+    _, tools = project
+    script = Script(reply(calls=[call("workbook_map", {"file": "F1"})]), reply("x"))
+    turn = Agent(tools, "m", script, focused_reads=True, plan_first=False).turn([], TYPES)
+    assert {s["function"]["name"] for s in script.sent[0]["tools"]} == {"workbook_map"}
+    assert "with its type" in script.sent[0]["messages"][0]["content"]
+    assert turn.reply == "Item VARCHAR, Qty BIGINT"
+    script = Script(reply(""))
+    agent(tools, script).turn([], "Apa tipe kolom?")
+    assert script.sent[0]["messages"][0]["content"] != factual.PROMPT

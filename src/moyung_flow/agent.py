@@ -933,7 +933,12 @@ class Agent:
             if plan.file_id:
                 convo[0]["content"] += (
                     f"\n{plan.file_id} is a registered file ID, not a cell address. "
-                    "Read its workbook_map before answering. Report the filename and all column names."
+                    "Read its workbook_map before answering. "
+                    + (
+                        "Report every column name with its type."
+                        if self._evidence.intent == "types"
+                        else "Report the filename and all column names."
+                    )
                 )
         if plan.scope.read_only:
             convo[0]["content"] += (

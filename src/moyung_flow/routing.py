@@ -77,13 +77,16 @@ class RequestPlan:
             "filter": r"(?:apa |what is (?:the )?)?(?:kondisi filter|filter (?:condition|predicate))(?: for)? [\w-]+(?: pada spec tersimpan| in the saved spec)?",
             "outputs": r"(?:apa |tampilkan |show )?(?:input output|output inputs|input setiap output|inputs for all outputs)",
             "csv": r"(?:sebutkan |tampilkan |show )?(?:nama csv dan kolom|csv filename and columns)(?: for)? F\d+",
+            "types": r"(?:apa |sebutkan |tampilkan |show )?(?:the )?(?:tipe kolom|tipe data kolom|column types)(?: for| pada| di)? F\d+",
         }
         if evidence.intent not in patterns or not re.fullmatch(
             patterns[evidence.intent] + r"[.!?]?", text, re.IGNORECASE
         ):
             return base
         role, tool = (
-            ("explorer", "workbook_map") if evidence.intent == "csv" else ("builder", "get_spec")
+            ("explorer", "workbook_map")
+            if evidence.intent in {"csv", "types"}
+            else ("builder", "get_spec")
         )
         file_id = re.findall(r"F\d+", text, re.IGNORECASE)[-1].upper() if role == "explorer" else ""
         return cls(base.scope, True, role, tool, file_id) if tool in tools else base
