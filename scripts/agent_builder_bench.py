@@ -443,7 +443,16 @@ def collect_stream(chunks, entry, started):
 
 
 def evaluate(
-    case: Case, complete, *, legacy=False, tokens=None, single=False, hedge=None, streaming=False
+    case: Case,
+    complete,
+    *,
+    legacy=False,
+    tokens=None,
+    single=False,
+    hedge=None,
+    streaming=False,
+    compact=False,
+    compress=False,
 ) -> dict:
     from moyung_flow.agent import Agent
 
@@ -521,6 +530,8 @@ def evaluate(
             builder_quality=bool(case.minimum and not legacy),
             builder_quality_loader=bool(case.destination and not legacy),
             builder_quality_loader_single=bool(single and case.destination and not legacy),
+            builder_quality_loader_compact=compact,
+            compact_context=compress,
             explorer_builder=bool(case.selection and not legacy),
             explorer_quality=case.group == "audit" and not legacy,
             builder_tokens=tokens,
@@ -627,6 +638,8 @@ def evaluate(
         if case.group == "audit"
         else "explorer_builder"
         if case.selection
+        else "builder_quality_loader_compact"
+        if compact and single and case.destination
         else "builder_quality_loader_single"
         if case.destination and single
         else "builder_quality_loader"
@@ -677,6 +690,15 @@ def scripted(case: Case, n: int, **kw):
             },
             "load": case.destination,
         }
+        if "minified JSON" in system:
+            step = decision["steps"][0]
+            decision = {
+                "v": decision["version"],
+                "step": [step[k] for k in ("id", "node", "inputs", "config")],
+                "out": [case.output, step["id"]],
+                "check": ["row_count", step["id"], case.minimum, case.severity],
+                "load": [case.destination[k] for k in ("output", "platform", "table", "mode")],
+            }
     if case.group == "audit":
         decision = decision["explorer" if n == 1 else "quality"]
     if case.selection and n == 1:
@@ -720,7 +742,13 @@ def main(argv=None) -> None:
     experiment = ap.add_mutually_exclusive_group()
     experiment.add_argument("--hedge", type=float)
     experiment.add_argument("--stream-paired", action="store_true")
+    experiment.add_argument("--compact", action="store_true")
+    experiment.add_argument("--compress", action="store_true")
     a = ap.parse_args(argv)
+    if a.compress and not a.paired:
+        ap.error("--compress requires --triple --paired")
+    if a.compact and not a.paired:
+        ap.error("--compact requires --triple --paired")
     if a.stream_paired and not (a.paired and a.live > 0):
         ap.error("--stream-paired requires --triple --paired --live")
     if a.hedge is not None and not (a.paired and math.isfinite(a.hedge) and a.hedge > 0):
@@ -773,6 +801,10 @@ def main(argv=None) -> None:
                 arms = ["single" if a.single else "baseline"]
                 if a.paired:
                     arms = ["single", "hedged"] if a.hedge else ["baseline", "single"]
+                    if a.compress:
+                        arms = ["compact", "compressed"]
+                    if a.compact:
+                        arms = ["single", "compact"]
                     if a.stream_paired:
                         arms = ["single", "stream"]
                     if (rep + i) % 2:
@@ -795,6 +827,8 @@ def main(argv=None) -> None:
                                 tokens=a.tokens or None,
                                 single=name != "baseline",
                                 streaming=name == "stream",
+                                compact=name in ("compact", "compressed"),
+                                compress=name == "compressed",
                                 hedge=a.hedge if name == "hedged" else None,
                             ),
                         }

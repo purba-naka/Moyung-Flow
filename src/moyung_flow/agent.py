@@ -26,7 +26,7 @@ from typing import Any, Literal
 
 from moyung.tools import JobTools
 
-from moyung_flow import builder, factual, loader, mlprep, router, telemetry
+from moyung_flow import builder, factual, loader, mlprep, multisource, router, telemetry
 from moyung_flow.breaker import Breaker
 from moyung_flow.evidence import Evidence
 from moyung_flow.proposals import Staged
@@ -41,6 +41,7 @@ from moyung_flow.routing import (
     RequestPlan,
 )
 from moyung_flow.schema import QUALITY_QUESTIONS, quality_format, tool_schema
+from moyung_flow.specialist_graph import GraphError, run_graph
 from moyung_flow.turn_reads import TurnReads
 
 log = logging.getLogger("moyung_flow.agent")
@@ -330,6 +331,9 @@ class Agent:
         builder_quality: bool = False,
         builder_quality_loader: bool = False,
         builder_quality_loader_single: bool = False,
+        builder_quality_loader_compact: bool = False,
+        multi_source: bool = False,
+        compact_context: bool = False,
         explorer_builder: bool = False,
         explorer_quality: bool = False,
         explorer_ml: bool = False,
@@ -353,6 +357,9 @@ class Agent:
         self.builder_quality = builder_quality
         self.builder_quality_loader = builder_quality_loader
         self.builder_quality_loader_single = builder_quality_loader_single
+        self.builder_quality_loader_compact = builder_quality_loader_compact
+        self.multi_source = multi_source
+        self.compact_context = compact_context
         self.explorer_builder = explorer_builder
         self.explorer_quality = explorer_quality
         self.explorer_ml = explorer_ml
@@ -709,6 +716,7 @@ class Agent:
             focused=self.focused_reads,
             builder_quality=bool(self.builder_quality and snapshot),
             builder_quality_loader=bool(self.builder_quality_loader and snapshot),
+            multi_source=bool(self.multi_source and snapshot),
             explorer_builder=bool(self.explorer_builder and snapshot),
             explorer_quality=bool(self.explorer_quality and snapshot),
             quality_loader=bool(self.quality_loader and snapshot),
@@ -1560,6 +1568,80 @@ class Agent:
             role="explorer",
         )
 
+    def _multi_first(self, out: Turn) -> Turn | None:
+        staged = self._staged
+        request = self._evidence.request.strip()
+        reads = TurnReads(staged, self._cancelled)
+        initial = self.tools.job.state
+        files = [f.id for f in initial.files]
+
+        def current():
+            return (
+                not self._cancelled()
+                and self._current_snapshot(staged)
+                and bool(files)
+                and initial.files == self.tools.job.state.files
+                and initial.roles == self.tools.job.state.roles
+                and all(reads.file_current(f) for f in files)
+            )
+
+        stale = "Bukti sumber berubah atau tidak tersedia. Usulan dibatalkan."
+        if not current():
+            return self._stop_decision(out, stale)
+        try:
+            results = run_graph(
+                {
+                    "explorer": ((), lambda _: self.tools.validate_spec(staged.before)),
+                    "builder": ((), lambda _: self.tools.node_catalog()),
+                    "quality": (
+                        ("explorer", "builder"),
+                        lambda deps: multisource.prepare(
+                            self.tools,
+                            staged,
+                            request,
+                            report=deps["explorer"],
+                            catalog=deps["builder"],
+                        ),
+                    ),
+                },
+                self._cancelled,
+            )
+        except GraphError:
+            return self._stop_decision(out, "Bukti tidak lengkap. Tidak ada usulan.")
+        self._host_read(out, "explorer", "validate_spec", {}, results["explorer"])
+        self._host_read(out, "builder", "node_catalog", {}, results["builder"])
+        prompt, context = results["quality"]
+        if not context or not current():
+            return self._stop_decision(out, stale)
+
+        def judge(decision, error):
+            if not current():
+                return "stop", stale
+            status, text = multisource.judge(self.tools, staged, context, decision)
+            if not current():
+                return "stop", stale
+            if status == "retry":
+                return "retry", (error or "workflow", text)
+            if decision == {"op": "clarify"}:
+                out.reply = text
+                return "done", None
+            if status == "done":
+                out.grounded = True
+                out.reply = text + " Pilih Apply atau Reject. Hasil pemeriksaan belum tersedia."
+                return "done", None
+            return "stop", text
+
+        return self._decide(
+            out,
+            prompt,
+            context["payload"],
+            self.builder_tokens,
+            judge,
+            builder.parse,
+            "Keputusan tidak valid. Tidak ada usulan.",
+            role="multi_source",
+        )
+
     def _build_first(self, out: Turn, selection: dict | None = None) -> Turn | None:
         """Builder proposal in one model decision. The host reads the saved spec, the real
         columns of every table and the node catalog; the model returns only new steps and
@@ -1592,8 +1674,17 @@ class Agent:
             and self._plan.output
         )
 
+        compact = single and self.builder_quality_loader_compact
+
         def judge(decision: dict | None, error: str) -> tuple[str, Any]:
             combined = None
+            if compact and decision is not None:
+                decision = builder.expand_workflow(decision)
+                if decision is None:
+                    return "retry", (
+                        "contract",
+                        "Use the exact compact JSON schema and array lengths.",
+                    )
             if single and isinstance(decision, dict) and decision.keys() & {"check", "load"}:
                 if decision.keys() != {"version", "steps", "outputs", "check", "load"}:
                     return "retry", (
@@ -1680,7 +1771,9 @@ class Agent:
 
         return self._decide(
             out,
-            builder.PROMPT
+            builder.COMPACT_PROMPT
+            if compact
+            else builder.PROMPT
             + (
                 SINGLE_PROMPT
                 if single
@@ -1695,7 +1788,9 @@ class Agent:
                 staged.base_version,
                 spec,
                 columns,
-                builder.detailed(nodes["text"], self.tools.node_catalog),
+                builder.context_catalog(
+                    nodes["text"], self.tools.node_catalog, compact and self.compact_context
+                ),
                 explorer=selection,
             ),
             self.builder_tokens,
@@ -2165,6 +2260,7 @@ class Agent:
             in {
                 "build",
                 "build_quality",
+                "multi_source",
                 "explore_build",
                 "explore_quality",
                 "explore_ml",
@@ -2176,6 +2272,7 @@ class Agent:
         ):
             built = {
                 "build_quality": self._build_first,
+                "multi_source": self._multi_first,
                 "explore_build": self._explore_csv,
                 "explore_quality": self._explore_csv,
                 "build": self._build_first,

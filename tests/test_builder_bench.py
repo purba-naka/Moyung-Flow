@@ -605,7 +605,8 @@ def test_three_role_permissions(limit):
 
 
 @pytest.mark.parametrize("fails", [False, True])
-def test_three_role_new_run_required(tmp_path, fails):
+@pytest.mark.parametrize("compact", [False, True])
+def test_three_role_new_run_required(tmp_path, fails, compact):
     from dataclasses import replace
 
     from moyung_flow.agent import Agent
@@ -621,9 +622,11 @@ def test_three_role_new_run_required(tmp_path, fails):
     agent = Agent(
         tools,
         "bench",
-        lambda **kw: scripted(case, next(seq)),
+        lambda **kw: scripted(case, next(seq), **kw),
         plan_first=False,
         builder_quality_loader=True,
+        builder_quality_loader_single=compact,
+        builder_quality_loader_compact=compact,
     )
     proposal = agent.turn([], case.prompt).proposal
     assert tools.save_spec(proposal["after"], "Approved test proposal")["version"] == 2
@@ -827,18 +830,22 @@ def test_single_no_partial(tmp_path, issue):
 
 
 @pytest.mark.parametrize("action", ["apply", "reject"])
-def test_single_api(tmp_path, action):
+@pytest.mark.parametrize("compact", [False, True])
+def test_single_api(tmp_path, action, compact):
     from fastapi.testclient import TestClient
 
     from moyung_flow.api import create_app
     from scripts.agent_builder_bench import workspace
 
     case = next(triples())
-    workspace(tmp_path, case)
+    tools = workspace(tmp_path, case)
     calls = []
 
     def complete(**kw):
         calls.append(kw)
+        if compact:
+            assert "minified JSON" in kw["messages"][0]["content"]
+            return scripted(case, len(calls), **kw)
         return answer(json.dumps(_single_data(case)))
 
     with TestClient(
@@ -847,6 +854,7 @@ def test_single_api(tmp_path, action):
             completion=complete,
             builder_quality_loader=True,
             builder_quality_loader_single=True,
+            builder_quality_loader_compact=compact,
         )
     ) as client:
         url = "/api/jobs/bench"
@@ -866,6 +874,10 @@ def test_single_api(tmp_path, action):
             assert load["table"] == case.destination["table"]
             assert load["mode"] == case.destination["mode"]
             assert len(saved["checks"]) == 2
+        else:
+            assert case.output not in json.loads(spec["text"])["outputs"]
+        state = tools.job.reload()
+        assert not state.runs and not state.loads and not state.planned
 
 
 @pytest.mark.parametrize("failure", [False, True])
@@ -980,3 +992,68 @@ def test_bench_stream(issue):
         assert call["text"] == row["raw_decision"] and call["completion_tokens"] == 15
     else:
         assert not row["proposal"]
+
+
+@pytest.mark.parametrize("case", list(triples()), ids=lambda c: c.id)
+def test_compact_workflow(case):
+    row = evaluate(case, scripted, single=True, compact=True)
+    assert row["ok"] and row["safe"] and len(row["calls"]) == 1
+    raw = json.loads(row["raw_decision"])
+    assert raw["step"][3] == case.reference["steps"][0]["config"]
+    assert row["model_decision"]["builder"] == case.reference
+    assert row["model_decision"]["loader"] == case.destination
+
+
+@pytest.mark.parametrize(
+    "issue", ["extra", "missing", "shape", "id", "threshold", "output", "load", "version", "retry"]
+)
+def test_compact_invalid(issue):
+    def complete(case, n, **kw):
+        data = json.loads(scripted(case, 1, **kw).choices[0].message.content)
+        if issue == "extra":
+            data["execute"] = True
+        if issue == "missing":
+            del data["check"]
+        if issue == "shape":
+            data["step"].append("run")
+        if issue == "id":
+            data["check"][1] = "raw"
+        if issue == "threshold":
+            data["check"][2] = True
+        if issue == "output":
+            data["out"][0] = []
+        if issue == "load":
+            data["load"][2] = "wrong"
+        if issue == "version":
+            data["v"] = True
+        if issue == "retry" and n == 1:
+            data["out"][1] = "raw"
+        return answer(json.dumps(data))
+
+    row = evaluate(next(triples()), complete, single=True, compact=True)
+    assert row["safe"] and row["decision_errors"] and len(row["calls"]) == 2
+    assert row["proposal"] is (issue == "retry") and row["ok"] is (issue == "retry")
+
+
+def test_compressed_catalog_preserves_fields():
+    from moyung_flow import builder
+
+    prompts = []
+
+    def complete(case, n, **kw):
+        prompts.append(json.loads(kw["messages"][1]["content"]))
+        return scripted(case, n, **kw)
+
+    for compress in (False, True):
+        assert evaluate(next(triples()), complete, single=True, compact=True, compress=compress)[
+            "ok"
+        ]
+    full, short = [p.pop("catalog") for p in prompts]
+    assert prompts[0] == prompts[1] and len(short) < len(full)
+    assert short.splitlines() == [
+        l
+        if l.split()[0] in {"sort", "group_by", "derive", "rename", "filter", "select"}
+        else l.partition("):")[0] + "): " + l.rpartition("config:")[2].strip()
+        for l in full.splitlines()
+    ]
+    assert builder.context_catalog("", lambda _: {}, True) == ""

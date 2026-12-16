@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from moyung_flow.evidence import Evidence, RequestScope
+from moyung_flow.multisource import is_request
 
 PARALLEL_SAFE = frozenset(
     {
@@ -194,6 +195,7 @@ class RequestPlan:
         builder: bool = False,
         builder_quality: bool = False,
         builder_quality_loader: bool = False,
+        multi_source: bool = False,
         explorer_builder: bool = False,
         explorer_quality: bool = False,
         explorer_ml: bool = False,
@@ -209,6 +211,13 @@ class RequestPlan:
             and not evidence.scope.read_only
             and not evidence.quality
         )
+        if (
+            multi_source
+            and open_change
+            and {"edit_spec", "validate_spec", "node_catalog"} <= tools.keys()
+            and is_request(text)
+        ):
+            return cls(base.scope, False, "multi_source", "edit_spec")
         if (
             explorer_ml
             and open_change
