@@ -61,7 +61,7 @@ export function ApprovalsPage({ job, gates, reload }: JobCtx) {
         </div>
 
         <div className="mt-auto border-t px-4 py-3">
-          <h3 className="mb-2 text-caption font-semibold tracking-wider text-t3 uppercase">Keputusan sebelumnya</h3>
+          <h3 className="mb-2 text-body font-semibold text-t1">Keputusan sebelumnya</h3>
           {history.length === 0 && <p className="text-xs text-t3">Belum ada.</p>}
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {history.map(([cp, a]) => (

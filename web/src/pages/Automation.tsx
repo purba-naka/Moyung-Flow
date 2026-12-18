@@ -64,7 +64,7 @@ function Detail({ text, runRequested }: { text: string; runRequested?: boolean }
 }
 
 const RESULT: Record<string, { label: string; variant: 'success' | 'warning' | 'error' }> = {
-  ok: { label: 'ok', variant: 'success' }, drift: { label: 'drift', variant: 'warning' }, refused: { label: 'ditolak', variant: 'error' },
+  ok: { label: 'berhasil', variant: 'success' }, drift: { label: 'drift', variant: 'warning' }, refused: { label: 'ditolak', variant: 'error' },
 }
 
 export function AutomationPage({ job, reload }: JobCtx) {
@@ -238,7 +238,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
 
         <div className="px-6 pt-6 pb-6">
           <div className="mb-2.5 flex items-center gap-2">
-            <h2 className="m-0 text-caption font-semibold tracking-wider text-t3 uppercase">Log pemindaian</h2>
+            <h2 className="m-0 text-body font-semibold text-t1">Log pemindaian</h2>
             <div className="ml-auto inline-flex rounded-md border bg-surface p-0.5" role="group" aria-label="Filter hasil">
               {([['all', 'Semua'], ['drift', 'Drift'], ['refused', 'Ditolak']] as [Filter, string][]).map(([f, label]) => (
                 <button

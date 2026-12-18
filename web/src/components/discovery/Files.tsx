@@ -56,7 +56,7 @@ export function FileItem({ jobId, f, index, on, duplicate, onSelect }: {
             {duplicate && <span className="flex-none font-mono text-micro text-t3">{ref}</span>}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-caption text-t3">
-            <span className="font-mono uppercase">{kind}</span>
+            <span className="font-mono">{kind}</span>
             {stats && <><span aria-hidden>·</span><span className="tabular-nums">{fmtNum(stats.rows)} baris</span><span aria-hidden>·</span><span className="tabular-nums">{stats.columns} kolom</span></>}
             {!stats && !duplicate && <><span aria-hidden>·</span><span className="font-mono">{ref}</span></>}
           </span>

@@ -23,10 +23,6 @@ export type InspectorSection = 'config' | 'run'
 export type FlowSummary = { nodes: FlowNodeType[]; waiting: number }
 type Validation = { ok: boolean; text: string } | null
 
-const CAT_VAR: Record<FlowNodeCategory, string> = {
-  source: 'var(--cat-source)', step: 'var(--cat-step)', check: 'var(--cat-check)', output: 'var(--cat-output)', load: 'var(--cat-load)', ml: 'var(--cat-ml)',
-}
-
 type Props = {
   tab: InspectorTab
   onTab: (t: InspectorTab) => void
@@ -88,10 +84,10 @@ export function Inspector(p: Props) {
         {copilotOpened && <div className="h-full" hidden={tab !== 'copilot'}>{p.copilot}</div>}
         <div hidden={tab === 'copilot'}>
           {node && view ? (
-            <div className="flex items-start gap-2.5 border-b px-4 py-3" style={{ ['--accent' as string]: CAT_VAR[category] }}>
-              <span className="mt-0.5 grid size-7 flex-none place-items-center rounded-md bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] text-[var(--accent)] ring-1 ring-[color-mix(in_srgb,var(--accent)_30%,transparent)] [&>svg]:size-4"><NodeIcon category={category} subkind={view.data.subkind} /></span>
+            <div className="flex items-start gap-2.5 border-b px-4 py-3">
+              <span className="mt-0.5 grid size-5 flex-none place-items-center text-t2 [&>svg]:size-4"><NodeIcon category={category} subkind={view.data.subkind} /></span>
               <div className="min-w-0 flex-1">
-                <div className="text-micro font-semibold tracking-[0.06em] text-[var(--accent)] uppercase">{CATEGORY_LABEL[category]} · {node.kind}</div>
+                <div className="text-caption text-t2">{CATEGORY_LABEL[category]} · {node.kind}</div>
                 <div className="font-mono text-title leading-snug font-semibold break-all text-t1">{node.label}</div>
                 <Status s={status} className="mt-0.5 text-caption">{STATUS_LABEL[status as FlowNodeStatus]}</Status>
               </div>
@@ -148,11 +144,13 @@ function NodeDetail(p: Props & { node: ApiNode }) {
       )}
       {check?.message && <div className="col-span-full rounded-lg border border-error/30 bg-error/5 px-3.5 py-2.5 text-body text-error">{check.message}</div>}
       {stat && (
-        <div className="col-span-full grid grid-cols-2 gap-2 @md:grid-cols-4" role="group" aria-label="Statistik run">
-          <Stat label="masuk" value={fmtNum(stat.rows_in)} />
-          <Stat label="keluar" value={fmtNum(stat.rows_out)} />
-          <Stat label="kolom" value={String(stat.columns)} />
-          <Stat label="durasi" value={fmtDur(stat.seconds)} />
+        <div className="col-span-full">
+          <Facts label="Statistik eksekusi">
+            <Fact k="Baris masuk">{fmtNum(stat.rows_in)}</Fact>
+            <Fact k="Baris keluar">{fmtNum(stat.rows_out)}</Fact>
+            <Fact k="Kolom">{stat.columns}</Fact>
+            <Fact k="Durasi">{fmtDur(stat.seconds)}</Fact>
+          </Facts>
         </div>
       )}
       {stat?.note && <div className="col-span-full text-xs text-t2">{stat.note}</div>}
@@ -177,17 +175,15 @@ function NodeDetail(p: Props & { node: ApiNode }) {
 function NodeFacts({ node, view, hasStat }: { node: ApiNode; view?: FlowNodeType; hasStat: boolean }) {
   const d = view?.data
   const items: [string, ReactNode][] = []
-  if (!hasStat && d?.rows != null) items.push([node.kind === 'check' ? 'baris bermasalah' : 'baris', fmtNum(d.rows)])
-  if (d?.delta?.dropped) items.push(['dibuang', d.delta.dropped])
-  if (!hasStat && d?.metrics?.columns != null) items.push(['kolom', String(d.metrics.columns)])
-  if (!hasStat && d?.metrics?.seconds != null) items.push(['durasi', fmtDur(d.metrics.seconds)])
+  if (!hasStat && d?.rows != null) items.push([node.kind === 'check' ? 'Baris bermasalah' : 'Baris', fmtNum(d.rows)])
+  if (d?.delta?.dropped) items.push(['Dibuang', d.delta.dropped])
+  if (!hasStat && d?.metrics?.columns != null) items.push(['Kolom', String(d.metrics.columns)])
+  if (!hasStat && d?.metrics?.seconds != null) items.push(['Durasi', fmtDur(d.metrics.seconds)])
   if (!items.length) return null
   return (
-    <dl className="col-span-full m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-body" aria-label="Hasil eksekusi node">
-      {items.map(([k, v]) => (
-        <div key={k} className="contents"><dt className="text-t3">{k}</dt><dd className="m-0 text-t1 tabular-nums">{v}</dd></div>
-      ))}
-    </dl>
+    <div className="col-span-full">
+      <Facts label="Hasil eksekusi node">{items.map(([k, v]) => <Fact key={k} k={k}>{v}</Fact>)}</Facts>
+    </div>
   )
 }
 
@@ -215,15 +211,11 @@ function SuggestionCard({ title, impact, label, preview, error, onApply, onDismi
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-lg border bg-canvas px-3 py-2"><div className="text-micro tracking-wider text-t3 uppercase">{label}</div><div className="font-mono text-title font-medium text-t1 tabular-nums">{value}</div></div>
-}
-
 function Overview({ summary, validation, history = [], jobId, children }: { summary: FlowSummary; validation: Validation; history?: RunSummary[]; jobId?: string; children?: ReactNode }) {
   const byCat = new Map<FlowNodeCategory, number>()
   for (const n of summary.nodes) { const c = n.data.category ?? 'step'; byCat.set(c, (byCat.get(c) ?? 0) + 1) }
   const failed = summary.nodes.filter((n) => n.data.status === 'failed' || n.data.status === 'blocked').length
-  const withResult = summary.nodes.filter((n) => !['idle', 'waiting', 'running'].includes(n.data.status ?? 'idle')).length
+  const withResult = summary.nodes.filter((n) => !['idle', 'waiting', 'running', 'blocked'].includes(n.data.status ?? 'idle')).length
   const recent = history.slice(-5).reverse()
   return (
     <section className="flex flex-col gap-5 px-4 py-4">
@@ -276,7 +268,7 @@ function SchemaSection({ node, report }: { node: ApiNode; report: RunReport | nu
   return (
     <Fold id="schema" title={<>Skema{schema.length > 0 && <span className="font-mono font-normal tracking-normal text-t3">{schema.length}</span>}</>}>
       {!schema.length ? (
-        <p className="m-0 text-xs text-t3">{report ? 'Eksekusi terakhir tidak melaporkan schema untuk node ini.' : 'Schema keluar dicatat saat run. Jalankan pipeline dulu.'}</p>
+        <p className="m-0 text-xs text-t3">{report ? 'Eksekusi terakhir tidak melaporkan skema untuk node ini.' : 'Skema keluar dicatat saat eksekusi. Jalankan pipeline dulu.'}</p>
       ) : (
         <>
           <Table>
@@ -306,7 +298,7 @@ function ProfileSection({ node, report, checksOn }: { node: ApiNode; report: Run
   const empty = !stat && !out && !checksOn.length
   return (
     <Fold id="profile" title="Profil">
-      {empty ? <p className="m-0 text-xs text-t3">Profil disusun dari hasil run. Untuk statistik per kolom sebuah file sumber, buka tab Eksplorasi.</p> : (
+      {empty ? <p className="m-0 text-xs text-t3">Profil disusun dari hasil eksekusi. Untuk statistik per kolom sebuah file sumber, buka tab Eksplorasi.</p> : (
         <div className="flex flex-col gap-3">
           {stat && (
             <Meta rows={[

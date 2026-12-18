@@ -1,6 +1,7 @@
 import { Activity, TriangleAlert } from 'lucide-react'
 import type { Metrics } from '../../api'
 import { fetchMetrics } from '../../metricsApi'
+import { RUN_STATUS_LABEL } from '../../labels'
 import { fmtNum, useAsync } from '../../lib'
 import { sloWarnings } from '../../slo'
 import { Callout, Loading } from '../../ui'
@@ -35,10 +36,10 @@ export function DiagnosticsBody({ m }: { m: Metrics | null }) {
           </table>
         )}
       </section>
-      <section aria-label="Run">
-        <h3 className="m-0 mb-1 text-xs font-semibold text-t2">Durasi run</h3>
-        {m.runs.length === 0 ? <p className="m-0 text-xs text-t3">Belum ada run.</p> : (
-          <ul className="m-0 list-none p-0 font-mono text-xs tabular-nums">{m.runs.slice(-10).reverse().map((r) => <li key={`${r.ts}${r.job_id}`}>{r.job_id} · {r.status} · {r.seconds.toFixed(1)} d</li>)}</ul>
+      <section aria-label="Eksekusi">
+        <h3 className="m-0 mb-1 text-xs font-semibold text-t2">Durasi eksekusi</h3>
+        {m.runs.length === 0 ? <p className="m-0 text-xs text-t3">Belum ada eksekusi.</p> : (
+          <ul className="m-0 list-none p-0 font-mono text-xs tabular-nums">{m.runs.slice(-10).reverse().map((r) => <li key={`${r.ts}${r.job_id}`}>{r.job_id} · {RUN_STATUS_LABEL[r.status] ?? r.status} · {r.seconds.toFixed(1)} d</li>)}</ul>
         )}
       </section>
       <section aria-label="LLM">

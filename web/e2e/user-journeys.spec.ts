@@ -164,9 +164,9 @@ test('delegating to the co-pilot: it can ask for a run but the user holds the bu
 
   await test.step('asks the co-pilot to run and gets a request, not a run', async () => {
     await chat(page, 'tolong minta run ya')
-    const banner = page.getByRole('region', { name: 'Permintaan run' })
+    const banner = page.getByRole('region', { name: 'Permintaan eksekusi' })
     await expect(banner).toBeVisible({ timeout: 15_000 })
-    await expect(banner).toContainText('Agent meminta run v1')
+    await expect(banner).toContainText('Agent meminta eksekusi v1')
     await expect(banner.getByRole('button', { name: 'Jalankan' })).toBeDisabled()
     await expect(banner).toContainText('Setujui dulu: after_propose_datasets')
     expect((await getJob(request, id)).runs).toHaveLength(0)
@@ -181,7 +181,7 @@ test('delegating to the co-pilot: it can ask for a run but the user holds the bu
   await test.step('approves, comes back, and only then the run button works', async () => {
     await approveInUi(page, 1)
     await tab(page, 'Alur').click()
-    const banner = page.getByRole('region', { name: 'Permintaan run' })
+    const banner = page.getByRole('region', { name: 'Permintaan eksekusi' })
     await expect(banner.getByRole('button', { name: 'Jalankan' })).toBeEnabled()
     expect((await getJob(request, id)).runs).toHaveLength(0)
     await banner.getByRole('button', { name: 'Jalankan' }).click()
@@ -191,7 +191,7 @@ test('delegating to the co-pilot: it can ask for a run but the user holds the bu
 
   await test.step('asks for a second run and declines it', async () => {
     await chat(page, 'minta run lagi')
-    const banner = page.getByRole('region', { name: 'Permintaan run' })
+    const banner = page.getByRole('region', { name: 'Permintaan eksekusi' })
     await expect(banner).toBeVisible({ timeout: 15_000 })
     await banner.getByRole('button', { name: 'Tolak' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Tolak' }).click()
@@ -316,8 +316,8 @@ test('hands-off operator: sets a watch folder, drops a file, and runs what the f
 
     await test.step('finds the folder request on the canvas and runs it', async () => {
       await tab(page, 'Alur').click()
-      const banner = page.getByRole('region', { name: 'Permintaan run' })
-      await expect(banner).toContainText('Folder pantauan meminta run')
+      const banner = page.getByRole('region', { name: 'Permintaan eksekusi' })
+      await expect(banner).toContainText('Folder pantauan meminta eksekusi')
       await banner.getByRole('button', { name: 'Jalankan' }).click()
       await expect.poll(async () => (await getJob(request, id)).runs.length, { timeout: 15_000 }).toBe(2)
       await expect(banner).toHaveCount(0)
@@ -368,7 +368,7 @@ test('data engineer: output with a load target is approved, planned as SQL and r
     await page.getByLabel('Jumlah baris').fill('3')
     await page.getByRole('button', { name: 'Catat' }).click()
     const row = page.getByRole('row').filter({ hasText: 'T_ALL' })
-    await expect(row).toContainText('ok')
+    await expect(row).toContainText('Berhasil')
     await expect(row).toContainText('3')
   })
 })
@@ -468,7 +468,7 @@ test('juggling projects: two projects stay separate, links survive reload and ba
   await test.step('peeks at Pengaturan and sees that models never get the run button', async () => {
     await page.getByRole('link', { name: 'Pengaturan' }).click()
     await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()
-    await expect(page.getByText('Agent hanya bisa request_run; Anda yang menekan Run dan Approve.')).toBeVisible()
+    await expect(page.getByText('Agent hanya bisa meminta eksekusi (request_run); Anda yang menekan Jalankan dan Setujui.')).toBeVisible()
     expect(await page.locator('body').innerText()).not.toContain('sk-')
   })
 })

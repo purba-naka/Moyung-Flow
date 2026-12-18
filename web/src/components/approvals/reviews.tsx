@@ -92,7 +92,7 @@ export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
           <Block title="Kolom yang dibuang">
             <div className="overflow-hidden rounded-panel border bg-surface">
               <table className="w-full border-collapse text-body">
-                <thead className="bg-raised/50 text-left text-caption tracking-wider text-t3 uppercase">
+                <thead className="bg-raised/50 text-left text-caption font-semibold text-t2">
                   <tr><th className="px-3 py-2 font-semibold">Kolom</th><th className="px-3 py-2 font-semibold">Alasan</th></tr>
                 </thead>
                 <tbody className="divide-y">
@@ -126,7 +126,7 @@ export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
         </Block>
 
         <details className="group px-6 py-4">
-          <summary className="cursor-pointer text-caption font-semibold tracking-wider text-t3 uppercase hover:text-t2">Detail teknis</summary>
+          <summary className="cursor-pointer text-body font-semibold text-t1 hover:text-t2">Detail teknis</summary>
           <dl className="m-0 mt-2.5 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 font-mono text-caption">
             <dt className="text-t3">checkpoint</dt><dd className="m-0 text-t1">{cp}</dd>
             <dt className="text-t3">ref</dt><dd className="m-0 text-t1">{gate.ref ?? '-'}</dd>
@@ -202,7 +202,7 @@ export function RunReview({ job, gates, reload, reason, by }: JobCtx & { reason:
   const blockers = runBlockers(gates)
   const n = job.run_requests.length
   const [busy, act] = useAction()
-  const [runBusy, run] = useRun(job, reload, 'run dimulai')
+  const [runBusy, run] = useRun(job, reload, 'eksekusi dimulai')
   const decline = async () => {
     if (!(await confirm({
       title: n > 1 ? `Tolak semua ${n} permintaan eksekusi?` : 'Tolak permintaan eksekusi ini?',

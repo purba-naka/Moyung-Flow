@@ -14,7 +14,7 @@ import { Lookup } from '@/components/knowledge/Lookup'
 type Group = 'brief' | 'glossary' | 'rules' | 'target_schema' | 'examples' | 'qa_log'
 const GROUPS: [Group, string, LucideIcon][] = [
   ['brief', 'Ringkasan job', FileText], ['glossary', 'Istilah bisnis', BookA], ['rules', 'Aturan', ListChecks],
-  ['target_schema', 'Schema target', Table2], ['examples', 'Contoh spec', Braces], ['qa_log', 'Jawaban Anda', MessagesSquare],
+  ['target_schema', 'Skema target', Table2], ['examples', 'Contoh spec', Braces], ['qa_log', 'Jawaban Anda', MessagesSquare],
 ]
 
 const PURPOSE: Record<Group, string> = {
@@ -103,7 +103,7 @@ export function KnowledgePage({ job, reload }: JobCtx) {
           <>
             {group === 'brief' && <BriefEditor value={k.data.brief} onDirty={setDirty} onSave={(brief) => save({ brief })} />}
             {group === 'glossary' && <MapEditor key="glossary" kicker="glossary" title="Istilah bisnis" keyLabel="istilah" valLabel="arti" value={k.data.glossary} onDirty={setDirty} onSave={(glossary) => save({ glossary })} />}
-            {group === 'target_schema' && <MapEditor key="target_schema" kicker="target_schema" title="Schema target" keyLabel="kolom" valLabel="tipe" mono value={k.data.target_schema ?? {}} onDirty={setDirty} onSave={(m) => save({ target_schema: Object.keys(m).length ? m : null })} />}
+            {group === 'target_schema' && <MapEditor key="target_schema" kicker="target_schema" title="Skema target" keyLabel="kolom" valLabel="tipe" mono value={k.data.target_schema ?? {}} onDirty={setDirty} onSave={(m) => save({ target_schema: Object.keys(m).length ? m : null })} />}
             {group === 'rules' && <RulesEditor value={k.data.rules} onDirty={setDirty} onSave={(rules) => save({ rules })} />}
             {group === 'examples' && <ReadOnlyList kicker="examples" title="Contoh spec" empty="Belum ada contoh. Contoh dibuat oleh library, tidak diedit dari sini." rows={k.data.examples.map((e) => [e.title, e.spec])} />}
             {group === 'qa_log' && <ReadOnlyList kicker="qa_log" title="Jawaban Anda" empty="Belum ada jawaban. Jawaban pertanyaan agent di Persetujuan masuk ke sini." rows={k.data.qa_log.map((q) => [q.question, q.answer + (q.ref ? `   (ref ${q.ref})` : '')])} />}

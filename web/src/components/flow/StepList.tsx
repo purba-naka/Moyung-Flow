@@ -36,7 +36,7 @@ export function StepList({ nodes, edges, selected, onPick }: { nodes: FlowNodeTy
               <KindMark category={cat} kind={d.subkind} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
-                  <span className="text-micro font-semibold tracking-wide text-t2 uppercase">{CATEGORY_LABEL[cat]}</span>
+                  <span className="text-caption font-semibold text-t2">{CATEGORY_LABEL[cat]}</span>
                   <span className="ml-auto inline-flex items-center gap-1 text-caption font-medium" style={{ color: `var(--state-${status})` }}>
                     <StatusIcon status={status} className="size-3.5" />{STATUS_LABEL[status]}
                   </span>

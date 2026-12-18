@@ -1,12 +1,12 @@
 /*
  * Flow canvas: React Flow theming, pipeline node card (components/FlowNode) and edges.
- * Tokens (categories, states, surfaces) come from tokens.css; nothing here hardcodes a colour.
+ * Tokens (states, surfaces, type, spacing, node size) come from tokens.css; nothing here hardcodes a colour, size or radius.
  */
 .flow-wrap { flex: 1; min-width: 0; position: relative; background: var(--canvas-deep); }
 .react-flow { --xy-background-color: var(--canvas-deep); --xy-edge-stroke: var(--edge); --xy-edge-stroke-selected: var(--primary);
   --xy-handle-background-color: var(--t3); --xy-handle-border-color: var(--canvas); --xy-controls-button-background-color: var(--surface);
   --xy-controls-button-color: var(--t2); --xy-controls-button-border-color: var(--border); --xy-attribution-background-color: transparent; }
-.react-flow__attribution { background: transparent; font-size: 10px; opacity: 0.6; }
+.react-flow__attribution { background: transparent; font-size: var(--fs-meta); opacity: 0.6; }
 .react-flow__attribution a { color: var(--t3); }
 
 /* ---------- node ----------
@@ -16,11 +16,11 @@
 .fnode { --state: var(--state-idle); width: var(--node-w); background: var(--node-bg); border: 1px solid var(--border-strong);
   border-radius: var(--r-node); position: relative; cursor: pointer; box-sizing: border-box; overflow: hidden;
   transition: border-color var(--ease), background var(--ease); }
-.fnode.compact { height: 32px; }
-.fnode.detailed { height: 84px; }
+.fnode.compact { height: var(--node-h-compact); }
+.fnode.detailed { height: var(--node-h); }
 .fnode:hover { background: var(--node-bg-hover); border-color: var(--edge-strong); }
 .fnode.sel { border-color: var(--link); box-shadow: 0 0 0 1px var(--link); }
-.react-flow__node:focus-visible .fnode { outline: 2px solid var(--link); outline-offset: 2px; }
+.react-flow__node:focus-visible .fnode { outline: 2px solid var(--link); outline-offset: var(--s1); }
 .fnode.st-ok { --state: var(--state-ok); }
 .fnode.st-failed { --state: var(--state-failed); }
 .fnode.st-blocked { --state: var(--state-blocked); }
@@ -30,44 +30,44 @@
 .fnode.st-dim { opacity: 0.4; }
 .fnode.r-up:not(.sel), .fnode.r-down:not(.sel) { border-color: var(--edge-strong); }
 
-.fnode .nhead { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; min-width: 0; }
+.fnode .nhead { display: flex; align-items: center; gap: var(--s2); height: var(--node-head-h); padding: 0 var(--s3); min-width: 0; }
 .fnode .nico { display: grid; place-items: center; flex: none; color: var(--t2); }
-.fnode .nico .lucide { width: 16px; height: 16px; }
-.fnode .nname { flex: 1; min-width: 0; font: 600 13px var(--sans); color: var(--t1); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fnode .nico .lucide { width: var(--icon); height: var(--icon); }
+.fnode .nname { flex: 1; min-width: 0; font-family: var(--sans); font-size: var(--fs-body); font-weight: 600; color: var(--t1); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fnode .rel { flex: none; font-size: var(--fs-meta); font-weight: 500; color: var(--t2); }
 .fnode .nstatus { display: inline-grid; place-items: center; flex: none; color: var(--state); }
-.fnode .nstatus .lucide { width: 16px; height: 16px; }
+.fnode .nstatus .lucide { width: var(--icon); height: var(--icon); }
 .fnode.st-idle .nstatus { color: var(--t3); }
 .fnode.st-running .nstatus .lucide { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.fnode .more { display: grid; padding: 0 12px; }
-.fnode .nline { font-size: var(--fs-meta); line-height: 22px; color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fnode .more { display: grid; padding: 0 var(--s3); }
+.fnode .nline { font-size: var(--fs-meta); line-height: var(--node-line-h); color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fnode .nline.t-error { color: var(--state-failed); }
 .fnode .nline.t-warn { color: var(--state-waiting); }
-.fnode .nfacts { display: flex; gap: 10px; color: var(--t3); }
+.fnode .nfacts { display: flex; gap: var(--s3); color: var(--t3); }
 .fnode .num { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--t2); }
 .fnode .nstate { font-weight: 600; color: var(--state); }
 .fnode .nstate.s-idle { font-weight: 400; color: var(--t3); }
 
 /* handles: small at rest, easy to hit on hover/selection */
-.react-flow__handle { width: 8px; height: 8px; border: 1.5px solid var(--canvas-deep); background: var(--edge-strong); transition: transform var(--ease), background var(--ease); }
+.react-flow__handle { width: var(--s2); height: var(--s2); border: 1.5px solid var(--canvas-deep); background: var(--edge-strong); transition: transform var(--ease), background var(--ease); }
 .fnode:hover .react-flow__handle, .fnode.sel .react-flow__handle { transform: translate(var(--hx, 0), -50%) scale(1.4); background: var(--t2); }
 .react-flow__handle.target { --hx: 0; }
 .react-flow__handle:hover { background: var(--primary); }
 
 /* ---------- category glyph (KindMark): the node icon at table size; the type is the icon alone ---------- */
-.kmark { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; color: var(--t2); }
-.kmark .lucide { width: 14px; height: 14px; }
+.kmark { display: inline-grid; place-items: center; flex: none; width: var(--s5); height: var(--s5); color: var(--t2); }
+.kmark .lucide { width: var(--icon-sm); height: var(--icon-sm); }
 
 /* ---------- node toolbar ---------- */
-.ntool { display: flex; gap: 2px; padding: 3px; background: var(--overlay); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow-pop);
+.ntool { display: flex; gap: var(--s1); padding: var(--s1); background: var(--overlay); border: 1px solid var(--border-strong); border-radius: var(--r-dialog); box-shadow: var(--shadow-pop);
   animation: ntool-in 140ms ease-out; }
 @keyframes ntool-in { from { opacity: 0; transform: translateY(4px) scale(0.97); } }
-.ntool button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent;
-  color: var(--t2); font: 500 12px var(--sans); cursor: pointer; }
+.ntool button { display: inline-flex; align-items: center; gap: var(--s1); height: var(--control-h); padding: 0 var(--s2); border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--t2); font-family: var(--sans); font-size: var(--fs-meta); font-weight: 500; cursor: pointer; }
 .ntool button:hover { background: var(--raised); color: var(--t1); }
-.ntool button .lucide { width: 13px; height: 13px; }
+.ntool button .lucide { width: var(--icon-sm); height: var(--icon-sm); }
 
 /* ---------- edges ---------- */
 /* React Flow lifts the edges of a selected node with z-index; keep that inside the edge layer so labels stay on top. */
@@ -83,7 +83,7 @@
 .react-flow__edge.e-blocked .react-flow__edge-path { stroke: var(--edge-failed); stroke-dasharray: 4 3; }
 .react-flow__edge.e-blocked .edge-arrow { fill: var(--edge-failed); }
 .react-flow__edge.animated .react-flow__edge-path { stroke-dasharray: 6 4; animation: dashdraw 0.6s linear infinite; }
-.react-flow__edge-text { font: 500 11px var(--mono); fill: var(--t2); }
+.react-flow__edge-text { font-family: var(--sans); font-size: var(--fs-meta); fill: var(--t2); }
 .react-flow__edge-textbg { fill: var(--surface); }
 @keyframes dashdraw { to { stroke-dashoffset: -10; } }
 @media (prefers-reduced-motion: reduce) { .react-flow__edge.animated .react-flow__edge-path { animation: none; } .fnode, .react-flow__handle { transition: none; } .fnode.st-running .nstatus .lucide, .ntool { animation: none; } }
@@ -91,8 +91,10 @@
 
 /* semantic zoom: below ~55% only identity + state stay readable (class set by the page) */
 .flow-wrap.lod .fnode .more, .flow-wrap.lod .fnode .rel, .flow-wrap.lod .edge-label { display: none; }
-.flow-wrap.lod .fnode .nname { font-size: 15px; }
+.flow-wrap.lod .fnode .nhead { height: 100%; gap: var(--s3); }
+.flow-wrap.lod .fnode .nname { font-size: calc(var(--fs-title) * 1.5); }
+.flow-wrap.lod .fnode .nico .lucide, .flow-wrap.lod .fnode .nstatus .lucide { width: calc(var(--icon) * 1.5); height: calc(var(--icon) * 1.5); }
 
 /* Row-count labels: opaque chip on the last straight stretch, never on the junction. */
-.edge-label { position: absolute; padding: 1px 6px; border-radius: 4px; background: var(--surface); color: var(--t2); font: 500 12px var(--mono);
+.edge-label { position: absolute; padding: 0 var(--s2); border-radius: var(--r-sm); background: var(--surface); color: var(--t2); font-family: var(--sans); font-size: var(--fs-meta); font-weight: 500;
   box-shadow: inset 0 0 0 1px var(--border); font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }

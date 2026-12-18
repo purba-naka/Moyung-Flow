@@ -176,8 +176,8 @@ describe('FlowPage run and validate', () => {
     const { user, calls } = setup(job({ run_requests: [{ reason: 'spec v3 siap', spec_version: 3 }] }), [], routes({ extra: [
       { method: 'POST', path: '/api/jobs/rkap/runs', body: { started: true } }, { method: 'DELETE', path: '/api/jobs/rkap/run-requests' },
     ] }))
-    const banner = await screen.findByRole('region', { name: 'Permintaan run' })
-    expect(within(banner).getByText('Agent meminta run v3')).toBeInTheDocument()
+    const banner = await screen.findByRole('region', { name: 'Permintaan eksekusi' })
+    expect(within(banner).getByText('Agent meminta eksekusi v3')).toBeInTheDocument()
     await user.click(within(banner).getByRole('button', { name: 'Jalankan' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/runs'))).toBe(true))
     await user.click(within(banner).getByRole('button', { name: 'Tolak' }))
@@ -187,8 +187,8 @@ describe('FlowPage run and validate', () => {
 
   it('run request banner from the watch folder is held by gates', async () => {
     setup(job({ run_requests: [{ reason: 'a', by: 'watch' }, { reason: 'b', by: 'watch' }] }), [runGate])
-    const banner = await screen.findByRole('region', { name: 'Permintaan run' })
-    expect(within(banner).getByText('Folder pantauan meminta run')).toBeInTheDocument()
+    const banner = await screen.findByRole('region', { name: 'Permintaan eksekusi' })
+    expect(within(banner).getByText('Folder pantauan meminta eksekusi')).toBeInTheDocument()
     expect(within(banner).getByRole('button', { name: 'Jalankan' })).toBeDisabled()
     expect(within(banner).getByRole('button', { name: 'Tolak semua (2)' })).toBeInTheDocument()
   })
@@ -296,7 +296,7 @@ describe('FlowPage co-pilot', () => {
     const { user } = setup()
     await user.click(screen.getByRole('tab', { name: 'Co-pilot' }))
     expect(await screen.findByRole('heading', { name: 'Co-pilot' })).toBeInTheDocument()
-    expect(screen.getByText('Tidak menjalankan pipeline: Anda yang menekan Run')).toBeInTheDocument()
+    expect(screen.getByText('Tidak menjalankan pipeline: Anda yang menekan Jalankan')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Jelaskan pipeline ini' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Kirim' })).toBeDisabled()
   })
@@ -323,7 +323,7 @@ describe('FlowPage co-pilot', () => {
     expect(screen.getByRole('listitem')).toHaveTextContent('langkah satu')
     expect(screen.getByText(/2 panggilan tool, 1.500 token/)).toBeInTheDocument()
     expect(screen.getByText('sub:builder')).toHaveClass('text-agent')
-    expect(screen.getByRole('link', { name: 'Agent meminta run · Konfirmasi di Alur' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Agent meminta eksekusi · Konfirmasi di Alur' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Agent menunggu jawaban Anda · Buka Persetujuan' })).toBeInTheDocument()
     expect(screen.getByText('LLM gagal dipanggil.')).toBeInTheDocument()
     expect(screen.getByText('(berhenti: ask_human)')).toBeInTheDocument()
@@ -508,16 +508,16 @@ describe('FlowPage redesign', () => {
     expect(screen.getByRole('list', { name: 'Pemeriksaan pada tabel ini' })).toBeInTheDocument()
     expect(screen.getByRole('cell', { name: 'nilai' })).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('Sumber · csv, rkap, Berhasil, 19 baris'))
-    expect(await screen.findByText('Eksekusi terakhir tidak melaporkan schema untuk node ini.')).toBeInTheDocument()
+    expect(await screen.findByText('Eksekusi terakhir tidak melaporkan skema untuk node ini.')).toBeInTheDocument()
   })
 
   it('what the node no longer shows is in Detail: columns, share dropped, duration', async () => {
     setup()
     fireEvent.click(await screen.findByLabelText(/Validasi, pos/))
     const list = await screen.findByLabelText('Hasil eksekusi node')
-    expect(within(list).getByText('baris bermasalah')).toBeInTheDocument()
+    expect(within(list).getByText('Baris bermasalah')).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText(/clean/))
-    expect(await screen.findByText('dibuang')).toBeInTheDocument()
+    expect(await screen.findByText('Dibuang', { selector: 'dt' })).toBeInTheDocument()
     expect(screen.getByText(/10,5%/)).toBeInTheDocument()
   })
 

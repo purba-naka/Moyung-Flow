@@ -45,7 +45,7 @@ test('load plan is refused before before_load approval, then SQL is planned and 
   const hist = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'platform' }) })
   const row = hist.getByRole('row').filter({ hasText: 'T_ALL' })
   await expect(row).toContainText('snowflake')
-  await expect(row).toContainText('ok')
+  await expect(row).toContainText('Berhasil')
   await expect(row).toContainText('3')
   await expect(row).toContainText('dimuat manual')
   expect((await getJob(request, id)).loads).toHaveLength(1)

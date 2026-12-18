@@ -17,7 +17,7 @@ export function MapMeta({ map }: { map: TableMap }) {
   const delim = map.delimiter == null ? null : DELIM_NAME[map.delimiter] ?? map.delimiter
   return (
     <MetaLine items={[
-      <span className="uppercase">{map.kind}</span>,
+      <span>{map.kind}</span>,
       map.rows != null && `${fmtNum(map.rows)} baris`,
       map.columns != null && `${map.columns} kolom`,
       delim != null && (

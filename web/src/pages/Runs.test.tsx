@@ -154,14 +154,14 @@ describe('RunsPage', () => {
     const { user } = setup()
     await screen.findByText('Eksekusi terakhir')
     await user.click(items()[1])
-    expect(screen.getByText('Ringkasan run ini tidak menyimpan baris per node.')).toBeInTheDocument()
+    expect(screen.getByText('Ringkasan eksekusi ini tidak menyimpan baris per node.')).toBeInTheDocument()
     await user.click(items()[0])
     expect(screen.getByText('Eksekusi terakhir')).toBeInTheDocument()
   })
 
   it('no runs: empty history and empty state', async () => {
     setup(job({ runs: [] }), [], [{ path: '/api/jobs/rkap/runs/last', body: { report: null, text: '' } }])
-    expect(await screen.findByText('Belum ada run')).toBeInTheDocument()
+    expect(await screen.findByText('Belum ada eksekusi')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Buka riwayat eksekusi' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Riwayat eksekusi' })).toBeNull()
   })

@@ -173,7 +173,7 @@ export function useRun(job: { id: string; spec_version: number | null }, reload:
     () => act(async () => {
       mark(true)
       try { await api.run(job.id) } catch (e) { mark(false); throw e }
-      toast(text ?? `run v${job.spec_version} dimulai`)
+      toast(text ?? `eksekusi v${job.spec_version} dimulai`)
       reload()
     }),
     [act, mark, job.id, job.spec_version, reload, text],

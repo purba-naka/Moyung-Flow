@@ -20,7 +20,7 @@ test('never_for_models lists run_pipeline and approve', async ({ page }) => {
   const list = page.getByRole('list').filter({ hasText: 'run_pipeline' })
   await expect(list.getByRole('listitem').filter({ hasText: /^run_pipeline$/ })).toBeVisible()
   await expect(list.getByRole('listitem').filter({ hasText: /^approve$/ })).toBeVisible()
-  await expect(page.getByText('Agent hanya bisa request_run; Anda yang menekan Run dan Approve.')).toBeVisible()
+  await expect(page.getByText('Agent hanya bisa meminta eksekusi (request_run); Anda yang menekan Jalankan dan Setujui.')).toBeVisible()
 })
 
 test('configuration problems reported by the server are shown, and only then', async ({ page, request }) => {

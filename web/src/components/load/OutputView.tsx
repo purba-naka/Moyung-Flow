@@ -235,7 +235,7 @@ function LineageTab({ jobId, name, report }: { jobId: string; name: string; repo
               <span className="w-5 text-right font-mono text-caption text-t3">{i + 1}</span>
               <KindMark category={i < t.sources.length ? 'source' : 'step'} kind={n?.node} />
               <span className="min-w-0 flex-1">
-                <span className="block text-micro font-semibold tracking-wide text-t2 uppercase">{i < t.sources.length ? 'Sumber' : n?.node ?? 'Langkah'}</span>
+                <span className="block text-caption font-semibold text-t2">{i < t.sources.length ? 'Sumber' : n?.node ?? 'Langkah'}</span>
                 <span className="block truncate font-mono text-body text-t1">{id}</span>
               </span>
               {n ? (
@@ -252,7 +252,7 @@ function LineageTab({ jobId, name, report }: { jobId: string; name: string; repo
           <span className="w-5 text-right font-mono text-caption text-t3">{chain.length + 1}</span>
           <KindMark category="output" kind={out.format} />
           <span className="min-w-0 flex-1">
-            <span className="block text-micro font-semibold tracking-wide text-t2 uppercase">Output</span>
+            <span className="block text-caption font-semibold text-t2">Output</span>
             <span className="block truncate font-mono text-body text-t1" title={out.path}>{name} → {out.path}</span>
           </span>
           <span className="font-mono text-caption text-t2 tabular-nums">{fmtNum(out.rows)} baris ditulis</span>

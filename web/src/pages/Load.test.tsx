@@ -84,7 +84,7 @@ describe('LoadPage - warehouse', () => {
   })
 
   it.each([
-    ['no run', job({ runs: [] }), [loadGate()], 'Belum ada run'],
+    ['no run', job({ runs: [] }), [loadGate()], 'Belum ada eksekusi'],
     ['failed run', job({ runs: [run({ status: 'failed' })] }), [loadGate()], /gagal/],
     ['stale run', job({ runs: [run({ ref: 'v2' })] }), [loadGate()], /spec sekarang/],
     ['blocking gate', job(), [loadGate({ blocking: true, approval: null })], 'Belum disetujui.'],

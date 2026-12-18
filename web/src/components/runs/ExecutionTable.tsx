@@ -90,7 +90,7 @@ export function ExecutionTable({ rows, total }: { rows: ExecRow[]; total: number
             <TableCell className={NUM}>{dash}</TableCell>
             <TableCell className={NUM}>{dash}</TableCell>
             <TableCell className="text-xs text-t3 whitespace-normal">
-              {w.unmeasured ? 'termasuk waktu yang tidak diukur run ini' : 'waktu di luar node'}
+              {w.unmeasured ? 'termasuk waktu yang tidak diukur eksekusi ini' : 'waktu di luar node'}
             </TableCell>
             <TableCell className={NUM}>{fmtDur(w.overhead)}</TableCell>
             <TableCell className={TIME_PAD}>

@@ -38,7 +38,7 @@ describe('KnowledgePage', () => {
     const glossary = await screen.findByRole('button', { name: /Istilah bisnis/ })
     expect(glossary).toHaveAttribute('aria-current', 'true')
     expect(within(glossary).getByText('2')).toBeInTheDocument()
-    expect(within(screen.getByRole('button', { name: /Schema target/ })).getByText('0')).toBeInTheDocument()
+    expect(within(screen.getByRole('button', { name: /Skema target/ })).getByText('0')).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'istilah Amoniak' })).toHaveValue('Amoniak')
     expect(screen.getByRole('textbox', { name: 'arti NPK' })).toHaveValue('pupuk majemuk')
     expect(screen.getByRole('button', { name: 'Simpan' })).toBeDisabled()
@@ -128,7 +128,7 @@ describe('KnowledgePage', () => {
 
   it('target schema: first column from the empty state, and removing all saves null', async () => {
     const { user, calls } = setup({ ...K, target_schema: { unit: 'VARCHAR' } })
-    await user.click(await screen.findByRole('button', { name: /Schema target/ }))
+    await user.click(await screen.findByRole('button', { name: /Skema target/ }))
     await user.click(screen.getByRole('button', { name: 'hapus unit' }))
     expect(screen.getByText('Belum ada kolom.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Simpan' }))

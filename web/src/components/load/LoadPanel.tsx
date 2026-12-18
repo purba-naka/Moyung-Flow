@@ -43,9 +43,9 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
 
   // Mirrors moyung's plan_load preconditions so the button can say why it is locked.
   const checks: Check[] = [
-    !last ? { key: 'run', ok: false, label: 'Belum ada run', detail: 'Jalankan pipeline dulu.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Buka Alur</a></Button> }
-      : last.status === 'failed' ? { key: 'run', ok: false, label: <>Eksekusi terakhir <span className="font-mono">{last.ref}</span> gagal</>, detail: 'Perbaiki lalu jalankan ulang.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/runs`}>Lihat run</a></Button> }
-      : current && last.ref !== current ? { key: 'run', ok: false, label: <>Eksekusi terakhir untuk <span className="font-mono">{last.ref}</span>, spec sekarang <span className="font-mono">{current}</span></>, detail: 'Rencana dibuat dari run versi yang sama. Jalankan ulang dulu.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Jalankan di Alur</a></Button> }
+    !last ? { key: 'run', ok: false, label: 'Belum ada eksekusi', detail: 'Jalankan pipeline dulu.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Buka Alur</a></Button> }
+      : last.status === 'failed' ? { key: 'run', ok: false, label: <>Eksekusi terakhir <span className="font-mono">{last.ref}</span> gagal</>, detail: 'Perbaiki lalu jalankan ulang.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/runs`}>Lihat eksekusi</a></Button> }
+      : current && last.ref !== current ? { key: 'run', ok: false, label: <>Eksekusi terakhir untuk <span className="font-mono">{last.ref}</span>, spec sekarang <span className="font-mono">{current}</span></>, detail: 'Rencana dibuat dari eksekusi versi yang sama. Jalankan ulang dulu.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Jalankan di Alur</a></Button> }
       : { key: 'run', ok: true, label: <>Eksekusi terakhir <span className="font-mono">{last.ref}</span>: {RUN_STATUS_LABEL[last.status] ?? last.status}</>, detail: fmtTime(last.at) },
     ...loadGates.map((g): Check => g.blocking
       ? { key: g.checkpoint, ok: false, label: <span className="font-mono">{g.checkpoint}</span>, detail: gateReason(g.reason), title: g.reason,
@@ -146,7 +146,7 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
                     <div className="text-body text-t1">{c.label}</div>
                     {c.detail && <div className="mt-0.5 text-xs text-t3" title={c.title}>{c.detail}</div>}
                   </div>
-                  {c.action ?? (c.ok && <Badge variant="success">ok</Badge>)}
+                  {c.action ?? (c.ok && <Badge variant="success">Berhasil</Badge>)}
                 </div>
               ))}
             </div>
@@ -216,7 +216,7 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
                         <TableCell className="font-mono text-xs">{l.output}</TableCell>
                         <TableCell className="font-mono text-xs">{l.table}</TableCell>
                         <TableCell className="font-mono text-caption text-t2">{l.platform}</TableCell>
-                        <TableCell><Badge variant={l.status === 'ok' ? 'success' : 'error'} dot>{l.status}</Badge></TableCell>
+                        <TableCell><Badge variant={l.status === 'ok' ? 'success' : 'error'} dot>{RUN_STATUS_LABEL[l.status] ?? l.status}</Badge></TableCell>
                         <TableCell className="text-right font-mono tabular-nums">{fmtNum(l.rows)}</TableCell>
                         <TableCell className="text-xs text-t2">{l.note || <span className="text-t3">—</span>}</TableCell>
                       </TableRow>

@@ -14,7 +14,7 @@ export function Header({ kicker, kickerTone, title, meta }: { kicker: ReactNode;
 export function Block({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   return (
     <section className={cn('px-6 py-4', className)}>
-      <h2 className="mb-2.5 text-caption font-semibold tracking-wider text-t3 uppercase">{title}</h2>
+      <h2 className="mb-2.5 text-body font-semibold text-t1">{title}</h2>
       {children}
     </section>
   )

@@ -67,7 +67,7 @@ test('runs page empty state before any run', async ({ page, request }, info) => 
   const id = jobId(info)
   await jobWithSpec(request, id)
   await goJob(page, id, 'runs')
-  await expect(page.getByText('Belum ada run', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Belum ada eksekusi', { exact: true }).first()).toBeVisible()
 })
 
 test('revisiting a loaded tab shows no skeleton (stale-while-revalidate)', async ({ page, request }, info) => {

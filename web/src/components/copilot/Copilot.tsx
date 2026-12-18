@@ -459,7 +459,7 @@ export function Copilot({ ctx, seed, report, onClearNode, onSelectNode }: Props)
               {m.validation && !m.proposal && <ValidationCard ok={m.validation.ok} text={m.validation.text} onNode={onSelectNode} />}
               {m.run_request && <RunRequestCard req={m.run_request} ctx={ctx} report={report} applied={appliedFor(m.run_request.spec_version)} />}
               {m.stopped === 'ask_human' && <Badge asChild variant="warning" className="self-start"><a href={`#/${encodeURIComponent(job.id)}/approvals`}><Clock />Agent menunggu jawaban Anda · Buka Persetujuan</a></Badge>}
-              {m.stopped === 'request_run' && !m.run_request && <Badge asChild variant="agent" className="self-start"><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Agent meminta run · Konfirmasi di Alur</a></Badge>}
+              {m.stopped === 'request_run' && !m.run_request && <Badge asChild variant="agent" className="self-start"><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Agent meminta eksekusi · Konfirmasi di Alur</a></Badge>}
               {m.stopped === 'error' && <Badge variant="error" className="self-start"><CircleAlert />LLM gagal dipanggil.</Badge>}
             </div>
           </div>

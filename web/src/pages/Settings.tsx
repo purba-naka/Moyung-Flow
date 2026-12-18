@@ -107,7 +107,7 @@ export function SettingsPage() {
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {d.never_for_models.map((t) => <li key={t} className="flex items-center gap-2 font-mono text-xs text-t1"><ShieldOff className="size-3.5 text-error" />{t}</li>)}
           </ul>
-          <Callout tone="info" icon={Info} className="mt-3">Agent hanya bisa request_run; Anda yang menekan Run dan Approve.</Callout>
+          <Callout tone="info" icon={Info} className="mt-3">Agent hanya bisa meminta eksekusi (request_run); Anda yang menekan Jalankan dan Setujui.</Callout>
         </Section>
         <Section title="Sub-agent" bordered={false}>
           {Object.entries(d.subagents).map(([role, tools]) => (
@@ -116,7 +116,7 @@ export function SettingsPage() {
               <div className="py-1 pl-3 font-mono text-xs text-t2">{tools.join(', ')}</div>
             </details>
           ))}
-          <div className="mt-2 text-xs text-t3">Sub-agent tidak bisa spawn, tidak bisa ask_human, tidak bisa run.</div>
+          <div className="mt-2 text-xs text-t3">Sub-agent tidak bisa spawn, tidak bisa ask_human, tidak bisa menjalankan pipeline.</div>
         </Section>
       </SideBar>
     </div>

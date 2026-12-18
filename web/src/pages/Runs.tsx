@@ -58,7 +58,7 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
   return (
     <>
       <SideBar id="runs" label="riwayat eksekusi" title="Riwayat eksekusi" count={runs.length} railCount={runs.length} icon={History} defaultWidth="sm" defaultOpen={runs.length >= HISTORY_OPEN_FROM}>
-        {runs.length === 0 && <p className="m-0 px-4 py-3 text-xs text-t3">Belum ada run.</p>}
+        {runs.length === 0 && <p className="m-0 px-4 py-3 text-xs text-t3">Belum ada eksekusi.</p>}
         {runs.length > 0 && (
         <nav aria-label="Riwayat eksekusi">
           <ul className="m-0 flex list-none flex-col gap-1 px-2 pt-2">
@@ -82,7 +82,7 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
                   <span className="truncate font-mono text-xs text-t1">{s.ref ?? ''}</span>
                   {i === 0
                     ? <Badge variant="info" className="h-[18px] px-1.5 text-micro">terakhir</Badge>
-                    : <Tip content="Hanya ringkasan; detail lengkap disimpan untuk run terakhir"><FileClock className="size-3.5 text-t3" aria-label="ringkasan" /></Tip>}
+                    : <Tip content="Hanya ringkasan; detail lengkap disimpan untuk eksekusi terakhir"><FileClock className="size-3.5 text-t3" aria-label="ringkasan" /></Tip>}
                   <span className="ml-auto font-mono text-caption text-t3 tabular-nums">{fmtDur(s.seconds)}</span>
                 </span>
                 <RunStatusBadge view={level} className="relative mt-1 text-caption" />
@@ -112,7 +112,7 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
         {selected ? <SummaryView s={selected} job={job} onBack={() => setSelId(null)} />
           : last.loading && !last.data ? <Loading />
           : last.error ? <ErrorBox error={last.error} onRetry={last.reload} />
-          : !r ? <Empty center icon={History} title="Belum ada run">Simpan spec lalu tekan Jalankan di Alur. Run selalu menunggu konfirmasi Anda.</Empty>
+          : !r ? <Empty center icon={History} title="Belum ada eksekusi">Simpan spec lalu tekan Jalankan di Alur. Run selalu menunggu konfirmasi Anda.</Empty>
           : <FullReport r={r} text={last.data?.text ?? ''} ctx={{ job, gates, reload }} />}
       </section>
     </>
@@ -190,7 +190,7 @@ function FullReport({ r, text, ctx }: { r: RunReport; text: string; ctx: JobCtx 
       >
         <MetaLine items={[
           `spec ${r.ref}`, started && `mulai ${started}`, fmtDur(r.seconds),
-          <Tip content="Di Moyung Flow sebuah run hanya dimulai dari klik pengguna; agent dan folder pantauan hanya bisa meminta."><span tabIndex={0}>pemicu: manual</span></Tip>,
+          <Tip content="Di Moyung Flow sebuah eksekusi hanya dimulai dari klik pengguna; agent dan folder pantauan hanya bisa meminta."><span tabIndex={0}>pemicu: manual</span></Tip>,
           <span className="font-mono text-t3">sha {r.spec_sha256.slice(0, 8)}</span>,
           <span className="font-mono text-t3">moyung {r.engine_version}</span>,
         ]} />
@@ -333,7 +333,7 @@ function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; on
                 </TableBody>
               </Table>
             </div>
-          ) : <p className="m-0 text-xs text-t3">Ringkasan run ini tidak menyimpan baris per node.</p>}
+          ) : <p className="m-0 text-xs text-t3">Ringkasan eksekusi ini tidak menyimpan baris per node.</p>}
         </div>
         <div className="flex min-w-0 flex-col gap-2.5">
           <h2 className={OVERLINE}>Output</h2>

@@ -22,14 +22,16 @@
   --t2: #b7c2ce;
   --t3: #929fac;
 
-  /* Action: teal. --primary = text/icon/ring tone, --primary-fill = solid button background. */
-  --primary: #4bc6b1;
-  --primary-fill: #087565;
-  --primary-hover: #0a8573;
+  /* The one accent: active tab, links, focus ring, selection and the main button. Success is a
+     different hue (green) so a passed state never reads as "selected". --primary = text/icon/ring
+     tone, --primary-fill = solid button background. */
+  --primary: #7aa7ff;
+  --primary-fill: #2c5fd0;
+  --primary-hover: #3a6fe0;
   --on-primary: #ffffff;
-  --teal: var(--primary);
-  /* Links and informational accents. */
-  --link: #7aa7ff;
+  --link: var(--primary);
+  /* Data-type colour for numeric columns; not an accent. */
+  --teal: #4bc6b1;
 
   --success: #41c68c;
   --warning: #e5b454;
@@ -52,23 +54,26 @@
   --state-idle: var(--t3);
   --state-running: var(--link);
 
-  /* Lineage highlight (independent from status). */
-  --lineage-up: #7aa7ff;
-  --lineage-down: #4bc6b1;
   --edge-failed: var(--error);
 
   --node-bg: #171e26;
   --node-bg-hover: #1b232c;
 
   /* Type scale (px): 12 caption · 13 body · 14 emphasis · 16 title · 20 page title.
-     11px exists only for uppercase overline labels. */
-  --fs-micro: 11px;
+     Nothing is smaller than 12px; --fs-micro stays only as the name of the smallest step. */
+  --fs-micro: 12px;
   --fs-meta: 12px;
   --fs-body: 13px;
   --fs-title: 16px;
-  --track-label: 0.06em;
 
+  /* Canvas node: width and heights (keep the heights in sync with NODE_H in flowLayout.ts). */
   --node-w: 208px;
+  --node-h: 84px;
+  --node-h-compact: 32px;
+  --node-head-h: 30px;
+  --node-line-h: 22px;
+  --icon: 16px;
+  --icon-sm: 14px;
   --r-node: 6px;
 
   --sans: 'Inter Variable', Inter, system-ui, sans-serif;
@@ -122,10 +127,10 @@
   --t2: #435263;
   --t3: #5c6b7a;
 
-  --primary: #00796b;
-  --primary-fill: #00796b;
-  --primary-hover: #006457;
-  --link: #1d5bd8;
+  --primary: #1d5bd8;
+  --primary-fill: #1d5bd8;
+  --primary-hover: #174bb5;
+  --teal: #00796b;
 
   --success: #087a50;
   --warning: #8f5a00;
@@ -138,9 +143,6 @@
   --cat-output: #00796b;
   --cat-load: #4b6a85;
   --cat-ml: #9a5d0f;
-
-  --lineage-up: #1d5bd8;
-  --lineage-down: #00796b;
 
   --node-bg: #ffffff;
   --node-bg-hover: #fbfcfd;

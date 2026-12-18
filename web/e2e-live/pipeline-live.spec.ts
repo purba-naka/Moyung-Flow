@@ -151,7 +151,7 @@ test('a run requested by the model waits for the user and the button only works 
   const t = await lastTurn(request, id)
   expectHealthy(t)
   expect(t.stopped).toBe('request_run')
-  const banner = page.getByRole('region', { name: 'Permintaan run' })
+  const banner = page.getByRole('region', { name: 'Permintaan eksekusi' })
   await expect(banner).toBeVisible()
   await expect(banner.getByRole('button', { name: 'Jalankan' })).toBeDisabled()
   expect((await getJob(request, id)).runs).toHaveLength(0)

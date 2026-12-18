@@ -20,7 +20,7 @@ export function MlPanel({ job }: JobCtx) {
           <p className="m-0 text-xs text-t3">Hanya menyiapkan data, tanpa training. Bagian <code className="font-mono">ml</code> di spec membuat train, validation, dan test; preprocessing di-fit pada baris train saja.</p>
         </Section>
         <Section bordered={false} className="flex flex-col gap-3">
-          <Field label="Tabel" htmlFor="ml-table" hint="File CSV/Parquet/JSON, atau output run terakhir.">
+          <Field label="Tabel" htmlFor="ml-table" hint="File CSV/Parquet/JSON, atau output eksekusi terakhir.">
             <NativeSelect id="ml-table" className="font-mono" value={table} onChange={(e) => setTable(e.target.value)}>
               {tables.map(([v, l]) => <option key={v} value={v}>{v}  {l}</option>)}
             </NativeSelect>
