@@ -29,6 +29,12 @@ export const VERIFY_LABEL: Record<string, string> = {
   unexplained: 'Ada kolom angka sumber yang tidak muncul di output',
 }
 
+/** Short form for the one-line verification row; the long form is for when something is wrong. */
+export const VERIFY_SHORT: Record<string, string> = {
+  ok: 'terlacak ke output',
+  explained: 'dikecualikan dengan alasan',
+}
+
 export const VERIFY_ACTION: Record<string, string> = {
   unexplained: 'Load ke database ditolak sampai kolom ini masuk ke output atau dikecualikan dengan alasan.',
 }

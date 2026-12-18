@@ -11,7 +11,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Tip } from '@/components/tip'
 import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
-import { go, runBlockers, type JobCtx } from '../route'
+import { countDecisions, go, runBlockers, type JobCtx } from '../route'
 import { FlowNode, NodeActions, type NodeAction } from '../components/FlowNode'
 import { SideBar } from '../components/SideBar'
 import { FlowEdge } from '../components/FlowEdge'
@@ -237,7 +237,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const gateKey = runBlockers(allGates).map((g) => g.checkpoint).join('\n')
   const gates = useMemo(() => (gateKey ? gateKey.split('\n') : []), [gateKey])
   const last = job.runs.at(-1)
-  const summary = useMemo(() => ({ nodes: laid.nodes, waiting: gates.length, lastStatus: last?.status }), [laid.nodes, gates.length, last?.status])
+  const summary = useMemo(() => ({ nodes: laid.nodes, waiting: countDecisions(job, allGates) }), [laid.nodes, job, allGates])
   const onPaneClick = useCallback(() => { setSelected(null) }, [setSelected])
   const onViewportChange = useCallback((vp: Viewport) => { const l = vp.zoom < lodZoom(lite); setLod((p) => (p === l ? p : l)) }, [lite])
   const toggleMinimap = useCallback(() => setMinimap((m) => !m), [])
@@ -366,7 +366,6 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
               node={selNode}
               view={inspected ? idx?.view.get(inspected) : undefined}
               report={report}
-              lastRun={last}
               validation={validation}
               summary={summary}
               history={job.runs}

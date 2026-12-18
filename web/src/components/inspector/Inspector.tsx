@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/utils'
 import type { CheckResult, FlowNode as ApiNode, NodeInfo, RunReport, RunSummary } from '../../api'
-import { fmtDur, fmtNum } from '../../lib'
+import { fmtDur, fmtNum, fmtTime } from '../../lib'
 import { splitColumn } from '../../nodeSummary'
 import { Callout, Meta, Status, Tabs } from '../../ui'
 import { OVERLINE } from '../../uiStyle'
@@ -13,13 +13,14 @@ import { CATEGORY_LABEL, NodeIcon, STATUS_LABEL } from '../FlowNode'
 import { RUN_STATUS_LABEL } from '../../labels'
 import type { FlowNodeCategory, FlowNodeStatus, FlowNodeType } from '../FlowNode'
 import { NodeForm, type Step } from '../NodeForm'
+import { Fact, Facts } from './Facts'
 import { RunPanel } from './RunSummary'
 import { CopilotSlot } from '../copilot/slot'
 
 export type InspectorTab = 'detail' | 'copilot'
 export type InspectorSection = 'config' | 'run'
 
-export type FlowSummary = { nodes: FlowNodeType[]; waiting: number; lastStatus?: string }
+export type FlowSummary = { nodes: FlowNodeType[]; waiting: number }
 type Validation = { ok: boolean; text: string } | null
 
 const CAT_VAR: Record<FlowNodeCategory, string> = {
@@ -33,7 +34,6 @@ type Props = {
   /** The same node as drawn on the canvas: category, state and metrics already derived. */
   view?: FlowNodeType
   report: RunReport | null
-  lastRun?: RunSummary
   validation: Validation
   summary: FlowSummary
   /** Run history of the job (oldest first) for the overview when nothing is selected. */
@@ -98,7 +98,7 @@ export function Inspector(p: Props) {
               <Button variant="ghost" size="icon-sm" className="-mr-1.5 text-t3" aria-label="Batalkan pilihan node" onClick={p.onClose}><X /></Button>
             </div>
           ) : null}
-          {node ? <NodeDetail {...p} node={node} /> : <Overview summary={p.summary} validation={p.validation} history={p.history} jobId={p.jobId}><RunBody report={p.report} lastRun={p.lastRun} /></Overview>}
+          {node ? <NodeDetail {...p} node={node} /> : <Overview summary={p.summary} validation={p.validation} history={p.history} jobId={p.jobId}><RunBody report={p.report} /></Overview>}
         </div>
       </div>
     </CopilotSlot.Provider>
@@ -164,7 +164,7 @@ function NodeDetail(p: Props & { node: ApiNode }) {
       </Fold>
       {node.kind !== 'check' && <SchemaSection node={node} report={report} />}
       {node.kind !== 'check' && <ProfileSection node={node} report={report} checksOn={p.checksOn} />}
-      <Fold id="run" title="Eksekusi terakhir (pipeline)" wide defaultOpen={false} focus={focus} section="run"><RunBody report={report} lastRun={p.lastRun} /></Fold>
+      <Fold id="run" title="Eksekusi terakhir (pipeline)" wide defaultOpen={false} focus={focus} section="run"><RunBody report={report} /></Fold>
     </CardGrid>
   )
 }
@@ -223,49 +223,44 @@ function Overview({ summary, validation, history = [], jobId, children }: { summ
   const byCat = new Map<FlowNodeCategory, number>()
   for (const n of summary.nodes) { const c = n.data.category ?? 'step'; byCat.set(c, (byCat.get(c) ?? 0) + 1) }
   const failed = summary.nodes.filter((n) => n.data.status === 'failed' || n.data.status === 'blocked').length
+  const withResult = summary.nodes.filter((n) => !['idle', 'waiting', 'running'].includes(n.data.status ?? 'idle')).length
   const recent = history.slice(-5).reverse()
-  const stat = (v: ReactNode, l: string, tone?: string) => (
-    <div className="min-w-0"><b className={cn('block text-base leading-tight font-semibold tabular-nums', tone ?? 'text-t1')}>{v}</b><span className="text-caption text-t3">{l}</span></div>
-  )
   return (
-    <>
-      <section className="flex flex-col gap-4 px-4 py-4">
-        <p className="m-0 flex items-center gap-2 text-caption text-t3"><MousePointerClick className="size-3.5 flex-none" aria-hidden /><span><span className="font-medium text-t2">Pilih node</span> di kanvas untuk melihat konfigurasi, schema, dan hasil run.</span></p>
-        {summary.nodes.length > 0 && (
-          <div className="flex flex-col gap-3">
-            <h3 className={OVERLINE}>Ringkasan pipeline</h3>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-              {stat(summary.nodes.length, 'node')}
-              {stat(summary.nodes.filter((n) => !['idle', 'waiting', 'running'].includes(n.data.status ?? 'idle')).length, 'node punya hasil')}
-              {stat(failed, 'gagal / dilewati', failed ? 'text-error' : undefined)}
-              {stat(summary.waiting, 'persetujuan tertunda', summary.waiting ? 'text-warning' : undefined)}
-              {stat(summary.lastStatus ? (RUN_STATUS_LABEL[summary.lastStatus] ?? summary.lastStatus) : '-', 'eksekusi terakhir')}
-            </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-1 text-caption text-t2">
-              {[...byCat].map(([c, n]) => (
-                <span key={c} className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: CAT_VAR[c] }} aria-hidden />{n} {CATEGORY_LABEL[c].toLowerCase()}</span>
-              ))}
-            </div>
-          </div>
-        )}
-        {validation && <Callout tone={validation.ok ? 'success' : 'error'} className="w-full text-left"><pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{validation.text}</pre></Callout>}
-        {recent.length > 0 && (
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center"><h3 className={OVERLINE}>Riwayat eksekusi</h3>{jobId && <a href={`#/${encodeURIComponent(jobId)}/runs`} className="tap ml-auto inline-flex items-center justify-end text-caption">Semua</a>}</div>
-            <ul className="m-0 flex list-none flex-col p-0">
-              {recent.map((r, k) => (
-                <li key={k} className="flex items-center gap-2 py-1 text-caption">
-                  <Status s={r.status === 'ok' ? 'ok' : r.status === 'failed' ? 'failed' : 'partial'}>{r.ref ?? '-'}</Status>
-                  <span className="text-t3">{r.status}</span>
-                  <span className="ml-auto font-mono text-t3 tabular-nums">{fmtDur(r.seconds)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
-      <CardGrid><Fold id="run" title="Eksekusi terakhir (pipeline)" wide>{children}</Fold></CardGrid>
-    </>
+    <section className="flex flex-col gap-5 px-4 py-4">
+      <p className="m-0 flex items-center gap-2 text-caption text-t3"><MousePointerClick className="size-3.5 flex-none" aria-hidden /><span><span className="font-medium text-t2">Pilih node</span> di kanvas untuk melihat konfigurasi, skema, dan hasil eksekusi.</span></p>
+      {summary.nodes.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h3 className={OVERLINE}>Ringkasan</h3>
+          <Facts label="Ringkasan pipeline">
+            <Fact k="Node">{summary.nodes.length}</Fact>
+            <Fact k="Punya hasil">{withResult}</Fact>
+            <Fact k="Jenis" stack>{[...byCat].map(([c, n]) => `${n} ${CATEGORY_LABEL[c].toLowerCase()}`).join(' · ')}</Fact>
+            {failed > 0 && <Fact k="Gagal / dilewati" tone="error">{failed}</Fact>}
+            {summary.waiting > 0 && <Fact k="Persetujuan tertunda" tone="warn">{summary.waiting}</Fact>}
+          </Facts>
+        </div>
+      )}
+      <div className="flex flex-col gap-2">
+        <h3 className={OVERLINE}>Eksekusi</h3>
+        {children}
+      </div>
+      {validation && <Callout tone={validation.ok ? 'success' : 'error'} className="w-full text-left"><pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{validation.text}</pre></Callout>}
+      {recent.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center"><h3 className={OVERLINE}>Riwayat eksekusi</h3>{jobId && <a href={`#/${encodeURIComponent(jobId)}/runs`} className="tap ml-auto inline-flex items-center justify-end text-caption">Semua</a>}</div>
+          <ul className="m-0 flex list-none flex-col p-0" aria-label="Riwayat eksekusi terakhir">
+            {recent.map((r, k) => (
+              <li key={k} className="grid grid-cols-[auto_1fr_auto_auto] items-baseline gap-3 border-t border-border/60 py-1.5 text-body first:border-t-0 first:pt-0">
+                <span className="font-mono text-t1">{r.ref ?? '-'}</span>
+                <span className="min-w-0 truncate text-t3">{fmtTime(r.at)}</span>
+                <span className="font-mono text-t3 tabular-nums">{fmtDur(r.seconds)}</span>
+                <Status s={r.status === 'ok' ? 'ok' : r.status === 'failed' ? 'failed' : 'partial'}>{RUN_STATUS_LABEL[r.status] ?? r.status}</Status>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -341,7 +336,7 @@ function ProfileSection({ node, report, checksOn }: { node: ApiNode; report: Run
   )
 }
 
-function RunBody({ report, lastRun }: { report: RunReport | null; lastRun?: RunSummary }) {
-  if (!report) return <p className="m-0 text-xs text-t3">Belum ada run.</p>
-  return <RunPanel report={report} lastRun={lastRun} />
+function RunBody({ report }: { report: RunReport | null }) {
+  if (!report) return <p className="m-0 text-xs text-t3">Belum ada eksekusi.</p>
+  return <RunPanel report={report} />
 }

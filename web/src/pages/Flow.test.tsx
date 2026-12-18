@@ -200,12 +200,39 @@ describe('FlowPage inspector', () => {
     await screen.findByLabelText(/rkap/)
     expect(screen.getByRole('tab', { name: 'Detail' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText('Pilih node')).toBeInTheDocument()
-    const stat = (l: string) => screen.getByText(l).previousElementSibling?.textContent
-    expect(stat('node')).toBe('4')
-    expect(stat('persetujuan tertunda')).toBe('1')
-    expect(stat('gagal / dilewati')).toBe('2')
-    expect(stat('eksekusi terakhir')).toBe('Berhasil')
-    expect(screen.getByText('1 sumber')).toBeInTheDocument()
+    const fact = (l: string) => screen.getByText(l, { selector: 'dt' }).nextElementSibling?.textContent
+    expect(fact('Node')).toBe('4')
+    expect(fact('Persetujuan tertunda')).toBe('1')
+    expect(fact('Gagal / dilewati')).toBe('2')
+    expect(fact('Jenis')).toMatch(/1 sumber/)
+    // The outcome of the last run lives in the toolbar once; the panel does not say it again.
+    expect(screen.queryByText('eksekusi terakhir')).toBeNull()
+    expect(await screen.findByLabelText('Hasil eksekusi')).toBeInTheDocument()
+  })
+
+  it('zero counts are not listed: no "gagal" or "persetujuan tertunda" row when there is nothing', async () => {
+    setup(job(), [], routes({ extra: [{ path: '/api/jobs/rkap/runs/last', body: { report: { ...REPORT, status: 'ok', blocked: {}, checks: [{ ...REPORT.checks[0], passed: true, bad_rows: 0 }] }, text: '' } }] }))
+    await screen.findByLabelText(/rkap/)
+    await waitFor(() => expect(screen.getByLabelText('Ringkasan pipeline')).toBeInTheDocument())
+    expect(screen.queryByText('Persetujuan tertunda')).toBeNull()
+    expect(screen.queryByText('Gagal / dilewati')).toBeNull()
+  })
+
+  it('"Persetujuan tertunda" counts what the Persetujuan tab badge counts: gates, questions and run requests', async () => {
+    const gate: Gate = { checkpoint: 'before_load', mode: 'required', blocking: true, reason: '', ref: 'v3', blocks: 'load', approval: null }
+    setup(job({ pending: [{ id: 'q1', kind: 'confirm', question: 'Lanjut?', options: [], ref: null }] }), [gate])
+    await screen.findByLabelText(/rkap/)
+    expect((await screen.findByText('Persetujuan tertunda', { selector: 'dt' })).nextElementSibling?.textContent).toBe('2')
+  })
+
+  it('run history lists version, time, duration and status', async () => {
+    setup()
+    await screen.findByLabelText(/rkap/)
+    const row = within(screen.getByRole('list', { name: 'Riwayat eksekusi terakhir' })).getAllByRole('listitem')[0]
+    expect(within(row).getByText('v3')).toBeInTheDocument()
+    expect(within(row).getByText(/^1,5/)).toBeInTheDocument()
+    expect(within(row).getByText('Berhasil')).toBeInTheDocument()
+    expect(row.textContent).toMatch(/\d{2}/)
   })
 
   it('clicking a step shows run stats, schema and an editable form that saves through PATCH spec', async () => {
@@ -509,7 +536,7 @@ describe('FlowPage redesign', () => {
     setup()
     await screen.findByLabelText(/rkap/)
     expect(screen.getByText('Pilih node')).toBeInTheDocument()
-    expect(screen.getByText('Eksekusi terakhir (pipeline)')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Eksekusi' })).toBeInTheDocument()
     expect(screen.queryByText('Konfigurasi')).toBeNull()
   })
 
