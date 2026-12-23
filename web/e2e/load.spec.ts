@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { API, LOAD_SPEC, approve, gates, getJob, goJob, jobId, jobWithSpec, runAndWait } from './helpers'
+import { API, LOAD_SPEC, approve, gates, getJob, goJob, jobId, jobWithSpec, openDecision, runAndWait } from './helpers'
 
 const PLAN = { platform: 'snowflake', output: 'all_out', database: 'DB', schema: 'S', stage: '@st', existing_columns: [] }
 
@@ -23,10 +23,11 @@ test('load plan is refused before before_load approval, then SQL is planned and 
 
   await checkRow.getByRole('link', { name: 'Setujui' }).click()
   await expect(page).toHaveURL(new RegExp(`#/${id}/approvals$`))
-  await page.getByRole('option').filter({ hasText: 'Persetujuan pemuatan data' }).click()
-  await page.getByRole('button', { name: 'Setujui v1' }).click()
+  const item = await openDecision(page, 'Izinkan pemuatan data')
+  await expect(item).toContainText('T_ALL')
+  await item.getByRole('button', { name: 'Setujui v1' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Setujui v1' }).click()
-  await expect(page.getByRole('option').filter({ hasText: 'Persetujuan pemuatan data' })).toHaveCount(0)
+  await expect(item).toHaveCount(0)
 
   await page.getByRole('link', { name: 'Muat & ML' }).click()
   await page.getByLabel('Database').fill('DB')

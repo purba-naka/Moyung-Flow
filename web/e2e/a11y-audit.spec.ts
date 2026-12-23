@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { approveBlocking, jobId, jobWithSpec, runAndWait } from './helpers'
+import { SIMPLE_SPEC, approveBlocking, jobId, jobWithSpec, runAndWait, saveSpec } from './helpers'
 
 /**
  * Dependency-free accessibility audit of the rendered app in both themes: every control has an
@@ -89,8 +89,13 @@ for (const theme of ['light', 'dark'] as const) {
     await jobWithSpec(request, id)
     await approveBlocking(request, id)
     await runAndWait(request, id)
+    // A second project with a changed version waiting: Persetujuan shows the comparison only then.
+    const waiting = `${id.slice(0, 60)}-w`
+    await jobWithSpec(request, waiting)
+    await approveBlocking(request, waiting)
+    await saveSpec(request, waiting, { ...SIMPLE_SPEC, checks: {}, steps: [{ id: 'big', node: 'filter', inputs: ['sales'], config: { where: '"Qty" > 2' } }, { id: 'urut', node: 'sort', inputs: ['big'], config: { by: ['Qty'] } }] })
     await page.addInitScript((t) => localStorage.setItem('mf-theme', t), theme)
-    const pages = ['/', '/#/settings', ...['flow', 'discovery', 'runs', 'approvals', 'knowledge', 'automation', 'load'].map((t) => `/#/${id}/${t}`)]
+    const pages = ['/', '/#/settings', ...['flow', 'discovery', 'runs', 'approvals', 'knowledge', 'automation', 'load'].map((t) => `/#/${id}/${t}`), `/#/${waiting}/approvals`]
     const all: string[] = []
     for (const url of pages) {
       await page.goto(url)

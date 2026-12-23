@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import {
   API, LOAD_SPEC, MESSY_XLSX, PARTIAL_SPEC, SALES_CSV, SALES_EXTRA_CSV, SIMPLE_SPEC,
   approve, approveBlocking, collectErrors, createJob, gates, getJob, goJob, jobId, jobWithSpec, makeXlsx,
-  node, openHistory, runAndWait, type Spec, CHECKPOINT_TITLE } from './helpers'
+  node, openHistory, runAndWait, type Spec, CHECKPOINT_TASK, openDecision } from './helpers'
 
 /** Each test is one person with one goal, doing it through the screen the way they would.
  * Setup that is not the point of the story (an earlier month's run, say) comes from the API. */
@@ -36,9 +36,8 @@ async function saveSpecViaUi(page: Page, spec: Spec, version: number, note = 'da
 
 async function approveInUi(page: Page, version: number, checkpoint = 'after_propose_datasets') {
   await tab(page, 'Persetujuan').click()
-  const item = page.getByRole('option').filter({ hasText: CHECKPOINT_TITLE[checkpoint] ?? checkpoint })
-  await item.click()
-  await page.getByRole('button', { name: `Setujui v${version}` }).click()
+  const item = await openDecision(page, CHECKPOINT_TASK[checkpoint] ?? checkpoint)
+  await item.getByRole('button', { name: `Setujui v${version}` }).click()
   await expect(item).toHaveCount(0)
 }
 
@@ -236,9 +235,9 @@ test('teaching the system: business terms, an agent question and the answer end 
     await chat(page, 'tanya satuannya dong')
     await expect(page.getByRole('link', { name: 'Agent menunggu jawaban Anda · Buka Persetujuan' })).toBeVisible({ timeout: 15_000 })
     await tab(page, 'Persetujuan').click()
-    await page.getByRole('option').filter({ hasText: 'Satuan qty?' }).click()
+    await openDecision(page, 'Satuan qty?')
     await page.getByRole('button', { name: 'ton', exact: true }).click()
-    await expect(page.getByRole('option').filter({ hasText: 'Satuan qty?' })).toHaveCount(0)
+    await expect(page.getByRole('article', { name: 'Satuan qty?' })).toHaveCount(0)
   })
 
   await test.step('finds the answer logged read only, and everything survives a reload', async () => {
@@ -274,12 +273,11 @@ test('monthly routine: next month arrives with a new column, user reviews the dr
 
   await test.step('reads the column diff and approves it', async () => {
     const drift = (await gates(request, id)).find((g) => g.checkpoint === 'on_rebind_drift')!
-    await page.getByRole('option').filter({ hasText: 'Perubahan struktur sumber' }).click()
-    await expect(page.getByRole('heading', { name: 'Perubahan struktur sumber' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Terima perubahan struktur sumber?' })).toBeVisible()
     await expect(page.getByText('columns added: Extra', { exact: false }).first()).toBeVisible()
     await page.getByRole('button', { name: `Setujui ${drift.ref}` }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: `Setujui ${drift.ref}` }).click()
-    await expect(page.getByRole('option').filter({ hasText: 'Perubahan struktur sumber' })).toHaveCount(0)
+    await expect(page.getByRole('article', { name: 'Terima perubahan struktur sumber?' })).toHaveCount(0)
   })
 
   await test.step('runs again and the history now has two runs', async () => {
@@ -354,8 +352,7 @@ test('data engineer: output with a load target is approved, planned as SQL and r
 
   await test.step('approves before_load, then plans for Snowflake', async () => {
     await page.getByText('before_load', { exact: true }).locator('xpath=ancestor::div[3]').getByRole('link', { name: 'Setujui' }).click()
-    await page.getByRole('option').filter({ hasText: 'Persetujuan pemuatan data' }).click()
-    await page.getByRole('button', { name: 'Setujui v1' }).click()
+    await (await openDecision(page, 'Izinkan pemuatan data')).getByRole('button', { name: 'Setujui v1' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Setujui v1' }).click()
     await tab(page, 'Muat').click()
     await page.getByLabel('Database').fill('DB')

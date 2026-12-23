@@ -117,6 +117,7 @@ Kirim        | Alur: data panel under the canvas
 | Alur | `FlowNode/`, `FlowEdge`, `flow/DataDock`, `flow/CanvasBar`, `flow/NodeSearch`, `flow/StepList`, `flow/EmptyPipeline`, `flow/useCanvasGraph`, `flow/fitView`, `inspector/Inspector`, `flow/JsonEditor` |
 | Eksekusi | `runs/RunLedger` (model: `runLedger.ts`), `runs/NoticePanel`, `runs/RunLog`, comparison in `pages/Runs.tsx` |
 | Proyek | `pages/Projects.tsx` |
+| Persetujuan | `pages/Approvals.tsx`, `approvals/DecisionCard`, `approvals/reviews`, `approvals/SpecEvidence`, `approvals/SampleRows`, `approvals/ChangeFlow` (model: `specChanges.ts`, wording: `plainSpec.ts`) |
 | Data | `discovery/DataGrid` (`dense` for low panels), `discovery/Quality`, `ProfileTable`, `discovery/MapView`, `discovery/Files` |
 | Output | `load/OutputsPanel`, `load/LoadPanel`, `load/MlPanel` |
 
@@ -180,7 +181,30 @@ Anda**, **Beres** or **Belum dijalankan**. A row shows the actual files in and o
 counts of them. Each need (a failed run, a failed check, a waiting decision) is a line under the
 project with a link to the page where it is dealt with. There are no metric tiles.
 
-## 11. Interaction and keyboard
+## 11. The decisions (Persetujuan)
+
+Nobody can approve what they cannot see, so evidence comes before the button. Decisions are listed in
+working order: what holds the run, questions, the run, the load. **One is open at a time** (`DecisionCard`),
+the first unless another is picked; the rest are a title and one line. Answering opens the next and moves the
+focus there, so there is one main button on the screen.
+
+* A title asks for something ("Setujui dataset v3?"); the line under it says what it is about ("2 langkah dan
+  1 output baru").
+* Each change is a sentence anyone can read (`plainSpec.ts`). A changed setting also shows its old value. The
+  rule exactly as written in the spec opens under the sentence, with every setting; no change may be hidden.
+  A new step type needs a sentence there; until then it falls back to its technical name.
+* The small flow draws the changed parts and their direct neighbours.
+* **Lihat data** loads a few rows of the tables that feed the changes, from the last run, only when asked.
+* **Minta perbaikan** is the other answer: the note goes to the Co-pilot on Alur as a draft the person sends.
+  It approves nothing and is not recorded, because the server can only record approvals.
+* Say a thing once. Risk is mentioned only when high; its effects are in the confirmation.
+* Two gates on the same version show the changes once; the second refers to the first.
+* From 1200px of page width (laptops too), past decisions move to a column on the right; when a decision
+  itself has 1400px for its evidence, the flow sits beside the changes. Text lines never stretch to fill a
+  wide monitor.
+* **Keputusan sebelumnya** lists the latest approval of each kind, which is all the server keeps.
+
+## 12. Interaction and keyboard
 
 | Key | Action | Scope |
 |---|---|---|
@@ -194,7 +218,7 @@ project with a link to the page where it is dealt with. There are no metric tile
 Single-key shortcuts never fire while typing, with modifiers, or inside dialogs (`useKey`). Dirty forms
 (node configuration, JSON editor, Pengetahuan) ask before being discarded.
 
-## 12. Accessibility
+## 13. Accessibility
 
 Target WCAG 2.2 AA: landmarks, named controls, labelled fields, visible focus, `aria-current` for
 navigation, live regions, a list alternative to the canvas (**Daftar langkah**), reduced motion.
@@ -202,7 +226,7 @@ navigation, live regions, a list alternative to the canvas (**Daftar langkah**),
 and includes a self-test. Automated checks do not prove compliance; manual screen-reader passes are
 still needed.
 
-## 13. Responsive
+## 14. Responsive
 
 | Width | Behaviour |
 |---|---|

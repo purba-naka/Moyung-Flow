@@ -41,7 +41,7 @@ export const VERIFY_ACTION: Record<string, string> = {
 
 /** Header label of a transformation node, by its kind. Unknown kinds show their own name. */
 export const KIND_LABEL: Record<string, string> = {
-  filter: 'Saring', group_by: 'Kelompok', aggregate: 'Agregat', join: 'Gabung', union: 'Union', unpivot: 'Unpivot',
+  filter: 'Saring', derive: 'Hitung', group_by: 'Kelompok', aggregate: 'Agregat', join: 'Gabung', union: 'Union', unpivot: 'Unpivot',
   pivot: 'Pivot', select: 'Pilih kolom', rename: 'Ganti nama', sort: 'Urut', fill_down: 'Isi ke bawah', drop_rows: 'Buang baris',
 }
 

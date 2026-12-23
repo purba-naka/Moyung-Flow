@@ -12,6 +12,7 @@ import { countDecisions, go, runBlockers, type JobCtx } from '../route'
 import { buildSuggestionPatch, describeNotice, suggestionLabel } from '../runModel'
 import { clearSuggestion, peekSuggestion } from '../suggest'
 import { setCopilotSelection } from '../selection'
+import { takeFixRequest } from '../fixRequest'
 import { lodZoom, useLite, virtualizeAbove } from '../deviceTuning'
 import { toast, toastError, useAsync, useKey, useNarrow, useRun } from '../lib'
 import { layout } from '../flowLayout'
@@ -91,6 +92,13 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const narrow = useNarrow()
   const [view, setView] = useState<'diagram' | 'list'>(() => (narrow ? 'list' : 'diagram'))
   const [seed, setSeed] = useState<{ text: string; n: number } | null>(null)
+  // Runs again each time this kept page is shown, so a request made meanwhile on Persetujuan is picked up.
+  useEffect(() => {
+    const text = takeFixRequest(job.id)
+    if (!text) return
+    setSeed((x) => ({ text, n: (x?.n ?? 0) + 1 }))
+    openCopilot()
+  }, [job.id, openCopilot])
   const [density, setDensity] = useState<FlowNodeDensity>(() => (localStorage.getItem('flow-density') === 'compact' ? 'compact' : 'detailed'))
   useEffect(() => { localStorage.setItem('flow-density', density) }, [density])
   const [editing, setEditing] = useState(false)

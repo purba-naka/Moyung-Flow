@@ -159,6 +159,21 @@ export async function openHistory(page: Page) {
 }
 
 /** Primary labels of checkpoints in the Persetujuan list (ids live in Detail teknis). */
+/** The card of a waiting decision, opened when it was folded. */
+export async function openDecision(page: Page, name: string | RegExp) {
+  const card = page.getByRole('article', { name })
+  const toggle = card.getByRole('heading', { level: 2 }).getByRole('button')
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  return card
+}
+
+/** The same decisions as the cards on Persetujuan ask for them. */
+export const CHECKPOINT_TASK: Record<string, string> = {
+  after_propose_datasets: 'Setujui dataset', after_spec: 'Setujui pipeline', on_rebind_drift: 'Terima perubahan struktur sumber?',
+  after_run: 'Pakai hasil eksekusi terakhir?', before_load: 'Izinkan pemuatan data', accept_exclusions: 'Setujui kolom yang tidak dipakai?',
+}
+
 export const CHECKPOINT_TITLE: Record<string, string> = {
   after_propose_datasets: 'Persetujuan dataset', after_spec: 'Persetujuan spesifikasi pipeline', on_rebind_drift: 'Perubahan struktur sumber',
   after_run: 'Pemeriksaan hasil eksekusi', before_load: 'Persetujuan pemuatan data', accept_exclusions: 'Persetujuan pengecualian kolom',
