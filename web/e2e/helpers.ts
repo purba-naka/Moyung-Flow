@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
+import { expect, type APIRequestContext, type Page, type TestInfo, type Locator } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -177,4 +177,9 @@ export const CHECKPOINT_TASK: Record<string, string> = {
 export const CHECKPOINT_TITLE: Record<string, string> = {
   after_propose_datasets: 'Persetujuan dataset', after_spec: 'Persetujuan spesifikasi pipeline', on_rebind_drift: 'Perubahan struktur sumber',
   after_run: 'Pemeriksaan hasil eksekusi', before_load: 'Persetujuan pemuatan data', accept_exclusions: 'Persetujuan pengecualian kolom',
+}
+
+/** Something that slides in has to stand still before it is measured or grabbed. */
+export async function settled(l: Locator) {
+  await l.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished.catch(() => {}))))
 }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { approveBlocking, goJob, jobWithSpec, jobId, node, runAndWait } from './helpers'
+import { approveBlocking, goJob, jobWithSpec, jobId, node, runAndWait, settled } from './helpers'
 
 test('panel kanan bisa di-resize, node tidak berkedip saat digeser', async ({ page, request }, info) => {
   const id = jobId(info)
@@ -8,6 +8,7 @@ test('panel kanan bisa di-resize, node tidak berkedip saat digeser', async ({ pa
   const side = page.getByRole('complementary', { name: 'Panel samping' })
   await expect(side).toHaveCount(0)
   await page.getByRole('button', { name: 'Co-pilot', exact: true }).click()
+  await settled(side)
   const w0 = (await side.boundingBox())!.width
 
   const grip = page.getByRole('separator', { name: 'Ubah lebar panel samping' })
@@ -20,6 +21,7 @@ test('panel kanan bisa di-resize, node tidak berkedip saat digeser', async ({ pa
   expect(w1).toBeGreaterThan(w0 + 80)
   await page.reload()
   await page.getByRole('button', { name: 'Co-pilot', exact: true }).click()
+  await settled(side)
   expect((await page.getByRole('complementary', { name: 'Panel samping' }).boundingBox())!.width).toBeCloseTo(w1, 0)
 
   await grip.focus()
