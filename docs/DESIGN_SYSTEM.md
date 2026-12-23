@@ -118,6 +118,7 @@ Kirim        | Alur: data panel under the canvas
 | Eksekusi | `runs/RunLedger` (model: `runLedger.ts`), `runs/NoticePanel`, `runs/RunLog`, comparison in `pages/Runs.tsx` |
 | Proyek | `pages/Projects.tsx` |
 | Persetujuan | `pages/Approvals.tsx`, `approvals/DecisionCard`, `approvals/reviews`, `approvals/SpecEvidence`, `approvals/SampleRows`, `approvals/ChangeFlow` (model: `specChanges.ts`, wording: `plainSpec.ts`) |
+| Eksplorasi | `pages/Discovery.tsx`, `explore/SourceGrid`, `explore/ColumnShape`, `explore/ColumnPanel`, `explore/RepairNotice`, `explore/FileDetails` (model: `columnFacts.ts`) |
 | Data | `discovery/DataGrid` (`dense` for low panels), `discovery/Quality`, `ProfileTable`, `discovery/MapView`, `discovery/Files` |
 | Output | `load/OutputsPanel`, `load/LoadPanel`, `load/MlPanel` |
 
@@ -204,7 +205,26 @@ focus there, so there is one main button on the screen.
   wide monitor.
 * **Keputusan sebelumnya** lists the latest approval of each kind, which is all the server keeps.
 
-## 12. Interaction and keyboard
+## 12. The file (Eksplorasi)
+
+Two questions: was this file read correctly, and what is in it. The answer is one line under the file name;
+the rows follow at once. There are no tabs.
+
+* **Verdict**: "Tidak ada yang perlu dicek", or each problem as a link to the rows it is about. Problems also
+  mark their column.
+* **Table** (`explore/SourceGrid`, TanStack Table): a heading shows type, name, the shape of the column and how
+  much is empty. Few columns share a wide screen; many keep their width and scroll. Columns can be resized,
+  kept on the left and hidden. Row numbers are the real ones, also in a filtered view.
+* **Column panel** (`explore/ColumnPanel`): opened by a heading. Every bar and value can be clicked to see its
+  rows; the active filter is named above the table and has one button to undo it.
+* **Workbooks** open on the first table found; sheet and table are chosen by name, never typed.
+* **Misread CSV** (`explore/RepairNotice`, server: `repair.py`): title rows read as headings, and numbers read
+  as text. The notice shows the corrected table from the real engine, every row it drops and every value it
+  empties. Accepting it makes a spec version that waits for approval; the file is not touched. When a file
+  does not settle how its numbers are written ("1.250"), nothing is offered.
+* **Rincian** holds what only a pipeline author needs (delimiter, source JSON, workbook map).
+
+## 13. Interaction and keyboard
 
 | Key | Action | Scope |
 |---|---|---|
@@ -218,7 +238,7 @@ focus there, so there is one main button on the screen.
 Single-key shortcuts never fire while typing, with modifiers, or inside dialogs (`useKey`). Dirty forms
 (node configuration, JSON editor, Pengetahuan) ask before being discarded.
 
-## 13. Accessibility
+## 14. Accessibility
 
 Target WCAG 2.2 AA: landmarks, named controls, labelled fields, visible focus, `aria-current` for
 navigation, live regions, a list alternative to the canvas (**Daftar langkah**), reduced motion.
@@ -226,7 +246,7 @@ navigation, live regions, a list alternative to the canvas (**Daftar langkah**),
 and includes a self-test. Automated checks do not prove compliance; manual screen-reader passes are
 still needed.
 
-## 14. Responsive
+## 15. Responsive
 
 | Width | Behaviour |
 |---|---|

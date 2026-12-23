@@ -43,6 +43,23 @@ export interface ColumnProfile {
   min?: number | string; max?: number | string; mean?: number; median?: number; std?: number
   q25?: number; q75?: number; outliers?: number; top?: [string, number][]; len_min?: number; len_max?: number
   non_finite?: number; distinct_folded?: number
+  /** Rows in equal steps from min to max; numbers and dates only. */
+  bins?: number[]
+}
+export interface FileRows {
+  columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]
+  /** Place of each row in the table, from 1. */
+  positions: number[]; matched: number; total: number
+}
+export interface FileTables {
+  sheets: { id: string; name: string; hidden: boolean }[]; sheet: string | null
+  tables: { ref: string; range: string; rows: number; columns: number }[]
+}
+/** A CSV that was misread, and the table after the fix, computed by the engine. */
+export interface Repair {
+  read_as: string[]; header: string[] | null; dropped: string[]; decimal: ',' | '.' | null
+  numbers: { name: string; lost: [string, number][]; lost_total: number }[]
+  columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]; total: number
 }
 export interface OutputSample {
   output: string; format: string; columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]
@@ -277,6 +294,13 @@ export const api = {
   gates: (id: string) => call<{ gates: Gate[]; errors: string[] }>('GET', `${j(id)}/gates`),
   profile: (id: string, file: string, ref = '') =>
     call<Profile>('GET', `${j(id)}/profile?file=${encodeURIComponent(file)}&ref=${encodeURIComponent(ref)}`),
+  fileTables: (id: string, file: string, sheet = '') => call<FileTables>('GET', `${j(id)}/files/${file}/tables${sheet ? `?sheet=${encodeURIComponent(sheet)}` : ''}`),
+  fileRows: (id: string, file: string, q: { ref: string; strategy: string; n: number; column?: string; where?: string }) => {
+    const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
+    return call<FileRows>('GET', `${j(id)}/files/${file}/rows?${p}`)
+  },
+  fileRepair: (id: string, file: string) => call<{ found: Repair | null }>('GET', `${j(id)}/files/${file}/repair`),
+  applyRepair: (id: string, file: string) => call<ToolResult>('POST', `${j(id)}/files/${file}/repair`),
   /** Rows of a source or step, computed again from the last run; nothing in the project changes. */
   tableSample: (id: string, name: string, n = 50) => call<TableSample>('GET', `${j(id)}/tables/${encodeURIComponent(name)}/sample?n=${n}`),
   outputSample: (id: string, name: string, q: { strategy?: string; n?: number; column?: string; where?: string } = {}) => {

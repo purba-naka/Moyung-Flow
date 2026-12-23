@@ -54,11 +54,8 @@ test('first-time user: create project, explore data, build a pipeline, get block
 
   await test.step('inspects the file: map, profile, sample rows', async () => {
     await expect(page.getByText('Qty', { exact: true }).first()).toBeVisible()
-    await page.getByRole('tab', { name: 'Profil' }).click()
-    const qty = page.getByRole('row').filter({ hasText: 'Qty' })
-    await expect(qty.getByText('BIGINT')).toBeVisible()
-    await expect(qty.getByText('0%')).toBeVisible()
-    await page.getByRole('tab', { name: 'Data', exact: true }).click()
+    await page.getByRole('button', { name: 'Kolom Qty' }).click()
+    await expect(page.getByRole('complementary', { name: 'Ringkasan kolom' })).toContainText('Kosong0 baris')
     await expect(page.getByText('pen', { exact: true }).first()).toBeVisible()
     await expect(page.getByText('pad', { exact: true }).first()).toBeVisible()
   })

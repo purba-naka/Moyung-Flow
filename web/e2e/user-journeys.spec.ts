@@ -58,25 +58,23 @@ test('Excel analyst: messy workbook with a title row and a Total row is mapped, 
     await goJob(page, id, 'discovery')
     await uploadViaUi(page, 'produksi.xlsx', makeXlsx(MESSY_XLSX), 'produksi', 'application/octet-stream')
     await expect(page.getByRole('heading', { name: 'produksi.xlsx', level: 1 })).toBeVisible()
-    await expect(page.getByText(/F1\.S1\|Produksi\|A1:D7/)).toBeVisible({ timeout: 15_000 })
   })
 
-  await test.step('enters the region and profiles it', async () => {
-    await page.getByLabel('Region untuk Data dan Profil').fill('F1.S1.R1')
-    await page.getByRole('tab', { name: 'Profil' }).click()
-    await expect(page.getByRole('row').filter({ hasText: 'Pabrik' })).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByRole('row').filter({ hasText: 'Jan' })).toBeVisible()
+  await test.step('the table under the title is found without typing anything', async () => {
+    await expect(page.getByRole('table', { name: 'Isi produksi.xlsx' })).toContainText('Urea', { timeout: 15_000 })
+    await expect(page.getByRole('button', { name: /sepertinya baris total/ })).toBeVisible()
   })
 
   await test.step('reads the sample and sees the real header, not the title line', async () => {
-    await page.getByRole('tab', { name: 'Data', exact: true }).click()
     for (const h of ['Pabrik', 'Produk', 'Jan', 'Feb']) await expect(page.getByText(h, { exact: true }).first()).toBeVisible()
     await expect(page.getByText('LAPORAN PRODUKSI 2026')).toHaveCount(0)
   })
 
   await test.step('looks at the dataset proposal for the workbook', async () => {
-    await page.getByRole('tab', { name: 'Usulan dataset' }).click()
+    await page.getByRole('button', { name: 'Rincian' }).click()
+    await expect(page.getByRole('dialog', { name: 'Rincian produksi.xlsx' })).toContainText('Usulan dataset')
     await expect(page.getByRole('alert').filter({ hasText: /./ })).toHaveCount(0)
+    await page.keyboard.press('Escape')
   })
 
   await test.step('writes a spec that drops the Total row', async () => {
@@ -395,17 +393,15 @@ test('clumsy newcomer: wrong file types, a bad project name and a typo, and stil
 
   await test.step('uploads a Latin-1 csv and gets a readable message instead of a crash', async () => {
     await uploadViaUi(page, 'latin.csv', Buffer.from('Item,Qty\ncaf\xe9,2\n', 'latin1'), 'latin')
-    await page.getByRole('button', { name: /latin\.csv/ }).click()
     await expect(page.getByRole('alert').filter({ hasText: 'UTF-8' }).first()).toBeVisible()
     await expect(nav(page)).toBeVisible()
   })
 
   await test.step('finally uploads the right file and keeps going', async () => {
     await uploadViaUi(page, 'sales.csv', SALES_CSV, 'sales')
-    await page.getByRole('button', { name: /sales\.csv/ }).click()
     await expect(page.getByRole('heading', { name: 'sales.csv', level: 1 })).toBeVisible()
-    await page.getByRole('tab', { name: 'Profil' }).click()
-    await expect(page.getByRole('row').filter({ hasText: 'Qty' }).getByText('BIGINT')).toBeVisible()
+    await page.getByRole('button', { name: 'Kolom Qty' }).click()
+    await expect(page.getByRole('complementary', { name: 'Ringkasan kolom' })).toContainText('Angka')
   })
 
   await test.step('writes a config typo in the inspector, reads the error, then fixes it', async () => {
@@ -434,7 +430,7 @@ test('juggling projects: two projects stay separate, links survive reload and ba
   await test.step('works in project A', async () => {
     await goJob(page, a, 'discovery')
     await uploadViaUi(page, 'a.csv', SALES_CSV, 'sales')
-    await expect(page.getByRole('button', { name: /a\.csv/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'a.csv', level: 1 })).toBeVisible()
   })
 
   await test.step('switches to project B through the list and finds it empty', async () => {
@@ -443,7 +439,7 @@ test('juggling projects: two projects stay separate, links survive reload and ba
     await expect(page).toHaveURL(new RegExp(`#/${b}/flow$`))
     await tab(page, 'Eksplorasi').click()
     await expect(page.getByText('Unggah file dulu')).toBeVisible()
-    await expect(page.getByRole('button', { name: /a\.csv/ })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'a.csv', level: 1 })).toHaveCount(0)
   })
 
   await test.step('back button returns to the previous page', async () => {
@@ -457,7 +453,7 @@ test('juggling projects: two projects stay separate, links survive reload and ba
     await goJob(page, a, 'discovery')
     await page.reload()
     await expect(page).toHaveURL(new RegExp(`#/${a}/discovery$`))
-    await expect(page.getByRole('button', { name: /a\.csv/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'a.csv', level: 1 })).toBeVisible()
     await page.goto('/')
     await expect(page.getByRole('row').filter({ hasText: a }).getByText('a.csv')).toBeVisible()
     await expect(page.getByRole('row').filter({ hasText: b }).getByText('a.csv')).toHaveCount(0)

@@ -35,6 +35,11 @@ const JOIN: Record<string, string> = {
   inner: 'hanya baris yang cocok', left: 'semua baris tabel pertama dipertahankan', right: 'semua baris tabel kedua dipertahankan', full: 'semua baris kedua tabel dipertahankan',
 }
 
+/* Rules written by "Pakai perbaikan ini" (repair.py) say what they are for; as formulas nobody could check them. */
+const REPAIR_ROWS = /^NOT \((?:"(?:[^"]|"")+" IS NULL(?: AND )?)+\)(?: AND NOT coalesce\((?:"(?:[^"]|"")+"|'(?:[^']|'')*'|[^"'])*, false\))+$/
+const BRACKETS = /^(replace\()?regexp_replace\(trim\("(?:[^"]|"")+"\), '\^\\\(\(\.\*\)\\\)\$', '-\\1'\)(, ',', ''\))?$/
+const THOUSANDS = /^replace\(trim\("(?:[^"]|"")+"\), ',', ''\)$/
+
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => v != null && typeof v === 'object' && !Array.isArray(v)
 const pairs = (v: unknown, sep: string) => words(isObj(v) ? Object.entries(v).map(([k, x]) => `${k}${sep}${fmtValue(x)}`) : [])
@@ -48,15 +53,24 @@ const sorted = (k: string) => (k.startsWith('-') ? `${k.slice(1)} (terbesar dulu
 function step(kind: string, r: Obj): string {
   const inputs = words(strs(r.inputs))
   switch (kind) {
-    case 'derive': return `Menghitung kolom ${r.name} dari ${plainExpr(String(r.expr ?? ''))}`
-    case 'filter': return `Hanya menyimpan baris dengan ${plainExpr(String(r.where ?? ''))}`
+    case 'derive':
+      if (BRACKETS.test(String(r.expr))) return `Membaca angka dalam kurung di ${r.name} sebagai minus`
+      if (THOUSANDS.test(String(r.expr))) return `Membuang koma pemisah ribuan di ${r.name}`
+      return `Menghitung kolom ${r.name} dari ${plainExpr(String(r.expr ?? ''))}`
+    case 'filter':
+      if (REPAIR_ROWS.test(String(r.where))) return 'Membuang baris judul, catatan, dan baris kosong'
+      return `Hanya menyimpan baris dengan ${plainExpr(String(r.where ?? ''))}`
     case 'group_by': return `Merangkum ${strs(r.by).length ? `per ${words(strs(r.by))}` : 'semua baris'}: ${words((Array.isArray(r.aggs) ? r.aggs : []).map(agg))}`
     case 'sort': return `Mengurutkan menurut ${words(strs(r.by).map(sorted))}`
     case 'join': return `Menggabungkan ${inputs} menurut ${words(strs(r.on))}${JOIN[String(r.how)] ? `; ${JOIN[String(r.how)]}` : ''}`
     case 'union': return `Menumpuk baris dari ${inputs}${r.distinct === true ? ', tanpa baris ganda' : ''}`
     case 'select': return `Hanya menyimpan kolom ${words(strs(r.columns))}`
     case 'rename': return `Mengganti nama kolom ${pairs(r.mapping, ' jadi ')}`
-    case 'cast': return `Mengubah tipe kolom ${pairs(r.types, ' jadi ')}`
+    case 'cast': {
+      const types = isObj(r.types) ? r.types : {}
+      if (Object.keys(types).length && Object.values(types).every((t) => t === 'DOUBLE')) return `Mengubah ${words(Object.keys(types))} menjadi angka`
+      return `Mengubah tipe kolom ${pairs(r.types, ' jadi ')}`
+    }
     case 'dedupe': return strs(r.keys).length ? `Membuang baris ganda menurut ${words(strs(r.keys))}` : 'Membuang baris yang sama persis'
     case 'drop_rows': return `Membuang baris yang bukan data${typeof r.column === 'string' ? `, dilihat dari kolom ${r.column}` : ''}`
     case 'fill_down': return `Mengisi sel kosong di ${words(strs(r.columns))} dengan nilai di atasnya`

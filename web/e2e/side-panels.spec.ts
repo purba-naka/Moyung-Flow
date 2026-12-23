@@ -3,7 +3,6 @@ import { goJob, jobId, jobWithSpec } from './helpers'
 
 type Panel = { name: string; tab: string; label: string; side: 'left' | 'right'; open?: boolean; subtab?: string }
 const PANELS: Panel[] = [
-  { name: 'Eksplorasi', tab: 'discovery', label: 'daftar file', side: 'left' },
   { name: 'Eksekusi', tab: 'runs', label: 'riwayat eksekusi', side: 'left', open: true },
   { name: 'Pengetahuan', tab: 'knowledge', label: 'grup pengetahuan', side: 'left' },
   { name: 'Otomasi', tab: 'automation', label: 'panel konfigurasi', side: 'left' },
