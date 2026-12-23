@@ -104,7 +104,10 @@ test('Tolak leaves the saved spec alone; a proposal the validator refuses never 
   expect(await savedWhere(request, id)).toEqual({ where: '"Qty" > 1', steps: 1 })
 
   const side2 = await say(page, 'coba spec rusak')
-  await expect(side2.getByText('Usulan saya ditolak validator; spec tidak diubah.')).toBeVisible()
+  // The validator's own reason, not the model's paraphrase; and it is not reported as a failed LLM call.
+  await expect(side2.getByText(/^edit_spec gagal: .*reads 'tidak_ada', which is not a source or an earlier step/)).toBeVisible()
+  await expect(side2.getByText('Belum selesai', { exact: true })).toBeVisible()
+  await expect(side2.getByText('LLM gagal dipanggil.')).toHaveCount(0)
   await expect(side2.getByRole('region', { name: 'Usulan perubahan spec' })).toHaveCount(1)
   expect((await getJob(request, id)).spec_version).toBe(1)
 })

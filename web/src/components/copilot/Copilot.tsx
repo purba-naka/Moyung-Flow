@@ -315,6 +315,12 @@ function msgKeys(msgs: (ChatMsg & { failed?: boolean })[]) {
 /** Newest turns shown first; older ones come in pages of this size. */
 const CHAT_PAGE = 40
 
+/**
+ * A turn that ended in "error" is not always the model's fault: a refused proposal or a missing fact ends
+ * the same way, with the reason as its text. Only a failed call says so ("LLM ...", or nothing at all).
+ */
+const stopLabel = (reply: string) => (!reply.trim() || /^LLM /.test(reply) ? 'LLM gagal dipanggil.' : 'Belum selesai')
+
 export function Copilot({ ctx, seed, report, onClearNode, onSelectNode }: Props) {
   const selected = useCopilotSelection()
   const slot = useContext(CopilotSlot)
@@ -460,7 +466,7 @@ export function Copilot({ ctx, seed, report, onClearNode, onSelectNode }: Props)
               {m.run_request && <RunRequestCard req={m.run_request} ctx={ctx} report={report} applied={appliedFor(m.run_request.spec_version)} />}
               {m.stopped === 'ask_human' && <Badge asChild variant="warning" className="self-start"><a href={`#/${encodeURIComponent(job.id)}/approvals`}><Clock />Agent menunggu jawaban Anda · Buka Persetujuan</a></Badge>}
               {m.stopped === 'request_run' && !m.run_request && <Badge asChild variant="agent" className="self-start"><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Agent meminta eksekusi · Konfirmasi di Alur</a></Badge>}
-              {m.stopped === 'error' && <Badge variant="error" className="self-start"><CircleAlert />LLM gagal dipanggil.</Badge>}
+              {m.stopped === 'error' && <Badge variant="error" className="self-start"><CircleAlert />{stopLabel(m.content)}</Badge>}
             </div>
           </div>
           ))}

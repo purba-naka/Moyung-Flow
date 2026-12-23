@@ -780,7 +780,7 @@ class Agent:
                 (result.reply + "\n\n" if result.reply else "")
                 + "Batas langkah/token tercapai, tetapi usulan spec sudah siap"
                 + (" dan lolos validasi" if ok else " (belum lolos validasi)")
-                + ". Lihat perbedaannya lalu pilih Apply atau Reject."
+                + ". Lihat perbedaannya lalu pilih Terapkan atau Tolak."
             )
         return result
 
@@ -915,7 +915,7 @@ class Agent:
             tables = ", ".join(draft["tables"])
             out.reply += (
                 f"\nUsulan untuk {tables}: beri peringatan jika jumlah baris kurang dari 1. "
-                "Draft valid, belum disimpan dan belum dijalankan. Pilih Apply atau Reject."
+                "Draft valid, belum disimpan dan belum dijalankan. Pilih Terapkan atau Tolak."
             )
 
     def _recover_quality(self, out: Turn, evidence: Evidence, tag: str, step: int) -> bool:
@@ -1238,7 +1238,7 @@ class Agent:
             for item in (staged.proposal() or {}).get("changes", [])
         ]
         out.reply = (
-            f"{lead}, belum disimpan dan belum dijalankan. Pilih Apply atau Reject.\n"
+            f"{lead}, belum disimpan dan belum dijalankan. Pilih Terapkan atau Tolak.\n"
             + ", ".join(names[:12])
         )
         return "done", None
@@ -1314,11 +1314,11 @@ class Agent:
                 "loader": load,
             }
         out.grounded = True
-        out.reply = f"Usulan output {next(iter(patch['outputs']))} dan pemeriksaan {target} (minimal {check['min']} baris, {check['severity']}) valid, belum disimpan dan belum dijalankan. Pilih Apply atau Reject."
+        out.reply = f"Usulan output {next(iter(patch['outputs']))} dan pemeriksaan {target} (minimal {check['min']} baris, {check['severity']}) valid, belum disimpan dan belum dijalankan. Pilih Terapkan atau Tolak."
         if destination:
             out.reply += (
                 f"\nTujuan bersyarat: {load['platform']}, tabel {load['table']}, mode {load['mode']}. "
-                "Setelah Apply, minta persetujuan run untuk versi baru. "
+                "Setelah diterapkan, minta persetujuan run untuk versi baru. "
                 "Jika pemeriksaan lulus, konfirmasi platform dan lokasi sebelum membuat rencana load. "
                 "Load belum dijalankan dan tetap memerlukan persetujuan terpisah."
             )
@@ -1408,7 +1408,7 @@ class Agent:
                 out.reply += (
                     "Usulan peringatan: "
                     + ", ".join(c["kind"] for c in checks)
-                    + ". Belum disimpan atau dijalankan. Pilih Apply atau Reject."
+                    + ". Belum disimpan atau dijalankan. Pilih Terapkan atau Tolak."
                 )
             else:
                 out.reply += "Tidak diperlukan pemeriksaan baru untuk kedua masalah ini."
@@ -1643,7 +1643,7 @@ class Agent:
                 return "done", None
             if status == "done":
                 out.grounded = True
-                out.reply = text + " Pilih Apply atau Reject. Hasil pemeriksaan belum tersedia."
+                out.reply = text + " Pilih Terapkan atau Tolak. Hasil pemeriksaan belum tersedia."
                 return "done", None
             return "stop", text
 
@@ -2518,7 +2518,7 @@ class Agent:
                     if staged.clarification:
                         out.reply = QUALITY_QUESTIONS[staged.clarification]
                     elif staged.working:
-                        out.reply += "\nUsulan pemeriksaan valid, belum disimpan dan belum dijalankan. Pilih Apply atau Reject."
+                        out.reply += "\nUsulan pemeriksaan valid, belum disimpan dan belum dijalankan. Pilih Terapkan atau Tolak."
                 if stream_enabled():
                     self._emit("agent_delta", agent=tag, step=step + 1, text=out.reply, offset=0)
                 self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
@@ -2577,7 +2577,7 @@ class Agent:
                 self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
                 return out
             if not calls and proposed:
-                out.reply = "Usulan perubahan belum disimpan. Tinjau perbedaannya lalu pilih Apply atau Reject."
+                out.reply = "Usulan perubahan belum disimpan. Tinjau perbedaannya lalu pilih Terapkan atau Tolak."
                 if self._staged and (draft := self._staged.proposal()):
                     names = [f"{item['section']}: {item['name']}" for item in draft["changes"]]
                     out.reply += "\n" + ", ".join(names[:12])
