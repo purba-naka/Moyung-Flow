@@ -18,12 +18,14 @@ from typing import Any
 from moyung.engine import run
 from moyung.nodes.base import connect
 from moyung.pipeline import Output, PipelineSpec
+from moyung.profile import profile_table
 from moyung.sample import sample_table
 from moyung.state import StateError, open_files
 from moyung.tools import JobTools
 
 from moyung_flow import outputs
 from moyung_flow.cache import LRU, single_flight
+from moyung_flow.shapes import add_bins
 
 _OUT = "preview"
 
@@ -77,6 +79,8 @@ def _compute(tools: JobTools, name: str, cut: PipelineSpec, stat: Any, ref: str)
             outputs._read(con, path, "parquet")
             types = con.execute("SELECT column_name, column_type FROM (DESCRIBE t)").fetchall()
             got = sample_table(con, "t", "head", outputs.SAMPLE_MAX)
+            shape = profile_table(con, "t")
+            add_bins(con, "t", shape)
         finally:
             con.close()
     return {
@@ -85,6 +89,7 @@ def _compute(tools: JobTools, name: str, cut: PipelineSpec, stat: Any, ref: str)
         "columns": [{"name": c, "type": str(t)} for c, t in types],
         "rows": [[outputs._cell(v) for v in row] for row in got["rows"]],
         "total": stat.rows_out,
+        "profile": shape["columns"],
     }
 
 

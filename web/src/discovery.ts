@@ -137,8 +137,6 @@ export function splitSummary(first: string): { summary: string; header: string }
   return cut < 0 ? { summary: '', header: first } : { summary: first.slice(0, cut + 1), header: first.slice(cut + 2) }
 }
 
-export type ParsedSample = { meta: string; heads: string[]; rows: string[][]; notes: string }
-
 export type Finding = { title: string; detail: string; cols: string[]; tone: 'warn' | 'info' }
 
 /** Quality findings, derived only from what moyung's full profile computed. Nothing is guessed. */

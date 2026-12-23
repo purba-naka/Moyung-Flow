@@ -68,12 +68,12 @@ export interface OutputSample {
   positions: number[]; matched: number; total: number; basis: string
 }
 export interface TableSample {
-  table: string; ref: string; columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]; total: number
+  table: string; ref: string; profile?: ColumnProfile[]; columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]; total: number
 }
 /** Columns of every table of an unsaved spec, and what still stops it from being saved. */
 export interface DraftCheck { ok: boolean; issues: { where: string; message: string }[]; columns: Record<string, { name: string; type: string }[]> }
 /** Rows of one table of an unsaved spec, with the row counts of the tables on the way to it. */
-export interface DraftTable extends Omit<TableSample, 'ref'> { profile: ColumnProfile[]; nodes: NodeStat[] }
+export interface DraftTable extends Omit<TableSample, 'ref' | 'profile'> { profile: ColumnProfile[]; nodes: NodeStat[] }
 export interface OutputTotals {
   output: string; ref: string | null; rows: number; totals: Record<string, number>; steps: string[]
   sources: { source: string; file?: string; sha256?: string; totals?: Record<string, number>; skipped?: string }[]

@@ -1,10 +1,8 @@
 import { CheckCircle2, ChevronDown, ChevronUp, CircleAlert, RotateCw } from 'lucide-react'
 import { Suspense, lazy, useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { DataGrid } from '@/components/discovery/DataGrid'
-import type { ParsedSample } from '@/discovery'
 import { cn } from '@/utils'
-import { api, type CheckResult, type FlowNode as ApiNode, type NodeStat, type RunReport, type RunSummary, type TableSample } from '../../api'
+import { api, type CheckResult, type FlowNode as ApiNode, type NodeStat, type RunReport, type RunSummary } from '../../api'
 import type { Columns as TableColumns, SpecShape } from '../../draft'
 import { RUN_STATUS_LABEL } from '../../labels'
 import { fmtDur, fmtNum, fmtTime, useAsync, useNarrow, useStoredFlag, useStoredNumber } from '../../lib'
@@ -16,9 +14,11 @@ import { OVERLINE } from '../../uiStyle'
 import { CATEGORY_LABEL, type FlowNodeCategory, type FlowNodeType } from '../FlowNode'
 import { typeMark } from '../FlowNode/typeMark'
 import { Fact, Facts } from '../inspector/Facts'
+import type { DockTable } from './DockGrid'
 import { RunPanel } from '../inspector/RunSummary'
 
 const DraftRows = lazy(() => import('./DraftRows'))
+const DockGrid = lazy(() => import('./DockGrid'))
 
 export type FlowSummary = { nodes: FlowNodeType[]; waiting: number }
 export type Validation = { ok: boolean; text: string } | null
@@ -161,12 +161,13 @@ function Rows({ jobId, node, report, specVersion, preview }: Props & { node: Api
 function RowGrid({ jobId, src, report, specVersion, tested }: { jobId: string; src: { from: 'table' | 'output'; name: string }; report: RunReport; specVersion: number | null; tested: boolean }) {
   const [ready, setReady] = useState(false)
   useEffect(() => { const t = window.setTimeout(() => setReady(true), WAIT_MS); return () => window.clearTimeout(t) }, [])
-  const res = useAsync<Pick<TableSample, 'columns' | 'rows' | 'total'> | null>(
-    () => (!ready ? Promise.resolve(null) : src.from === 'output' ? api.outputSample(jobId, src.name, { n: 100 }) : api.tableSample(jobId, src.name, 100)),
-    [jobId, src.from, src.name, report.ref, report.spec_sha256, ready],
+  const at = [jobId, src.from, src.name, report.ref, report.spec_sha256, ready]
+  const res = useAsync<DockTable | null>(
+    () => (!ready ? Promise.resolve(null) : src.from === 'output' ? api.outputSample(jobId, src.name, { n: 100 }) : api.tableSample(jobId, src.name, 100)), at,
   )
-  const sample = useMemo<ParsedSample | null>(() => (res.data
-    ? { meta: '', heads: res.data.columns.map((c) => c.name), rows: res.data.rows.map((r) => r.map((v) => (v == null ? '' : String(v)))), notes: '' } : null), [res.data])
+  // The shapes of an output are asked for apart, so its rows do not wait for them.
+  const shape = useAsync(() => (ready && src.from === 'output' ? api.outputProfile(jobId, src.name) : Promise.resolve(null)), at)
+  const table = useMemo(() => res.data && { ...res.data, profile: res.data.profile ?? shape.data?.columns }, [res.data, shape.data])
   if (res.error) {
     return (
       <div className="flex items-center gap-3 px-4 py-3 text-body text-t2">
@@ -176,15 +177,15 @@ function RowGrid({ jobId, src, report, specVersion, tested }: { jobId: string; s
       </div>
     )
   }
-  if (!sample || !res.data) return <Note><span role="status">{src.from === 'table' ? 'Menghitung ulang tabel dari eksekusi terakhir…' : 'Membaca file output…'}</span></Note>
-  const { rows, total } = res.data
+  if (!table) return <Note><span role="status">{src.from === 'table' ? 'Menghitung ulang tabel dari eksekusi terakhir…' : 'Membaca file output…'}</span></Note>
+  const { rows, total } = table
   const scope = [
     tested && `tabel ${src.name}`,
     rows.length < total ? `${fmtNum(rows.length)} dari ${fmtNum(total)} baris` : `${fmtNum(total)} baris`,
     src.from === 'table' ? `dihitung ulang dari eksekusi ${report.ref ?? 'terakhir'}` : `dari file output eksekusi ${report.ref ?? 'terakhir'}`,
     specVersion && report.ref && report.ref !== `v${specVersion}` && `spec sekarang v${specVersion}, belum dijalankan`,
   ].filter(Boolean).join(' · ')
-  return <DataGrid sample={sample} scope={scope} dense />
+  return <Suspense fallback={<Note>Menyiapkan tabel…</Note>}><DockGrid table={table} label={`Baris ${src.name}`}>{scope}</DockGrid></Suspense>
 }
 
 /* ---------------- columns ---------------- */
