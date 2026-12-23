@@ -32,7 +32,7 @@ from moyung.tools import _ERRORS as MOYUNG_TOOL_ERRORS
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
-from moyung_flow import host, outputs, pools, tables, telemetry
+from moyung_flow import explore, host, outputs, pools, repair, tables, telemetry
 from moyung_flow.agent import NEVER_FOR_MODELS, SUBAGENT_TOOLS, Agent
 from moyung_flow.breaker import Breaker
 from moyung_flow.cache import _stat
@@ -572,6 +572,45 @@ def create_app(
     @pools.heavy
     def profile(job_id: JobId, file: str, ref: str = "") -> dict:
         return host_call(host.profile, tools(job_id), file, ref, ws.cache.profiles)
+
+    @app.get("/api/jobs/{job_id}/files/{file}/tables")
+    @pools.heavy
+    def file_tables(job_id: JobId, file: str, sheet: str = "") -> dict:
+        return host_call(explore.tables, tools(job_id), file, sheet)
+
+    @app.get("/api/jobs/{job_id}/files/{file}/rows")
+    @pools.heavy
+    def file_rows(
+        job_id: JobId,
+        file: str,
+        ref: str = "",
+        strategy: str = "head_tail",
+        n: int = Query(50, ge=1, le=200),
+        column: str = "",
+        where: str = "",
+    ) -> dict:
+        return host_call(explore.rows, tools(job_id), file, ref, strategy, n, column, where)
+
+    @app.get("/api/jobs/{job_id}/files/{file}/repair")
+    @pools.heavy
+    def file_repair(job_id: JobId, file: str) -> dict:
+        """What was misread in a CSV and the corrected table; changes nothing."""
+        return host_call(repair.find, tools(job_id), file, ws.cache.profiles)
+
+    @app.post("/api/jobs/{job_id}/files/{file}/repair")
+    @pools.heavy
+    @serialize_spec
+    def apply_repair(job_id: JobId, file: str) -> dict:
+        """Saves the fix as the next spec version. It waits for approval like any version."""
+        t = tools(job_id)
+        spec = host_call(repair.build, t, file, ws.cache.profiles)
+        try:
+            result = ok(t.save_spec(json.dumps(spec), f"perbaiki cara membaca {file}"))
+        finally:
+            changed(job_id)
+        if result.get("saved") is False:
+            raise HTTPException(422, result.get("text", "not saved"))
+        return result
 
     @app.get("/api/jobs/{job_id}/knowledge")
     def knowledge(job_id: JobId) -> dict:

@@ -29,6 +29,7 @@ from moyung.tools import JobTools, _drift_ref
 
 from moyung_flow import telemetry
 from moyung_flow.cache import LRU, single_flight
+from moyung_flow.shapes import add_bins
 
 RUN_GATES = ("after_propose_datasets", "after_spec")
 EDITABLE_KNOWLEDGE = ("brief", "glossary", "rules", "target_schema")
@@ -166,6 +167,7 @@ def _profile(tools: JobTools, file: str, ref: str = "") -> dict[str, Any]:
         try:
             read_table_file(f, Source(kind=f.format, file_role="profile"), con, "profiled")
             prof = profile_table(con, "profiled")
+            add_bins(con, "profiled", prof)
         finally:
             con.close()
         label = f"{fid} ({f.format})"
@@ -174,7 +176,9 @@ def _profile(tools: JobTools, file: str, ref: str = "") -> dict[str, Any]:
             raise StateError(f"{fid} is a workbook: give a region id such as {fid}.S1.R1")
         con = connect()
         try:
-            prof = profile_table(con, load_region(f, fid, ref, con))
+            table = load_region(f, fid, ref, con)
+            prof = profile_table(con, table)
+            add_bins(con, table, prof)
         finally:
             con.close()
         label = ref
