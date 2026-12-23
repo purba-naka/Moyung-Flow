@@ -7,6 +7,12 @@ export const TITLE: Record<string, string> = {
   accept_exclusions: 'Persetujuan pengecualian kolom',
 }
 
+/** What was decided about, for a list that already says these are decisions. */
+export const SUBJECT: Record<string, string> = {
+  after_propose_datasets: 'Dataset', after_spec: 'Pipeline', on_rebind_drift: 'Struktur sumber',
+  after_run: 'Hasil eksekusi', before_load: 'Pemuatan data', accept_exclusions: 'Kolom yang dikecualikan',
+}
+
 /** The same decision as a task, for the card that asks for it. */
 export const TASK: Record<string, (ref: string) => string> = {
   after_propose_datasets: (ref) => `Setujui dataset ${ref}?`,
@@ -17,19 +23,20 @@ export const TASK: Record<string, (ref: string) => string> = {
   accept_exclusions: () => 'Setujui kolom yang tidak dipakai?',
 }
 
-export const BLOCKS_LABEL: Record<'run' | 'load', string> = { run: 'eksekusi', load: 'pemuatan' }
+/** What stands still until it is answered. */
+export const WAITS: Record<'run' | 'load', string> = { run: 'Eksekusi menunggu keputusan ini.', load: 'Pemuatan menunggu keputusan ini.' }
 
 export const RISK: Record<string, string> = {
-  on_rebind_drift: 'Setelah eksekusi berikutnya berhasil, struktur ini menjadi baseline baru.',
-  before_load: 'Output di bawah akan masuk ke warehouse.',
+  on_rebind_drift: 'Setelah eksekusi berikutnya berhasil, struktur ini menjadi acuan baru.',
+  before_load: 'Isi database berubah begitu SQL-nya dijalankan.',
 }
 
 /** Shown in the confirmation of high-risk decisions. */
 export const EFFECT: Record<string, string[]> = {
   on_rebind_drift: [
     'Eksekusi berikutnya boleh berjalan pada struktur file baru ini.',
-    'Setelah eksekusi itu berhasil, struktur ini menjadi baseline yang baru.',
-    'Spec tidak berubah. Kalau step merujuk kolom lama, validasi akan menolaknya.',
+    'Setelah eksekusi itu berhasil, struktur ini menjadi acuan yang baru.',
+    'Pipeline tidak berubah. Kalau ada langkah yang memakai kolom lama, eksekusinya ditolak.',
   ],
-  before_load: ['plan_load boleh membuat rencana SQL untuk output ini.', 'Library tidak menjalankan SQL; host yang menjalankan lalu mencatat hasilnya.'],
+  before_load: ['SQL untuk memuat output ini bisa dibuat di Hasil.', 'Aplikasi ini tidak menjalankan SQL-nya. Anda yang menjalankan, lalu mencatat hasilnya.'],
 }

@@ -146,7 +146,7 @@ Kirim        | Alur: data panel under the canvas
 | Alur | `FlowNode/`, `FlowEdge`, `flow/DataDock`, `flow/CanvasBar`, `flow/NodeSearch`, `flow/StepList`, `flow/EmptyPipeline`, `flow/useCanvasGraph`, `flow/fitView`, `inspector/Inspector`, `flow/JsonEditor` |
 | Eksekusi | `runs/RunLedger` (model: `runLedger.ts`), `runs/NoticePanel`, `runs/RunLog`, comparison in `pages/Runs.tsx` |
 | Proyek | `pages/Projects.tsx` |
-| Persetujuan | `pages/Approvals.tsx`, `approvals/DecisionCard`, `approvals/reviews`, `approvals/SpecEvidence`, `approvals/SampleRows`, `approvals/ChangeFlow` (model: `specChanges.ts`, wording: `plainSpec.ts`) |
+| Persetujuan | `pages/Approvals.tsx`, `approvals/DecisionCard`, `approvals/reviews`, `approvals/SpecEvidence`, `approvals/ResultRows`, `approvals/ChangeFlow` (model: `specChanges.ts`, wording: `plainSpec.ts`) |
 | Eksplorasi | `pages/Discovery.tsx`, `explore/TableExplorer` (shared with Hasil), `explore/SourceGrid`, `explore/ColumnShape`, `explore/ColumnPanel`, `explore/RepairNotice`, `explore/FileDetails` (model: `columnFacts.ts`) |
 | Pengetahuan | `pages/Knowledge.tsx`, `knowledge/Rows`, `knowledge/Questions` |
 | Hasil | `pages/Load.tsx`, `load/OutputCards`, `load/OutputRows`, `load/Held`, `load/Numbers`, `load/SendPanel`, `load/TargetForm`, `load/MlPanel` (models: `sendModel.ts`, `mlColumns.ts`) |
@@ -238,13 +238,20 @@ working order: what holds the run, questions, the run, the load. **One is open a
 the first unless another is picked; the rest are a title and one line. Answering opens the next and moves the
 focus there, so there is one main button on the screen.
 
-* A title asks for something ("Setujui dataset v3?"); the line under it says what it is about ("2 langkah dan
-  1 output baru").
-* Each change is a sentence anyone can read (`plainSpec.ts`). A changed setting also shows its old value. The
-  rule exactly as written in the spec opens under the sentence, with every setting; no change may be hidden.
+* A title asks for something ("Setujui dataset v3?"). Folded, the line under it says what it is about ("2
+  langkah dan 1 output baru"); open, the evidence says that, and the line says what waits for the answer.
+* Each change is a sentence anyone can read (`plainSpec.ts`). A changed setting also shows its old value.
+  **Rincian** adds the name and the rule exactly as written in the spec, with every setting; no change may be
+  hidden.
   A new step type needs a sentence there; until then it falls back to its technical name.
-* The small flow draws the changed parts and their direct neighbours.
-* **Lihat data** loads a few rows of the tables that feed the changes, from the last run, only when asked.
+* The small flow draws the changed parts and their direct neighbours. It has the names and the list has the
+  sentences, so neither repeats the other.
+* **Lihat hasilnya** computes a few rows of what the waiting version makes (`drafts.py`, a temporary folder),
+  only when asked. Seeing the result says more than any description of it.
+* One bar under the evidence: ways to look closer on the left, answers on the right.
+* What an approver needs in the first seconds: what is asked, what changed since the last yes, what waits for
+  it, what happens after. Everything else is one click away (UX Signal Studio, "Design for the approver who has
+  four seconds"; agentconsent.dev, "Action preview"; NN/g heuristic 8).
 * **Minta perbaikan** is the other answer: the note goes to the Co-pilot on Alur as a draft the person sends.
   It approves nothing and is not recorded, because the server can only record approvals.
 * Say a thing once. Risk is mentioned only when high; its effects are in the confirmation.
@@ -252,7 +259,8 @@ focus there, so there is one main button on the screen.
 * From 1200px of page width (laptops too), past decisions move to a column on the right; when a decision
   itself has 1400px for its evidence, the flow sits beside the changes. Text lines never stretch to fill a
   wide monitor.
-* **Keputusan sebelumnya** lists the latest approval of each kind, which is all the server keeps.
+* **Sudah disetujui** lists the latest approval of each kind, which is all the server keeps. Without any, it is
+  not there.
 
 ## 12. The file (Eksplorasi)
 

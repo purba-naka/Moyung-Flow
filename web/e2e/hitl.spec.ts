@@ -32,12 +32,12 @@ test('approvals list shows each blocking gate with its ref and approving unblock
   expect(blocking.length).toBeGreaterThan(0)
   await expect(page.getByRole('article')).toHaveCount(blocking.length)
   for (const g of blocking) {
-    await expect(await openDecision(page, CHECKPOINT_TASK[g.checkpoint])).toContainText('Menahan eksekusi · Belum disetujui.')
+    await expect(await openDecision(page, CHECKPOINT_TASK[g.checkpoint])).toContainText('Eksekusi menunggu keputusan ini.')
   }
   await expect(page.getByRole('region', { name: 'Isi v1' }).getByRole('list', { name: 'Perubahan' })).toContainText('big')
   await page.getByRole('button', { name: 'Setujui v1' }).click()
   await expect(page.getByRole('heading', { name: 'Tidak ada yang menunggu' })).toBeVisible()
-  await expect(page.getByRole('table', { name: 'Keputusan sebelumnya' })).toContainText('Persetujuan dataset')
+  await expect(page.getByRole('list', { name: 'Sudah disetujui' })).toContainText('Dataset v1')
   expect((await gates(request, id)).filter((g) => g.blocking)).toHaveLength(0)
   const { ran, job } = await runAndWait(request, id)
   expect(ran).toBe(true)
@@ -81,7 +81,7 @@ test('a wide monitor puts the flow and past decisions beside the changes, and no
   const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!
   const beside = async () => (await box(flow)).x > (await box(steps)).x + (await box(steps)).width
   expect(await beside()).toBe(true)
-  const past = await box(page.getByRole('table', { name: 'Keputusan sebelumnya' }))
+  const past = await box(page.getByRole('list', { name: 'Sudah disetujui' }))
   const decision = await box(page.getByRole('article'))
   expect(past.x).toBeGreaterThan(decision.x + decision.width)
   expect(2560 - (past.x + past.width)).toBeLessThan(260)
@@ -93,7 +93,7 @@ test('a wide monitor puts the flow and past decisions beside the changes, and no
     await page.setViewportSize({ width, height })
     await expect.poll(beside, `${width}`).toBe(false)
     await expect.poll(cut, `${width}`).toBe(false)
-    const right = await box(page.getByRole('table', { name: 'Keputusan sebelumnya' }))
+    const right = await box(page.getByRole('list', { name: 'Sudah disetujui' }))
     const left = await box(page.getByRole('article'))
     if (width > 1280) expect(right.x, `${width}`).toBeGreaterThan(left.x + left.width)
     else expect(right.y, `${width}`).toBeGreaterThan(left.y + left.height)
@@ -139,7 +139,7 @@ test('drift on rebind is gated with column diff until approved', async ({ page, 
 
   await goJob(page, id, 'approvals')
   const item = await openDecision(page, 'Terima perubahan struktur sumber?')
-  await expect(item).toContainText('Menahan eksekusi')
+  await expect(item).toContainText('Eksekusi menunggu keputusan ini.')
   await expect(item.getByText('Kolom baru: Extra')).toBeVisible()
   await item.getByRole('button', { name: 'Terima perubahan', exact: true }).click()
   const confirmDlg = page.getByRole('alertdialog')

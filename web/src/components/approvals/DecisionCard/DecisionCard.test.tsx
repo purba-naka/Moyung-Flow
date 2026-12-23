@@ -25,7 +25,9 @@ describe('DecisionCard', () => {
     const onClick = vi.fn()
     render(<DecisionCard {...base({ meta: 'menahan eksekusi', risk: 'Baseline berubah.', primary: { label: 'Setujui v3', onClick } })}>bukti</DecisionCard>)
     const card = screen.getByRole('article', { name: 'Setujui dataset v3?' })
+    // Open, the evidence says what it is about, so that line says what waits for it instead.
     expect(card).toHaveTextContent('menahan eksekusi')
+    expect(card).not.toHaveTextContent('2 langkah baru')
     expect(card).toHaveTextContent('Risiko tinggi. Baseline berubah.')
     await userEvent.click(screen.getByRole('button', { name: 'Setujui v3' }))
     expect(onClick).toHaveBeenCalledOnce()
@@ -36,6 +38,14 @@ describe('DecisionCard', () => {
     render(<DecisionCard {...base()}>bukti</DecisionCard>)
     expect(screen.queryByRole('contentinfo')).toBeNull()
     expect(screen.getAllByRole('button')).toHaveLength(1)
+  })
+
+  it('the other answer and the ways to look closer sit in the same bar', () => {
+    const no = vi.fn()
+    render(<DecisionCard {...base({ secondary: { label: 'Tolak', onClick: no }, tools: <button type="button">Rincian</button>, primary: { label: 'Setujui v3', onClick: vi.fn() } })} />)
+    screen.getByRole('button', { name: 'Tolak' }).click()
+    expect(no).toHaveBeenCalledOnce()
+    expect(screen.getByRole('button', { name: 'Rincian' })).toBeInTheDocument()
   })
 
   it('busy blocks both answers', () => {

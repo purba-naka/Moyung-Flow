@@ -3,7 +3,7 @@ import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/utils'
 import type { ChangeGraph } from '@/specChanges'
 import { uiScale } from '@/uiStyle'
-import { CHANGE, kindLabel } from './change'
+import { CHANGE } from './change'
 
 const PAD = 2, GAP = 28
 
@@ -22,7 +22,7 @@ function place({ nodes, edges }: ChangeGraph, W: number, H: number) {
 /** Where the changes sit in the pipeline: the changed parts and what is right next to them. */
 export default function ChangeFlow({ graph, compared }: { graph: ChangeGraph; compared: boolean }) {
   // Box sizes follow the text, which is larger on a wide screen.
-  const k = uiScale(), MIN_W = 150 * k, MAX_W = 300 * k, LINE = 46 * k, TWO_LINES = 64 * k
+  const k = uiScale(), MIN_W = 150 * k, MAX_W = 300 * k, LINE = 34 * k, TWO_LINES = 44 * k
   const box = useRef<HTMLDivElement>(null)
   const [room, setRoom] = useState(0)
   useLayoutEffect(() => {
@@ -35,13 +35,13 @@ export default function ChangeFlow({ graph, compared }: { graph: ChangeGraph; co
   }, [])
   const columns = useMemo(() => place(graph, MIN_W, LINE).columns, [graph, MIN_W, LINE])
   // Boxes grow until the longest name fits, but never past the room there is; then names take a second line.
-  const wanted = Math.min(MAX_W, Math.max(...graph.nodes.map((n) => n.name.length)) * 9 * k + LINE)
+  const wanted = Math.min(MAX_W, Math.max(...graph.nodes.map((n) => n.name.length)) * 8 * k + 44 * k)
   const W = Math.max(MIN_W, Math.min(wanted, Math.floor((room - 2 * PAD - (columns - 1) * GAP) / columns) || 0))
   const H = W < wanted ? TWO_LINES : LINE
   const { at, w, h } = useMemo(() => place(graph, W, H), [graph, W, H])
   const change = new Map(graph.nodes.map((n) => [n.id, n.change]))
   return (
-      <div ref={box} role="group" aria-label="Letak perubahan di alur" tabIndex={0} className="overflow-x-auto rounded-control bg-canvas p-3">
+      <div ref={box} role="group" aria-label="Letak perubahan di alur" tabIndex={0} className="overflow-x-auto">
         <div className="relative" style={{ width: w, height: h }}>
           <svg width={w} height={h} className="absolute inset-0" aria-hidden>
             {graph.edges.map((e) => {
@@ -59,12 +59,12 @@ export default function ChangeFlow({ graph, compared }: { graph: ChangeGraph; co
                 key={n.id}
                 title={n.name}
                 style={{ left: p.x, top: p.y, width: W, height: H }}
-                className={cn('absolute flex items-center gap-2 rounded-control border bg-surface px-2', mark ? 'border-t1' : 'border-border-strong', n.change === 'removed' && 'border-dashed bg-transparent')}
+                className={cn('absolute flex items-center gap-2 rounded-control border bg-surface px-2', mark ? 'border-t2' : 'border-border-strong', n.change === 'removed' && 'border-dashed bg-transparent')}
               >
                 {mark && <mark.icon className={cn('size-3.5 flex-none', mark.tone)} aria-hidden />}
                 <span className="min-w-0 leading-tight">
-                  <span className={cn('line-clamp-2 text-body wrap-anywhere', mark || !compared ? 'font-medium text-t1' : 'text-t2', n.change === 'removed' && 'line-through')}>{n.name.split(/(?<=_)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)}</span>
-                  <span className="block truncate text-caption text-t3">{kindLabel(n)}{mark && <span className="sr-only"> {mark.label}</span>}</span>
+                  <span className={cn('line-clamp-2 text-body wrap-anywhere', mark || !compared ? 'text-t1' : 'text-t3', n.change === 'removed' && 'line-through')}>{n.name.split(/(?<=_)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)}</span>
+                  {mark && <span className="sr-only"> {mark.label}</span>}
                 </span>
               </div>
             )

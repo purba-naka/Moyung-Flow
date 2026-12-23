@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { fmtTime } from '../lib'
+import { cn } from '@/utils'
+import { fmtTime, useStoredFlag } from '../lib'
+import { versionOf } from '../specChanges'
 import { countDecisions, type JobCtx } from '../route'
-import { TASK, TITLE } from '@/components/approvals/model'
+import { SUBJECT, TASK, TITLE } from '@/components/approvals/model'
 import { GateReview, QuestionReview, RunReview, isAboutSpec } from '@/components/approvals/reviews'
 
 /**
@@ -21,7 +23,9 @@ export function ApprovalsPage(ctx: JobCtx) {
   /** `null`: the person folded everything. */
   const [picked, setPicked] = useState<string | null | undefined>(undefined)
   const current = picked === null ? null : picked && keys.includes(picked) ? picked : keys[0]
-  const fold = (key: string) => ({ open: key === current, onOpenChange: (open: boolean) => setPicked(open ? key : null) })
+  const fold = (key: string) => ({ foldable: keys.length > 1, open: key === current, onOpenChange: (open: boolean) => setPicked(open ? key : null) })
+
+  const [detail = false, onDetail] = useStoredFlag('approval-detail')
 
   const list = useRef<HTMLDivElement>(null)
   const before = useRef(n)
@@ -42,7 +46,7 @@ export function ApprovalsPage(ctx: JobCtx) {
   }
   const review = (list: typeof gates) => list.map((g) => {
     const key = gateKey(g.checkpoint, g.ref)
-    return <GateReview key={key} {...ctx} {...fold(key)} gate={g} sameAs={sameAs.get(g.checkpoint)} />
+    return <GateReview key={key} {...ctx} {...fold(key)} detail={detail} onDetail={onDetail} gate={g} sameAs={sameAs.get(g.checkpoint)} />
   })
   const history = Object.entries(job.approvals).sort((a, b) => b[1].at.localeCompare(a[1].at))
 
@@ -50,9 +54,10 @@ export function ApprovalsPage(ctx: JobCtx) {
     <div className="@container min-h-0 min-w-0 flex-1 overflow-auto">
       <div className="page-in max-w-[142.5rem] px-4 pt-6 pb-10 sm:px-8">
         <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight text-t1">Persetujuan</h1>
-        <p className="m-0 mt-0.5 mb-4 text-body text-t2" aria-live="polite">{n ? `${n} keputusan menunggu Anda` : 'Semua sudah diputuskan'}</p>
+        {/* One card says it by itself. */}
+        <p className={cn('m-0', n > 1 ? 'mt-0.5 text-body text-t2' : 'sr-only')} aria-live="polite">{n ? `${n} keputusan menunggu Anda` : 'Semua sudah diputuskan'}</p>
 
-        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_18.75rem] @min-[1700px]:grid-cols-[minmax(0,1fr)_23.75rem] @min-[1200px]:items-start @min-[1200px]:gap-x-8">
+        <div className={cn('mt-4', history.length > 0 && '@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_16rem] @min-[1200px]:items-start @min-[1200px]:gap-x-10')}>
         <div ref={list} tabIndex={-1} className="flex min-w-0 flex-col gap-2.5 outline-none">
           {n === 0 && (
             <section className="paper px-4 py-5 sm:px-5">
@@ -66,29 +71,19 @@ export function ApprovalsPage(ctx: JobCtx) {
           {review(loadGates)}
         </div>
 
-        <section className="mt-8 @min-[1200px]:sticky @min-[1200px]:top-6 @min-[1200px]:mt-0" aria-labelledby="past-decisions">
-          <h2 id="past-decisions" className="m-0 mb-2 text-title font-bold text-t1">Keputusan sebelumnya</h2>
-          {history.length === 0 ? <p className="m-0 text-body text-t2">Belum ada.</p> : (
-            <>
-              <table aria-labelledby="past-decisions" className="w-full border-collapse text-left text-body">
-                <thead className="text-caption text-t2">
-                  <tr className="border-b border-border-strong [&>th]:py-1.5 [&>th]:pr-4 [&>th]:font-medium"><th scope="col">Keputusan</th><th scope="col">Versi</th><th scope="col">Oleh</th><th scope="col">Waktu</th></tr>
-                </thead>
-                <tbody>
-                  {history.map(([cp, a]) => (
-                    <tr key={cp} className="border-b align-top [&>td]:py-2 [&>td]:pr-4">
-                      <td className="text-t1" title={cp}>{TITLE[cp] ?? cp}</td>
-                      <td className="break-all text-t1 tabular-nums">{a.ref ?? '-'}</td>
-                      <td className="break-words text-t2">{a.by}</td>
-                      <td className="whitespace-nowrap text-t2 tabular-nums">{fmtTime(a.at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="m-0 mt-2 text-caption text-t3">Hanya persetujuan terakhir dari setiap jenis yang disimpan.</p>
-            </>
-          )}
-        </section>
+        {history.length > 0 && (
+          <section className="mt-8 @min-[1200px]:sticky @min-[1200px]:top-6 @min-[1200px]:mt-3" aria-labelledby="past-decisions">
+            <h2 id="past-decisions" className="m-0 text-body font-semibold text-t2">Sudah disetujui</h2>
+            <ul aria-labelledby="past-decisions" className="m-0 mt-2 flex list-none flex-col gap-2.5 p-0 text-body">
+              {history.map(([cp, a]) => (
+                <li key={cp} title={[TITLE[cp] ?? cp, a.ref].filter(Boolean).join(' ')}>
+                  <span className="block text-t1">{SUBJECT[cp] ?? cp}{versionOf(a.ref) != null && ` ${a.ref}`}</span>
+                  <span className="block text-caption break-words text-t3 tabular-nums">{a.by}, {fmtTime(a.at)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         </div>
       </div>
     </div>
