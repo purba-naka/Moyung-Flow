@@ -49,7 +49,7 @@ test('uses the business glossary when asked about a project specific term', asyn
   await createJob(request, id)
   await request.patch(`${API}/jobs/${id}/knowledge`, { data: { glossary: { Zonk: 'baris retur barang yang dikembalikan pelanggan' } } })
   await goJob(page, id)
-  await ask(page, 'Di proyek ini, apa arti istilah "Zonk"? Cek pengetahuan proyek dulu.')
+  await ask(page, 'Di proyek ini, apa arti istilah "Zonk"?')
   const t = await lastTurn(request, id)
   expectHealthy(t)
   expect(t.content).toMatch(/retur|dikembalikan/i)

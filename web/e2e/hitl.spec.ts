@@ -164,10 +164,9 @@ test('ask_human question is answered in Approvals and lands in qa_log', async ({
   await expect(item).toHaveCount(0)
   expect((await getJob(request, id)).pending).toHaveLength(0)
   await page.getByRole('link', { name: 'Pengetahuan' }).click()
-  await page.getByRole('button', { name: /Jawaban Anda/ }).click()
-  const row = page.getByRole('row').filter({ hasText: 'Satuan qty?' })
-  await expect(row).toContainText('kg')
-  await expect(page.getByText('Hanya dibaca. Dicatat oleh library.')).toBeVisible()
+  const known = page.getByRole('complementary', { name: 'Yang diketahui Co-pilot' })
+  await expect(known).toContainText('Satuan qty?kg')
+  await expect(known.getByRole('textbox')).toHaveCount(0)
 })
 
 test('agent run request shows a banner and runs nothing until the user clicks Jalankan', async ({ page, request }, info) => {

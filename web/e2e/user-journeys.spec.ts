@@ -209,23 +209,19 @@ test('teaching the system: business terms, an agent question and the answer end 
   await goJob(page, id, 'knowledge')
 
   await test.step('adds a glossary term and a rule', async () => {
-    await page.getByRole('button', { name: 'Tambah istilah pertama' }).click()
-    await page.getByPlaceholder('istilah', { exact: true }).fill('Qty')
-    await page.getByPlaceholder('arti', { exact: true }).fill('jumlah barang terjual')
-    await page.getByRole('button', { name: 'Simpan', exact: true }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'pengetahuan tersimpan' })).toBeVisible()
-    await page.getByRole('button', { name: /^Aturan Aturan/ }).click()
-    await page.getByRole('button', { name: 'Tambah aturan pertama' }).click()
-    await page.getByLabel('aturan 1', { exact: true }).fill('Qty nol berarti retur')
-    await page.getByRole('button', { name: 'Simpan', exact: true }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'pengetahuan tersimpan' })).toBeVisible()
+    await page.getByRole('button', { name: 'Tambah istilah' }).click()
+    await page.keyboard.type('Qty')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('jumlah barang terjual')
+    await page.getByRole('button', { name: 'Tambah aturan' }).click()
+    await page.keyboard.type('Qty nol berarti retur')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('status').filter({ hasText: 'Tersimpan' })).toBeVisible()
   })
 
-  await test.step('checks what the agent would find for a query', async () => {
-    await page.getByRole('button', { name: /^Istilah bisnis/ }).click()
-    await page.getByLabel('Kueri').fill('qty')
-    await page.getByRole('button', { name: 'Cari', exact: true }).click()
-    await expect(page.getByText(/hasil diterima agent/)).toBeVisible()
+  await test.step('checks what the co-pilot is told', async () => {
+    await page.getByText('Lihat teks lengkapnya').click()
+    await expect(page.getByRole('complementary', { name: 'Yang diketahui Co-pilot' })).toContainText('Qty nol berarti retur')
   })
 
   await test.step('lets the co-pilot ask a question and answers it in Persetujuan', async () => {
@@ -240,11 +236,9 @@ test('teaching the system: business terms, an agent question and the answer end 
 
   await test.step('finds the answer logged read only, and everything survives a reload', async () => {
     await tab(page, 'Pengetahuan').click()
-    await page.getByRole('button', { name: /Jawaban Anda/ }).click()
-    await expect(page.getByRole('row').filter({ hasText: 'Satuan qty?' })).toContainText('ton')
+    await expect(page.getByRole('complementary', { name: 'Yang diketahui Co-pilot' })).toContainText('Satuan qty?ton')
     await page.reload()
-    await page.getByRole('button', { name: /^Aturan Aturan.*1 entri/ }).click()
-    await expect(page.getByLabel('aturan 1', { exact: true })).toHaveValue('Qty nol berarti retur')
+    await expect(page.getByRole('textbox', { name: 'Aturan 1' })).toHaveValue('Qty nol berarti retur')
   })
 })
 

@@ -89,6 +89,13 @@ export interface Knowledge {
   brief: string; glossary: Record<string, string>; rules: string[]; target_schema: Record<string, string> | null
   examples: { title: string; spec: string }[]; qa_log: { question: string; answer: string; ref: string | null }[]
 }
+/** What the co-pilot gets with every message, and how many entries of each part did not fit. */
+export interface KnowledgeNotes { text: string; used: number; limit: number; left_out: Record<string, number> }
+/** Something in the project's files only a person can explain. `sign` is answered with a rule, the others with a term. */
+export interface DataQuestion {
+  key: string; kind: 'code' | 'name' | 'vague' | 'sign'; file: string; column: string
+  term?: string; rule?: string; sign?: string; rows?: number; seen?: string[]
+}
 export interface Settings {
   model: { MOYUNG_FLOW_MODEL: string; OPENAI_API_BASE: string; api_key_set: boolean }
   agent: { max_steps: number; max_parallel: number; token_budget: number }
@@ -314,6 +321,8 @@ export const api = {
   nodes: () => call<NodeInfo[]>('GET', '/nodes'),
   settings: () => call<Settings>('GET', '/settings'),
   patchSpec: (id: string, patch: Record<string, unknown>, note: string) => call<ToolResult>('PATCH', `${j(id)}/spec`, { patch, note }),
+  knowledgeNotes: (id: string) => call<KnowledgeNotes>('GET', `${j(id)}/knowledge/notes`),
+  knowledgeQuestions: (id: string) => call<DataQuestion[]>('GET', `${j(id)}/knowledge/questions`),
   knowledge: (id: string) => call<Knowledge>('GET', `${j(id)}/knowledge`),
   patchKnowledge: (id: string, patch: Partial<Pick<Knowledge, 'brief' | 'glossary' | 'rules' | 'target_schema'>>) =>
     call<Knowledge>('PATCH', `${j(id)}/knowledge`, patch),

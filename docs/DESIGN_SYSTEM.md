@@ -119,6 +119,7 @@ Kirim        | Alur: data panel under the canvas
 | Proyek | `pages/Projects.tsx` |
 | Persetujuan | `pages/Approvals.tsx`, `approvals/DecisionCard`, `approvals/reviews`, `approvals/SpecEvidence`, `approvals/SampleRows`, `approvals/ChangeFlow` (model: `specChanges.ts`, wording: `plainSpec.ts`) |
 | Eksplorasi | `pages/Discovery.tsx`, `explore/SourceGrid`, `explore/ColumnShape`, `explore/ColumnPanel`, `explore/RepairNotice`, `explore/FileDetails` (model: `columnFacts.ts`) |
+| Pengetahuan | `pages/Knowledge.tsx`, `knowledge/Rows`, `knowledge/Questions` |
 | Data | `discovery/DataGrid` (`dense` for low panels), `discovery/Quality`, `ProfileTable`, `discovery/MapView`, `discovery/Files` |
 | Output | `load/OutputsPanel`, `load/LoadPanel`, `load/MlPanel` |
 
@@ -224,7 +225,21 @@ the rows follow at once. There are no tabs.
   does not settle how its numbers are written ("1.250"), nothing is offered.
 * **Rincian** holds what only a pipeline author needs (delimiter, source JSON, workbook map).
 
-## 13. Interaction and keyboard
+## 13. The briefing (Pengetahuan)
+
+What a new colleague would need to be told, on one page: **Tentang proyek**, **Istilah**, **Aturan**, **Hasil yang
+diharapkan**. The co-pilot gets all of it with every message (`notes.py`), rules first, up to 6,000 characters;
+the page shows the very text and says how many entries did not fit.
+
+* **It saves itself** (`knowledge/Rows`). Leaving a field saves it; the bar at the bottom says so and offers
+  Urungkan. A row that is incomplete or double stays on the page with the reason. The version saved before
+  stands until the row is right: a mistake in one row never removes a saved entry.
+* **Questions from the data** (`knowledge/Questions`, server: `questions.py`): codes, short column names, vague
+  columns and zeros found by plain rules, three at a time. An answer becomes a term or a rule. Skipped
+  questions stay away in this browser.
+* Examples in empty fields start with "Contoh:" and sit in a visible frame, so they are not taken for content.
+
+## 14. Interaction and keyboard
 
 | Key | Action | Scope |
 |---|---|---|
@@ -238,7 +253,7 @@ the rows follow at once. There are no tabs.
 Single-key shortcuts never fire while typing, with modifiers, or inside dialogs (`useKey`). Dirty forms
 (node configuration, JSON editor, Pengetahuan) ask before being discarded.
 
-## 14. Accessibility
+## 15. Accessibility
 
 Target WCAG 2.2 AA: landmarks, named controls, labelled fields, visible focus, `aria-current` for
 navigation, live regions, a list alternative to the canvas (**Daftar langkah**), reduced motion.
@@ -246,7 +261,7 @@ navigation, live regions, a list alternative to the canvas (**Daftar langkah**),
 and includes a self-test. Automated checks do not prove compliance; manual screen-reader passes are
 still needed.
 
-## 15. Responsive
+## 16. Responsive
 
 | Width | Behaviour |
 |---|---|

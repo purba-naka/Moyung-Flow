@@ -1,9 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import type { Job, Knowledge } from '../api'
-import { ConfirmHost } from '../components/confirm'
-import { TooltipProvider } from '../components/ui/tooltip'
+import type { DataQuestion, Job, Knowledge, KnowledgeNotes } from '../api'
 import { mockFetch, type Route } from '../test/fetchMock'
 import { KnowledgePage } from './Knowledge'
 
@@ -11,201 +9,199 @@ const job = (over: Partial<Job> = {}): Job => ({
   id: 'rkap', title: 'RKAP', files: [], spec_version: 3, pending: [], approvals: {}, policy: { checkpoints: {} }, runs: [], run_requests: [],
   running: false, watch: null, loads: [], planned: null, has_ml: false, editor_usage: {}, last_run_error: null, ...over,
 })
-
 const K: Knowledge = {
-  brief: 'Data RKAP pupuk',
-  glossary: { Amoniak: 'bahan baku urea', NPK: 'pupuk majemuk' },
-  rules: ['baris berlabel Total selalu subtotal'],
-  target_schema: null,
-  examples: [{ title: 'contoh unpivot', spec: '{"steps": []}' }],
-  qa_log: [{ question: 'Arti X?', answer: 'volume', ref: 'v2' }],
+  brief: 'Data RKAP pupuk', glossary: { Amoniak: 'bahan baku urea', NPK: 'pupuk majemuk' }, rules: ['baris Total adalah subtotal'], target_schema: null, examples: [],
+  qa_log: [{ question: 'Arti X?', answer: 'volume', ref: 'v2' }, { question: 'Pakai F2?', answer: 'yes', ref: null }],
 }
+const EMPTY: Knowledge = { brief: '', glossary: {}, rules: [], target_schema: null, examples: [], qa_log: [] }
+const NOTES: KnowledgeNotes = { text: '[Project knowledge]\nRules:\n- baris Total adalah subtotal', used: 300, limit: 6000, left_out: {} }
+const ASK: DataQuestion[] = [
+  { key: 'kode:PKG', kind: 'code', term: 'PKG', column: 'Pabrik', file: 'a.csv', rows: 1200 },
+  { key: 'kolom:Unit', kind: 'vague', term: 'Unit', column: 'Unit', file: 'a.csv', seen: ['Medan', 'Jakarta'] },
+  { key: 'nilai:Qty:0', kind: 'sign', rule: 'Qty 0 berarti', sign: '0', column: 'Qty', file: 'a.csv' },
+  { key: 'kode:PIM', kind: 'code', term: 'PIM', column: 'Pabrik', file: 'a.csv', rows: 3 },
+]
 
-function setup(k: Knowledge = K, extra: Route[] = [], j = job()) {
-  const routes: Route[] = [{ path: '/api/jobs/rkap/knowledge', body: k }, { method: 'PATCH', path: '/api/jobs/rkap/knowledge', body: k }, ...extra]
+function setup(k: Knowledge = K, over: { questions?: DataQuestion[]; notes?: KnowledgeNotes; job?: Job; extra?: Route[] } = {}) {
+  const routes: Route[] = [
+    ...(over.extra ?? []),
+    { path: '/api/jobs/rkap/knowledge', body: k }, { method: 'PATCH', path: '/api/jobs/rkap/knowledge', body: k },
+    { path: '/api/jobs/rkap/knowledge/notes', body: over.notes ?? NOTES }, { path: '/api/jobs/rkap/knowledge/questions', body: over.questions ?? [] },
+  ]
   const mock = mockFetch(routes)
   const user = userEvent.setup()
-  render(<TooltipProvider><KnowledgePage job={j} gates={[]} reload={vi.fn()} /><ConfirmHost /></TooltipProvider>)
-  return { user, ...mock, routes }
+  render(<KnowledgePage job={over.job ?? job()} gates={[]} reload={vi.fn()} />)
+  return { user, routes, ...mock }
 }
-
 const patches = (calls: { method: string; body: unknown }[]) => calls.filter((c) => c.method === 'PATCH').map((c) => c.body)
+const box = (name: string) => screen.getByRole('textbox', { name })
 
-describe('KnowledgePage', () => {
-  it('loads, then shows groups with counts and the glossary editor', async () => {
+describe('Pengetahuan', () => {
+  it('shows everything on one page, with answers newest first', async () => {
     setup()
-    expect(screen.getByRole('status')).toHaveTextContent('Memuat')
-    const glossary = await screen.findByRole('button', { name: /Istilah bisnis/ })
-    expect(glossary).toHaveAttribute('aria-current', 'true')
-    expect(within(glossary).getByText('2')).toBeInTheDocument()
-    expect(within(screen.getByRole('button', { name: /Skema target/ })).getByText('0')).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'istilah Amoniak' })).toHaveValue('Amoniak')
-    expect(screen.getByRole('textbox', { name: 'arti NPK' })).toHaveValue('pupuk majemuk')
-    expect(screen.getByRole('button', { name: 'Simpan' })).toBeDisabled()
+    expect(await screen.findByRole('textbox', { name: 'Tentang proyek' })).toHaveValue('Data RKAP pupuk')
+    expect(box('Istilah Amoniak')).toHaveValue('Amoniak')
+    expect(box('Arti NPK')).toHaveValue('pupuk majemuk')
+    expect(box('Aturan 1')).toHaveValue('baris Total adalah subtotal')
+    expect(screen.queryByRole('button', { name: 'Simpan' })).toBeNull()
+    const side = screen.getByRole('complementary', { name: 'Yang diketahui Co-pilot' })
+    expect(within(side).getAllByRole('definition').map((d) => d.textContent)).toEqual(['Ya', 'volume'])
+    expect(await within(side).findByText('Terpakai 5% dari ruang yang tersedia.')).toBeInTheDocument()
+    expect(within(side).getByText(/\[Project knowledge\]/)).toBeInTheDocument()
   })
 
   it('error state with retry', async () => {
-    mockFetch([{ path: '/api/jobs/rkap/knowledge', status: 500, body: { detail: 'knowledge rusak' } }])
-    render(<TooltipProvider><KnowledgePage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
+    setup(K, { extra: [{ path: '/api/jobs/rkap/knowledge', status: 500, body: { detail: 'knowledge rusak' } }] })
     expect(await screen.findByRole('alert')).toHaveTextContent('knowledge rusak')
   })
 
-  it('saving the glossary sends only the glossary', async () => {
+  it('a change saves when the field is left, only its own part, and can be undone', async () => {
     const { user, calls } = setup()
-    const v = await screen.findByRole('textbox', { name: 'arti NPK' })
-    await user.clear(v)
-    await user.type(v, 'NPK 15-15-15')
-    expect(screen.getByRole('status')).toHaveTextContent('Belum disimpan · 1 perubahan')
-    await user.click(screen.getByRole('button', { name: 'Simpan' }))
+    await screen.findByRole('textbox', { name: 'Arti NPK' })
+    await user.clear(box('Arti NPK'))
+    await user.type(box('Arti NPK'), 'NPK 15-15-15')
+    expect(patches(calls)).toEqual([])
+    await user.click(box('Tentang proyek'))
     await waitFor(() => expect(patches(calls)).toEqual([{ glossary: { Amoniak: 'bahan baku urea', NPK: 'NPK 15-15-15' } }]))
+    await user.click(await screen.findByRole('button', { name: 'Urungkan' }))
+    await waitFor(() => expect(patches(calls).at(-1)).toEqual({ glossary: K.glossary }))
+    expect(box('Arti NPK')).toHaveValue('pupuk majemuk')
   })
 
-  it('adding, filtering, duplicate warning, deleting and reverting glossary rows', async () => {
+  it('Tab out of the text saves, although the delete button is next', async () => {
     const { user, calls } = setup()
-    await screen.findByRole('textbox', { name: 'istilah Amoniak' })
-    await user.click(screen.getByRole('button', { name: 'Tambah istilah' }))
-    await user.type(screen.getByRole('textbox', { name: 'istilah' }), 'NPK')
-    expect(screen.getAllByText('nama ganda; yang terakhir dipakai')).toHaveLength(2)
-    await user.click(screen.getAllByRole('button', { name: 'hapus NPK' })[1])
-    await user.type(screen.getByRole('textbox', { name: 'Cari' }), 'zzz')
-    expect(screen.getByText('Tidak ada yang cocok dengan "zzz".')).toBeInTheDocument()
-    await user.clear(screen.getByRole('textbox', { name: 'Cari' }))
-    await user.click(screen.getByRole('button', { name: 'hapus Amoniak' }))
-    await user.click(screen.getByRole('button', { name: 'Batalkan' }))
-    expect(screen.getByRole('textbox', { name: 'istilah Amoniak' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Simpan' })).toBeDisabled()
+    await user.type(await screen.findByRole('textbox', { name: 'Aturan 1' }), '!')
+    await user.tab()
+    expect(screen.getByRole('button', { name: /^Hapus aturan/ })).toHaveFocus()
+    await waitFor(() => expect(patches(calls)).toEqual([{ rules: ['baris Total adalah subtotal!'] }]))
+  })
+
+  it('leaving a field unchanged saves nothing', async () => {
+    const { user, calls } = setup()
+    await user.click(await screen.findByRole('textbox', { name: 'Tentang proyek' }))
+    await user.click(box('Aturan 1'))
+    await user.tab()
     expect(patches(calls)).toEqual([])
   })
 
-  it('a deleted row can be restored with Urungkan', async () => {
-    const { user } = setup()
-    await screen.findByRole('textbox', { name: 'istilah Amoniak' })
-    expect(screen.getByRole('heading', { level: 1, name: 'Istilah bisnis' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'hapus Amoniak' }))
-    expect(screen.queryByRole('textbox', { name: 'istilah Amoniak' })).toBeNull()
-    expect(screen.getByText(/istilah "Amoniak" dihapus/)).toBeInTheDocument()
+  it('a term without its meaning stays, says so, and is saved once complete', async () => {
+    const { user, calls } = setup(EMPTY)
+    await user.click(await screen.findByRole('button', { name: 'Tambah istilah' }))
+    expect(box('Istilah baru')).toHaveFocus()
+    await user.keyboard('omzet')
+    await user.click(box('Tentang proyek'))
+    expect(screen.getByRole('alert')).toHaveTextContent('Artinya belum diisi. Belum disimpan.')
+    expect(patches(calls)).toEqual([])
+    await user.type(box('Arti omzet'), 'Qty x Harga{Enter}')
+    await waitFor(() => expect(patches(calls)).toEqual([{ glossary: { omzet: 'Qty x Harga' } }]))
+    expect(box('Istilah baru')).toHaveFocus()
+  })
+
+  it('saving one row keeps another that is half written', async () => {
+    const { user, calls } = setup()
+    await user.click(await screen.findByRole('button', { name: 'Tambah istilah' }))
+    await user.keyboard('ZA')
+    await user.type(box('Arti Amoniak'), '!')
+    await user.click(box('Tentang proyek'))
+    await waitFor(() => expect(patches(calls)).toEqual([{ glossary: { Amoniak: 'bahan baku urea!', NPK: 'pupuk majemuk' } }]))
+    expect(box('Istilah ZA')).toHaveValue('ZA')
+  })
+
+  it('a double term is refused with the reason', async () => {
+    const { user, calls } = setup()
+    await user.click(await screen.findByRole('button', { name: 'Tambah istilah' }))
+    await user.keyboard('npk{Enter}lain')
+    await user.click(box('Tentang proyek'))
+    expect(screen.getByRole('alert')).toHaveTextContent('“npk” sudah ada. Belum disimpan.')
+    expect(patches(calls)).toEqual([])
+    await user.type(box('Arti Amoniak'), '!')
+    await user.click(box('Tentang proyek'))
+    await waitFor(() => expect(patches(calls)).toEqual([{ glossary: { Amoniak: 'bahan baku urea!', NPK: 'pupuk majemuk' } }]))
+  })
+
+  it('a saved term that is being changed into something incomplete keeps its saved version', async () => {
+    const { user, calls } = setup()
+    await user.clear(await screen.findByRole('textbox', { name: 'Arti NPK' }))
+    await user.type(box('Arti Amoniak'), '!')
+    await user.click(box('Tentang proyek'))
+    await waitFor(() => expect(patches(calls)).toEqual([{ glossary: { Amoniak: 'bahan baku urea!', NPK: 'pupuk majemuk' } }]))
+    expect(screen.getByRole('alert')).toHaveTextContent('Artinya belum diisi.')
+  })
+
+  it('removing and undoing a rule', async () => {
+    const { user, calls } = setup()
+    await user.click(await screen.findByRole('button', { name: 'Hapus aturan baris Total adalah subtotal' }))
+    await waitFor(() => expect(patches(calls)).toEqual([{ rules: [] }]))
+    expect(await screen.findByText('Aturan dihapus')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Urungkan' }))
-    expect(screen.getByRole('textbox', { name: 'istilah Amoniak' })).toHaveValue('Amoniak')
-    expect(screen.getByRole('button', { name: 'Simpan' })).toBeDisabled()
+    expect(box('Aturan 1')).toHaveValue('baris Total adalah subtotal')
   })
 
-  it('Ctrl+S saves a dirty editor', async () => {
-    const { user, calls } = setup()
-    const v = await screen.findByRole('textbox', { name: 'arti Amoniak' })
-    await user.type(v, '!')
-    await user.keyboard('{Control>}s{/Control}')
-    await waitFor(() => expect(patches(calls)).toHaveLength(1))
+  it('expected columns are chosen by plain type; removing the last saves null', async () => {
+    const { user, calls } = setup({ ...K, target_schema: { Unit: 'VARCHAR' } })
+    await user.selectOptions(await screen.findByLabelText('Jenis isi Unit'), 'Angka')
+    await user.click(box('Tentang proyek'))
+    await waitFor(() => expect(patches(calls)).toEqual([{ target_schema: { Unit: 'DOUBLE' } }]))
+    await user.click(screen.getByRole('button', { name: 'Hapus kolom Unit' }))
+    await waitFor(() => expect(patches(calls).at(-1)).toEqual({ target_schema: null }))
   })
 
-  it('rules: add, edit, trim empties and save only rules', async () => {
-    const { user, calls } = setup()
-    await user.click(await screen.findByRole('button', { name: /Aturan/ }))
-    await user.click(screen.getByRole('button', { name: 'Tambah aturan' }))
-    await user.type(screen.getByRole('textbox', { name: 'aturan 2' }), '  kolom unit wajib  ')
-    await user.click(screen.getByRole('button', { name: 'Tambah aturan' }))
+  it('a failed save keeps the text and can be tried again', async () => {
+    const { user, routes, calls } = setup()
+    const at = routes.findIndex((r) => r.method === 'PATCH')
+    const good = routes[at]
+    routes[at] = { ...good, status: 500, body: { detail: 'disk penuh' } }
+    await user.type(await screen.findByRole('textbox', { name: 'Tentang proyek' }), ' 2026')
+    await user.tab()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Belum tersimpan: disk penuh')
+    expect(box('Tentang proyek')).toHaveValue('Data RKAP pupuk 2026')
+    routes[at] = good
+    await user.click(screen.getByRole('button', { name: 'Coba lagi' }))
+    expect(await screen.findByText('Tersimpan')).toBeInTheDocument()
+    expect(patches(calls)).toEqual([{ brief: 'Data RKAP pupuk 2026' }, { brief: 'Data RKAP pupuk 2026' }])
+  })
+})
+
+describe('questions from the data', () => {
+  it('an answer becomes a term or a rule, and the next question moves up', async () => {
+    const { user, calls } = setup(EMPTY, { questions: ASK })
+    expect(await screen.findByRole('textbox', { name: 'PKG itu apa?' })).toHaveAccessibleDescription('Ada di 1.200 baris kolom Pabrik, a.csv')
+    expect(screen.queryByRole('textbox', { name: 'PIM itu apa?' })).toBeNull()
+    expect(screen.getByText('1 pertanyaan lagi setelah ini.')).toBeInTheDocument()
+    await user.type(box('PKG itu apa?'), 'Petrokimia Gresik{Enter}')
+    await waitFor(() => expect(patches(calls)).toEqual([{ glossary: { PKG: 'Petrokimia Gresik' } }]))
+    expect(box('Arti PKG')).toHaveValue('Petrokimia Gresik')
+    expect(box('PIM itu apa?')).toBeInTheDocument()
+    await user.type(box('Apa artinya kalau Qty bernilai 0?'), 'retur')
     await user.click(screen.getByRole('button', { name: 'Simpan' }))
-    await waitFor(() => expect(patches(calls)).toEqual([{ rules: ['baris berlabel Total selalu subtotal', 'kolom unit wajib'] }]))
+    await waitFor(() => expect(patches(calls).at(-1)).toEqual({ rules: ['Qty 0 berarti retur'] }))
   })
 
-  it('rules: delete the last rule shows the empty state', async () => {
-    const { user } = setup()
-    await user.click(await screen.findByRole('button', { name: /Aturan/ }))
-    await user.click(screen.getByRole('button', { name: 'hapus aturan 1' }))
-    expect(screen.getByText('Belum ada aturan.')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Tambah aturan pertama' }))
-    expect(screen.getByRole('textbox', { name: 'aturan 1' })).toBeInTheDocument()
+  it('a skipped question does not come back', async () => {
+    const first = setup(EMPTY, { questions: ASK.slice(1, 2) })
+    await first.user.click(await screen.findByRole('button', { name: 'Lewati: Kolom Unit berisi apa?' }))
+    expect(screen.queryByText('Bantu Co-pilot mengerti data ini')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('mf-skip:rkap')!)).toEqual(['kolom:Unit'])
+    expect(patches(first.calls)).toEqual([])
   })
+})
 
-  it('brief: edit and save only brief', async () => {
-    const { user, calls } = setup()
-    await user.click(await screen.findByRole('button', { name: /Ringkasan job/ }))
-    const t = screen.getByRole('textbox', { name: 'Ringkasan job' })
-    await user.type(t, ' 2026')
-    expect(screen.getByText('20 karakter')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Simpan' }))
-    await waitFor(() => expect(patches(calls)).toEqual([{ brief: 'Data RKAP pupuk 2026' }]))
-  })
+it('says when it is too long for the co-pilot', async () => {
+  setup(K, { notes: { ...NOTES, left_out: { glossary: 3, qa_log: 2 } } })
+  expect(await screen.findByText(/Terlalu panjang: 5 isi terakhir tidak ikut dikirim/)).toBeInTheDocument()
+})
 
-  it('target schema: first column from the empty state, and removing all saves null', async () => {
-    const { user, calls } = setup({ ...K, target_schema: { unit: 'VARCHAR' } })
-    await user.click(await screen.findByRole('button', { name: /Skema target/ }))
-    await user.click(screen.getByRole('button', { name: 'hapus unit' }))
-    expect(screen.getByText('Belum ada kolom.')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Simpan' }))
-    await waitFor(() => expect(patches(calls)).toEqual([{ target_schema: null }]))
-    await user.click(screen.getByRole('button', { name: 'Tambah kolom pertama' }))
-    expect(screen.getByRole('textbox', { name: 'kolom' })).toBeInTheDocument()
-  })
+it('open questions link to Persetujuan', async () => {
+  setup(K, { job: job({ pending: [{ id: 'q1', kind: 'clarify', question: 'Arti kolom Z?', options: [], ref: null }] }) })
+  expect(await screen.findByText('Arti kolom Z?')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Jawab di Persetujuan' })).toHaveAttribute('href', '#/rkap/approvals')
+})
 
-  it('switching group with unsaved changes asks first', async () => {
-    const { user } = setup()
-    await user.type(await screen.findByRole('textbox', { name: 'arti NPK' }), 'x')
-    await user.click(screen.getByRole('button', { name: /Aturan/ }))
-    const dlg = await screen.findByRole('alertdialog', { name: 'Buang perubahan yang belum disimpan?' })
-    await user.click(within(dlg).getByRole('button', { name: 'Batal' }))
-    expect(screen.getByRole('textbox', { name: 'arti NPK' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Aturan/ }))
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Buang dan pindah' }))
-    expect(await screen.findByRole('textbox', { name: 'aturan 1' })).toBeInTheDocument()
-  })
-
-  it.each([
-    ['Contoh spec', 'contoh unpivot'],
-    ['Jawaban Anda', 'Arti X?'],
-  ])('%s is read-only and lists %s', async (group, text) => {
-    const { user } = setup()
-    await user.click(await screen.findByRole('button', { name: new RegExp(group) }))
-    expect(screen.getByText(text)).toBeInTheDocument()
-    expect(screen.getByText('Hanya dibaca. Dicatat oleh library.')).toBeInTheDocument()
-  })
-
-  it('read-only groups show their empty text', async () => {
-    const { user } = setup({ ...K, examples: [], qa_log: [] })
-    await user.click(await screen.findByRole('button', { name: /Jawaban Anda/ }))
-    expect(screen.getByText(/Belum ada jawaban/)).toBeInTheDocument()
-  })
-
-  it('a failed save keeps the editor dirty', async () => {
-    const { user, routes } = setup()
-    routes[1] = { method: 'PATCH', path: '/api/jobs/rkap/knowledge', status: 400, body: { detail: 'glossary invalid' } }
-    await user.type(await screen.findByRole('textbox', { name: 'arti NPK' }), 'x')
-    await user.click(screen.getByRole('button', { name: 'Simpan' }))
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Belum disimpan'))
-  })
-
-  it('lookup sends the query and renders grouped, highlighted results', async () => {
-    const { user, calls } = setup(K, [{ method: 'POST', path: '/api/jobs/rkap/tools/lookup_knowledge', body: { text: 'glossary:\n  - Amoniak = bahan baku urea\nrules:\n  - pakai amoniak cair' } }])
-    await screen.findByRole('textbox', { name: 'istilah Amoniak' })
-    const cari = screen.getByRole('button', { name: 'Cari' })
-    expect(cari).toBeDisabled()
-    await user.type(screen.getByRole('textbox', { name: 'Kueri' }), 'amoniak')
-    await user.click(cari)
-    expect(await screen.findByText('2 hasil diterima agent')).toBeInTheDocument()
-    expect(calls.find((c) => c.url.endsWith('lookup_knowledge'))!.body).toEqual({ query: 'amoniak' })
-    expect(screen.getAllByText('glossary')).toHaveLength(2)
-    expect(screen.getAllByText(/amoniak/i, { selector: 'mark' })).toHaveLength(2)
-  })
-
-  it('lookup with no match explains it; example chips run a query', async () => {
-    const { user, calls } = setup(K, [{ method: 'POST', path: '/api/jobs/rkap/tools/lookup_knowledge', body: { text: '' } }])
-    await screen.findByRole('textbox', { name: 'istilah Amoniak' })
-    await user.click(screen.getByRole('button', { name: 'amoniak npk' }))
-    expect(await screen.findByText('Tidak ada yang cocok.')).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Kueri' })).toHaveValue('amoniak npk')
-    await user.click(screen.getByRole('button', { name: 'baris' }))
-    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('lookup_knowledge')).map((c) => c.body)).toEqual([{ query: 'amoniak npk' }, { query: 'baris' }]))
-  })
-
-  it('lookup shows a tool error text and plain lines without a section', async () => {
-    const { user } = setup(K, [{ method: 'POST', path: '/api/jobs/rkap/tools/lookup_knowledge', body: { error: 'baris lepas' } }])
-    await screen.findByRole('textbox', { name: 'istilah Amoniak' })
-    await user.type(screen.getByRole('textbox', { name: 'Kueri' }), 'x{Enter}')
-    expect(await screen.findByText('baris lepas')).toBeInTheDocument()
-  })
-
-  it('open questions link to Persetujuan', async () => {
-    setup(K, [], job({ pending: [{ id: 'q1', kind: 'clarify', question: 'Arti kolom Z?', options: [], ref: null }] }))
-    expect(await screen.findByText('Arti kolom Z?')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Jawab di Persetujuan' })).toHaveAttribute('href', '#/rkap/approvals')
-  })
+it('a long list of terms can be searched, reading only', async () => {
+  const { user } = setup({ ...K, glossary: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`istilah${i}`, `arti${i}`])) })
+  await user.type(await screen.findByRole('textbox', { name: 'Cari istilah' }), 'arti7')
+  expect(screen.getByText('istilah7')).toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Istilah istilah7' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Tampilkan semua untuk mengubah' }))
+  expect(box('Istilah istilah3')).toBeInTheDocument()
 })
