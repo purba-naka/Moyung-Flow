@@ -18,7 +18,7 @@ export function EmptyPipeline({ files, onUpload, onCopilot, onJson }: { files: n
         <p className="mt-1 mb-4 text-body text-t2">
           {files > 0 ? `${files} file sudah diunggah. Susun langkah pertama secara manual atau dengan bantuan Co-pilot.` : 'Proyek ini belum punya data. Mulai dengan mengunggah file sumber.'}
         </p>
-        <ol className="m-0 mb-5 list-none divide-y rounded-panel border bg-surface p-0">
+        <ol className="m-0 mb-5 list-none divide-y paper p-0">
           {STEPS.map((s, i) => (
             <li key={s} className={cn('flex items-center gap-3 px-3 py-2 text-body', i === done ? 'text-t1' : 'text-t2')} aria-current={i === done ? 'step' : undefined}>
               <span className={cn('grid size-5 flex-none place-items-center rounded-full border tabular-nums text-caption',

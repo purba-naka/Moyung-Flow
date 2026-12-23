@@ -4,6 +4,7 @@ import { Tip } from '@/components/tip'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils'
 import { useNarrow, useStoredFlag, useStoredNumber } from '../lib'
+import { useLeaving } from './useLeaving'
 import { PanelHeader } from '../ui'
 import { SIDE_PX } from '../uiStyle'
 
@@ -12,6 +13,8 @@ export type SideBarCtx = { close: () => void }
 const MIN_W = 240
 const MAX_W = 720
 const STEP = 20
+/** Room between the sheet and the edge of the window. */
+const EDGE = 12
 const NOOP = () => {}
 
 /**
@@ -104,10 +107,15 @@ export function SideBar({
     else if (e.key === 'Home') resize(SIDE_PX[defaultWidth])
   }
 
-  if (!open && controlled !== undefined) return null
-  if (!open) {
+  const leaving = useLeaving(open) && controlled !== undefined
+  // What it showed is usually gone by the time it closes, so the way out draws the last content again.
+  const last = useRef(children)
+  useEffect(() => { if (open) last.current = children })
+  const shown = leaving ? last.current : children
+  if (!open && controlled !== undefined && !leaving) return null
+  if (!open && !leaving) {
     return (
-      <aside className={cn('flex w-11 flex-none flex-col items-center gap-2 bg-surface py-3 max-md:w-12', side === 'left' ? 'border-r' : 'border-l', className)} aria-label={`${label} (tertutup)`}>
+      <aside className={cn('flex w-11 flex-none flex-col items-center gap-2 py-3 max-md:w-12', className)} aria-label={`${label} (tertutup)`}>
         <Tip content={`Buka ${label}`} side={side === 'left' ? 'right' : 'left'}>
           <Button variant="ghost" size="icon-md" className="text-t2" aria-label={`Buka ${label}`} onClick={() => toggle(true)}><Icon /></Button>
         </Tip>
@@ -122,16 +130,17 @@ export function SideBar({
   )
   const body = (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-      {typeof children === 'function' ? children({ close: () => toggle(false) }) : children}
+      {typeof shown === 'function' ? shown({ close: () => toggle(false) }) : shown}
     </div>
   )
   if (narrow) {
     // Drawer: a rail keeps its place in the layout; the panel floats over the workspace.
     return (
-      <div className={cn('relative flex flex-none flex-col', controlled === undefined && ['w-11 items-center gap-2 bg-surface py-3 max-md:w-12', side === 'left' ? 'border-r' : 'border-l'], className)}>
+      <div className={cn('relative flex flex-none flex-col', controlled === undefined && 'w-11 items-center gap-2 py-3 max-md:w-12', className)}>
         <aside
+          inert={leaving} aria-hidden={leaving || undefined}
           className={cn('absolute inset-y-0 z-30 flex w-[min(420px,calc(100vw-24px))] flex-col overflow-hidden bg-surface shadow-[var(--shadow-pop)]',
-            side === 'left' ? 'left-0 border-r' : 'right-0 border-l')}
+            side === 'left' ? 'page-in left-0 rounded-r-2xl' : ['right-0 rounded-l-2xl', leaving ? 'panel-out' : 'panel-in'])}
           aria-label={ariaLabel ?? label}
         >
           {title != null && <PanelHeader title={title} subtitle={subtitle} count={count} actions={<>{actions}{closeButton}</>} />}
@@ -140,9 +149,12 @@ export function SideBar({
       </div>
     )
   }
+  // The outer box gives the page its room (and takes it back at once); the sheet itself moves inside it.
   return (
+    <div className={cn('relative flex-none', className)} style={{ width: leaving ? 0 : width + EDGE }}>
     <aside
-      className={cn('relative flex flex-none flex-col overflow-hidden bg-surface', side === 'left' ? 'border-r' : 'border-l', className)}
+      inert={leaving} aria-hidden={leaving || undefined}
+      className={cn('paper absolute top-1 bottom-3 flex flex-col', side === 'left' ? 'left-3' : 'right-3', controlled !== undefined && (leaving ? 'panel-out' : 'panel-in'))}
       style={{ width }}
       aria-label={ariaLabel}
     >
@@ -168,5 +180,6 @@ export function SideBar({
       )}
       {body}
     </aside>
+    </div>
   )
 }

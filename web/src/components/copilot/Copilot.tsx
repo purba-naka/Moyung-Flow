@@ -77,7 +77,7 @@ function EmptyState({ suggestions, onPick }: { suggestions: Suggestion[]; onPick
           <a href="#/settings" className="mt-1.5 inline-block text-caption font-medium">Buka Pengaturan</a>
         </div>
       )}
-      <ul className="m-0 flex list-none flex-col gap-1.5 rounded-panel border bg-surface p-3 text-body text-t1" aria-label="Kemampuan co-pilot">
+      <ul className="m-0 flex list-none flex-col gap-1.5 paper p-3 text-body text-t1" aria-label="Kemampuan co-pilot">
         <li className="flex items-start gap-2"><span className="mt-px grid size-4 flex-none place-items-center rounded-full bg-success/15"><Check className="size-3 text-success" aria-hidden /></span>{T.can.join(' · ')}</li>
         <li className="flex items-start gap-2"><span className="mt-px grid size-4 flex-none place-items-center rounded-full bg-error/15"><X className="size-3 text-error" aria-hidden /></span><span className="text-t2">{T.cannot}</span></li>
       </ul>

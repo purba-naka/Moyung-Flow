@@ -59,17 +59,17 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
         {runs.length === 0 && <p className="m-0 px-4 py-3 text-xs text-t3">Belum ada eksekusi.</p>}
         {runs.length > 0 && (
         <nav aria-label="Riwayat eksekusi">
-          <ul className="m-0 flex list-none flex-col p-0">
+          <ul className="m-0 flex list-none flex-col gap-0.5 px-2 py-0">
           {runs.map((s, i) => {
             const on = i === 0 ? sel <= 0 : sel === i
             const level = i === 0 && r ? reportLevel(r) : summaryLevel(s)
             return (
-              <li key={runIds[i]} className="border-b">
+              <li key={runIds[i]}>
               <button
                 type="button"
                 aria-current={on ? 'true' : undefined}
                 onClick={() => setSelId(i === 0 ? null : runIds[i])}
-                className={cn('w-full cursor-pointer border-0 bg-transparent py-2 pr-4 pl-4 text-left hover:bg-raised', on && 'bg-raised shadow-[inset_3px_0_0_var(--t1)]')}
+                className={cn('w-full cursor-pointer rounded-control border-0 bg-transparent px-2.5 py-2 text-left transition-colors hover:bg-raised', on && 'bg-raised')}
               >
                 <span className="flex items-baseline gap-2 text-body">
                   <span className={cn('text-t1', on && 'font-bold')}>{s.ref ?? '-'}</span>
@@ -241,7 +241,7 @@ function FullReport({ r, text, ctx }: { r: RunReport; text: string; ctx: JobCtx 
 
       {lostOpen && lost.length > 0 && <LostPanel lost={lost} job={job.id} />}
 
-      <div className="flex flex-col gap-2 px-6 pt-5">
+      <div className="flex flex-col gap-2 px-6 pt-4">
         {!!spec.error && <p className="m-0 flex items-center gap-1.5 text-caption text-warning" role="status"><TriangleAlert className="size-3.5" />Aturan pemeriksaan tidak bisa dimuat dari spec {r.ref}; pemeriksaan ditulis terpisah tanpa aturan.</p>}
         <RunLedger ledger={ledger} onOpen={openNode} />
         {!r.checks.length && <p className="m-0 text-caption text-t3">Spec ini tidak punya pemeriksaan.</p>}
@@ -261,7 +261,7 @@ function FullReport({ r, text, ctx }: { r: RunReport; text: string; ctx: JobCtx 
 function LostPanel({ lost, job }: { lost: string[]; job: string }) {
   const groups = lostByNode(lost)
   return (
-    <section className="mx-6 mt-4 border-l-[3px] border-warning bg-surface py-3 pr-4 pl-4" aria-label="Kolom hilang">
+    <section className="mx-6 mt-4 paper note-warning py-3 pr-4 pl-4" aria-label="Kolom hilang">
       <p className="m-0 mb-2.5 text-xs text-t2">Kolom angka sumber yang tidak muncul di output mana pun dan belum dikecualikan. Load ke database ditolak sampai kolom ini masuk ke output atau dikecualikan dengan alasan.</p>
       <div className="flex flex-col gap-3">
         {groups.map((g) => (
@@ -363,7 +363,7 @@ function Compare({ a, b }: { a: RunSummary; b: RunSummary }) {
   return (
     <section className="mx-6 mt-6 flex flex-col gap-2.5" aria-label="Perbandingan dengan eksekusi terakhir">
       <h2 className={OVERLINE}>Dibandingkan dengan eksekusi terakhir</h2>
-      <div className="overflow-x-auto border border-border-strong bg-surface">
+      <div className="overflow-x-auto paper">
         <Table>
           <TableHeader><TableRow>
             <TableHead>Aspek</TableHead>

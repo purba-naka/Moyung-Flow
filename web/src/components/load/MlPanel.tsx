@@ -30,7 +30,7 @@ export function MlPanel({ job, out, report, input }: { job: Job; out: RunReport[
   const ask = () => { stageDraft(job.id, mlRequest(input ?? out.name, target, t.columns)); go(job.id, 'flow') }
   return (
     <div className="@container min-h-0 flex-1 overflow-auto">
-      <div className="px-4 py-5 sm:px-6 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_340px] @min-[1000px]:items-start @min-[1000px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
+      <div className="page-in px-4 py-5 sm:px-6 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_340px] @min-[1000px]:items-start @min-[1000px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
         <section aria-labelledby="ml-goal" className="min-w-0 @min-[1000px]:order-2">
           <h2 id="ml-goal" className="m-0 text-title font-bold text-t1">Kolom apa yang ingin diprediksi?</h2>
           <NativeSelect aria-labelledby="ml-goal" className="mt-2 h-[var(--control-h)] bg-surface max-md:h-11" value={target} onChange={(e) => setTarget(e.target.value)}>
@@ -44,7 +44,7 @@ export function MlPanel({ job, out, report, input }: { job: Job; out: RunReport[
         </section>
         <section aria-labelledby="ml-cols" className="min-w-0 @max-[1000px]:mt-7">
           <h2 id="ml-cols" className="m-0 mb-2 text-title font-bold text-t1">Kolom {out.name} untuk model</h2>
-          <div className="overflow-x-auto border border-border-strong bg-surface">
+          <div className="overflow-x-auto paper">
             <table className="w-full border-collapse text-body">
               <thead>
                 <tr className="border-b border-border-strong text-left text-t2">
@@ -78,7 +78,7 @@ function TargetFacts({ t, rows }: { t: MlTarget; rows: number }) {
       {t.classes && t.classes.length > 1 && (
         <>
           <p className="m-0 mb-1 text-t1">Model akan memilih satu dari {t.classes.length} nilai:</p>
-          <ul aria-label="Nilai yang ditebak" className="m-0 list-none border border-border-strong bg-surface p-0 py-0.5">
+          <ul aria-label="Nilai yang ditebak" className="m-0 list-none paper p-0 py-0.5">
             {t.classes.slice(0, SHOWN).map(([v, n]) => (
               <li key={v} className="relative flex min-h-7 items-center gap-3 px-2">
                 <span className="absolute inset-y-0.5 left-0 bg-raised" style={{ width: `${(n / (rows || 1)) * 100}%` }} aria-hidden />

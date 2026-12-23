@@ -86,7 +86,7 @@ export function ProjectsPage() {
                 </label>
               </div>
               {shown === 0 ? (
-                <div className="border border-border-strong bg-surface px-4 py-6">
+                <div className="paper px-4 py-6">
                   <p className="m-0 text-body text-t1">Tidak ada proyek yang cocok dengan “{q.trim()}”.</p>
                   <Button variant="outline" size="md" className="mt-3" onClick={() => setQ('')}>Tampilkan semua proyek</Button>
                 </div>
@@ -100,7 +100,7 @@ export function ProjectsPage() {
 
 function FirstProject({ onCreate }: { onCreate: () => void }) {
   return (
-    <section className="max-w-[560px] border border-border-strong bg-surface p-6" aria-labelledby="first-project">
+    <section className="max-w-[560px] paper p-6" aria-labelledby="first-project">
       <h2 id="first-project" className="m-0 text-title font-bold text-t1">Mulai proyek data pertama Anda</h2>
       <p className="m-0 mt-1.5 text-body text-t2">Unggah file Excel atau CSV, susun langkahnya, dan periksa hasilnya dalam satu tempat.</p>
       <Button size="md" className="mt-5" onClick={onCreate}><Plus />Buat proyek</Button>
@@ -113,7 +113,7 @@ const CELL = 'px-3 py-2.5 align-top'
 
 function Index({ groups }: { groups: { key: GroupKey; title: string; jobs: JobListItem[] }[] }) {
   return (
-    <div className="@container border border-border-strong bg-surface">
+    <div className="@container paper">
       <table aria-label="Daftar proyek" className="w-full table-fixed border-collapse text-body @max-3xl:table-auto">
         <thead>
           <tr className="text-left text-caption text-t2 [&>th]:h-9 [&>th]:px-3 [&>th]:font-medium">
@@ -125,23 +125,23 @@ function Index({ groups }: { groups: { key: GroupKey; title: string; jobs: JobLi
         </thead>
         {groups.map((g) => [
           <tbody key={g.key}>
-            <tr className="border-t border-border-strong"><th scope="rowgroup" colSpan={4} className="px-3 pt-4 pb-1.5 text-left font-bold text-t1">{g.title} <span className="ml-1 font-normal text-t3 tabular-nums">{g.jobs.length}</span></th></tr>
+            <tr className="border-t"><th scope="rowgroup" colSpan={4} className="px-3 pt-4 pb-1.5 text-left font-bold text-t1">{g.title} <span className="ml-1 font-normal text-t3 tabular-nums">{g.jobs.length}</span></th></tr>
           </tbody>,
-          ...g.jobs.map((j) => <Entry key={j.id} j={j} />),
+          ...g.jobs.map((j, i) => <Entry key={j.id} j={j} first={!i} />),
         ])}
       </table>
     </div>
   )
 }
 
-function Entry({ j }: { j: JobListItem }) {
+function Entry({ j, first }: { j: JobListItem; first: boolean }) {
   const last = j.last_run
   const files = j.files ?? []
   const rows = Object.entries(last?.rows ?? {})
   const behind = last?.ref && j.spec_version && last.ref !== `v${j.spec_version}`
   const needs = j.error ? [] : needsOf(j)
   return (
-    <tbody aria-label={j.title || j.id} className="cursor-pointer border-t hover:bg-raised/60" onClick={() => go(j.id)}>
+    <tbody aria-label={j.title || j.id} className={cn('cursor-pointer transition-colors hover:bg-raised/60', !first && 'border-t')} onClick={() => go(j.id)}>
       <tr>
         <td className={CELL}>
           <a className="block font-bold break-words text-t1 no-underline underline-offset-4 hover:underline" href={`#/${encodeURIComponent(j.id)}/flow`}
@@ -220,7 +220,7 @@ function NewProject({ onDone }: { onDone: (id?: string) => void }) {
     })
   }
   return (
-    <form noValidate className="mx-4 mb-5 flex flex-none flex-wrap items-start gap-4 border border-border-strong bg-surface p-4 sm:mx-8" onSubmit={submit}
+    <form noValidate className="mx-4 mb-5 flex flex-none flex-wrap items-start gap-4 paper p-4 sm:mx-8" onSubmit={submit}
       onKeyDown={(e) => { if (e.key === 'Escape' && !busy) onDone() }} aria-label="Proyek baru">
       <Field label="Judul" htmlFor="np-title" className="w-full sm:w-80" hint="Nama yang tampil di daftar proyek">
         <Input id="np-title" autoFocus value={title} placeholder="Penjualan bulanan 2026"

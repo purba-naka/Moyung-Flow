@@ -95,9 +95,9 @@ export function ExplorerTable({ ex, label }: { ex: Explorer; label: string }) {
   if (error && !res.data) return <ErrorBox error={error} onRetry={() => { res.reload(); profile.reload() }} />
   return (
     <>
-      <div role="group" aria-label="Baris yang ditampilkan" className="flex flex-wrap items-center gap-2 px-4 pb-2.5 sm:px-6">
+      <div role="group" aria-label="Baris yang ditampilkan" className="page-in flex flex-wrap items-center gap-2 px-4 pb-2.5 sm:px-6">
         {query.label ? (
-          <span className="inline-flex h-[var(--control-h)] min-w-0 items-center gap-1 border border-t1 bg-surface pl-2.5 text-body text-t1 max-md:h-11">
+          <span className="inline-flex h-[var(--control-h)] min-w-0 items-center gap-1 rounded-control border border-t1 bg-surface pl-2.5 text-body text-t1 max-md:h-11">
             <span className="truncate">Hanya {query.label}</span>
             <Button variant="ghost" size="icon-sm" aria-label="Tampilkan semua baris lagi" onClick={() => ex.show(START)}><X /></Button>
           </span>
@@ -118,7 +118,7 @@ export function ExplorerTable({ ex, label }: { ex: Explorer; label: string }) {
           </span>
           <Popover>
             <PopoverTrigger asChild><Button variant="outline" size="md"><Columns3 />Kolom{hidden.length > 0 && ` (${hidden.length} disembunyikan)`}</Button></PopoverTrigger>
-            <PopoverContent align="end" className="max-h-96 w-64 overflow-auto rounded-control p-2">
+            <PopoverContent align="end" className="max-h-96 w-64 overflow-auto p-2">
               <fieldset className="m-0 border-0 p-0"><legend className="sr-only">Kolom yang tampil</legend>
                 {columns.map((c) => (
                   <label key={c.id} className="flex min-h-8 cursor-pointer items-center gap-2 px-2 text-body text-t1 hover:bg-raised max-md:min-h-11">
@@ -132,7 +132,7 @@ export function ExplorerTable({ ex, label }: { ex: Explorer; label: string }) {
         </span>
       </div>
       {res.error ? <ErrorBox error={res.error} onRetry={res.reload} />
-        : waiting ? <p className="m-0 border-t px-4 py-6 text-body text-t2 sm:px-6">Tulis syarat seperti <code className="font-mono">"Qty" &lt; 0</code>, lalu tekan Terapkan.</p>
+        : waiting ? <p className="m-0 px-4 py-6 text-body text-t2 sm:px-6">Tulis syarat seperti <code className="font-mono">"Qty" &lt; 0</code>, lalu tekan Terapkan.</p>
         : !res.data ? <Loading />
         : <SourceGrid columns={columns} rows={rows} selected={ex.selected} onSelect={(id) => ex.setSelected((s) => (s === id ? null : id))} view={view} onView={ex.setView} label={label} />}
     </>

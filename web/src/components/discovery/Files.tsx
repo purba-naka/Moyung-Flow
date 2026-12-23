@@ -92,7 +92,7 @@ export function UploadDialog({ open, onOpenChange, jobId, onDone }: { open: bool
   }
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!busy) { if (!o) setError(null); onOpenChange(o) } }}>
-      <DialogContent className="border-input bg-surface sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-title">Unggah file sumber</DialogTitle>
           <DialogDescription className="text-body text-t2">State job menyimpan hash file, bukan isinya.</DialogDescription>

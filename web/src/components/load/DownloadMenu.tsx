@@ -16,7 +16,7 @@ export function DownloadMenu({ jobId, name, rows }: { jobId: string; name: strin
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild><Button size="md" className="flex-none" aria-label={`Unduh ${name}`}><Download />Unduh</Button></PopoverTrigger>
-      <PopoverContent align="end" className="w-72 rounded-control p-1">
+      <PopoverContent align="end" className="w-72 p-1">
         <ul className="m-0 list-none p-0" aria-label="Format unduhan">
           {FORMATS.map(([f, label, hint]) => (
             <li key={f}>

@@ -24,7 +24,7 @@ export function NoticePanel({ notices, issues, onFix, failed, impact, onOpenNode
   return (
     <div className="mx-6 mt-5 flex flex-col gap-3">
       {issues.length > 0 && (
-        <section className="border-l-[3px] border-error bg-surface px-4 py-3" aria-label="Masalah">
+        <section className="paper note-error px-4 py-3" aria-label="Masalah">
           <h2 className={cn(OVERLINE, 'mb-2 flex items-center gap-1.5 text-error')}>
             <CircleX className="size-3.5" aria-hidden />Masalah ({issues.length})
           </h2>
@@ -53,7 +53,7 @@ export function NoticePanel({ notices, issues, onFix, failed, impact, onOpenNode
         </section>
       )}
       {notices.length > 0 && (
-        <section className="border-l-[3px] border-warning bg-surface" aria-label="Peringatan">
+        <section className="paper note-warning" aria-label="Peringatan">
           <h2 className={cn(OVERLINE, 'flex items-center gap-1.5 px-4 pt-3 pb-1 text-warning')}>
             <TriangleAlert className="size-3.5" aria-hidden />Peringatan ({notices.length})
           </h2>

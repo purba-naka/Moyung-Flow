@@ -9,7 +9,8 @@ spreadsheets. This document describes the visual language and the component rule
 
 ## 1. The idea: paper and ink
 
-The product works on spreadsheets, so it looks like a well-kept ledger: paper, ruled lines, ink.
+The product works on spreadsheets, so it looks like a well-kept ledger: soft sheets of paper on a
+desk, fine lines between rows, ink.
 
 1. **Data first.** Tables, the canvas and row counts get the space. Navigation recedes.
 2. **Data and operations look different.** A table is a sheet. An operation is a stamp on the line.
@@ -19,10 +20,10 @@ The product works on spreadsheets, so it looks like a well-kept ledger: paper, r
 5. **Never colour alone.** Every state has an icon or a word as well.
 6. **Say what is real.** Only numbers a run reported are shown, and they are right from the first
    frame (nothing counts up). What was not recorded stays empty or says so.
-7. **Calm motion.** Short CSS fades only, no decorative loops, `prefers-reduced-motion` honoured.
+7. **Calm motion.** Things ease in, unfold and slide away in about a fifth of a second; no decorative loops, `prefers-reduced-motion` honoured.
 
-Avoid: cards inside cards, rows of equal metric tiles, pills for metadata, uppercase labels, tinted
-boxes, gradients, glows, and cream-with-serif "paper" cliches. The greys are only slightly warm.
+Avoid: cards inside cards, rows of equal metric tiles, pills for metadata, uppercase labels, coloured
+edge stripes, gradients, glows, and cream-with-serif "paper" cliches. The greys are only slightly warm.
 
 ## 2. Colour
 
@@ -34,8 +35,8 @@ Light is the default for new users; dark is equally supported. The choice is sto
 | Desk | `--canvas`, `--sidebar` | `#EFEFEB` | `#141413` |
 | Paper | `--surface` | `#FCFCFA` | `#1D1D1B` |
 | Raised | `--raised` | `#F0F0EC` | `#292926` |
-| Ruled line | `--border` | `#D6D6CF` | `#383835` |
-| Strong line | `--border-strong` | `#B0B0A6` | `#5A5A53` |
+| Line between rows | `--border` | `#E6E6E0` | `#2E2E2B` |
+| Strong line | `--border-strong` | `#CFCFC7` | `#45453F` |
 | Control border | `--control-border` | `#85857C` | `#7D7D74` |
 | Text | `--t1` / `--t2` / `--t3` | `#1A1A18` / `#45453F` / `#61615A` | `#ECEBE6` / `#C0BFB8` / `#9F9E95` |
 | Ink fill (main button, written output) | `--primary-fill` | `#1A1A18` | `#ECEBE6` |
@@ -73,9 +74,8 @@ Indonesian, sentence case. Truncated values keep the full text in `title` or a d
 
 ## 4. Spacing, geometry, density
 
-4px scale (`--s1`…`--s6`). Radius: 2 small, 3 controls and panels, 4 dialogs. Structure is drawn with
-ruled lines, not boxes. A 3px bar on the left marks the current item (ink) or a problem (red, amber).
-Shadows only on menus and dialogs (`--shadow-pop`).
+4px scale (`--s1`…`--s6`). A sheet has a soft shadow (`--shadow-card`); menus and dialogs a deeper one
+(`--shadow-pop`).
 
 **Global density** (Pengaturan → Tampilan, `localStorage['mf-density']`, `html[data-density]`):
 
@@ -87,6 +87,26 @@ Shadows only on menus and dialogs (`--shadow-pop`).
 
 Buttons with `size="md"` / `icon-md` and the data grid follow these. The canvas detail toggle is
 separate (`flow-density`).
+
+**Shape.** Radius grows with the size of the thing: marks 5, controls 8, sheets 12, dialogs 16 (`--r-*`).
+
+* A block of content is a **sheet** (`paper` in `index.css`): surface colour, round corners, a soft shadow and no
+  drawn border. The desk colour runs through the rail and the top line, so only content stands out.
+* Something that says something is a sheet with a tint (`note-warning`, `note-error`, `note-success`,
+  `note-agent`). No coloured stripe along an edge.
+* Lines are for rows inside a sheet, one step lighter than before. A title row and its first row share no line.
+* Text fields keep a clear border (3:1): that is how people find where to type.
+* Hover and pressed shades are translucent ink (`--accent`), so they show on the desk and on a sheet alike.
+
+**Movement.** `--ease` (160 ms) for a control, `--move` (240 ms) for what moves or unfolds; both slow down gently.
+CSS only.
+
+* `page-in`: a page or tab body fades in and rises 6px. `fold` and `<details>` unfold to their own height.
+  `panel-in` and `panel-out`: a side panel slides; the page gets its room back at once, and the panel is inert on
+  its way out (`useLeaving`).
+* A card that is open when a page opens is simply there; only a later change unfolds.
+* Skeletons wait 140 ms, so an answer that comes at once does not flash.
+* `prefers-reduced-motion` stops all of it: things go straight to their end state.
 
 ## 5. Layout
 
@@ -140,7 +160,7 @@ A sentence none of them knows is shown as it came, never hidden or guessed at.
 |---|---|
 | Hover | `bg-raised` |
 | Focus | 2px blue ring, never removed |
-| Current / selected | 3px ink bar in lists, blue outline on the canvas |
+| Current / selected | a sheet in the rail, a tinted rounded row in lists and tabs, blue outline on the canvas |
 | Disabled | 45% opacity, `cursor-not-allowed` |
 | Blocked | `variant="blocked"`: amber outline and lock; the click leads to Persetujuan |
 | Loading | `role=status`, stable dimensions; refreshes keep old content |
@@ -156,7 +176,7 @@ Status words: **Berhasil**, **Berhasil sebagian**, **Gagal**, **Dilewati**, **Me
 | Item | Drawn as |
 |---|---|
 | Source | a sheet with a tab under it naming the file role |
-| Step | a square stamp on the line (icon, operation, rule, rows changed) and the sheet it makes |
+| Step | a small rounded stamp on the line (icon, operation, rule, rows changed) and the sheet it makes |
 | Check | a line under the table it tests; a failed one says why |
 | Output, load | a tag: solid ink once written, dashed until then, struck through when skipped |
 

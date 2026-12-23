@@ -81,7 +81,7 @@ function Briefing({ job, loaded }: { job: JobCtx['job']; loaded: Knowledge }) {
 
   return (
     <div className="@container min-h-0 min-w-0 flex-1 overflow-auto">
-      <div className="max-w-[2280px] px-4 pt-6 pb-10 sm:px-8">
+      <div className="page-in max-w-[2280px] px-4 pt-6 pb-10 sm:px-8">
         <header className="mb-4 flex flex-wrap items-end gap-x-6 gap-y-2">
           <div className="min-w-0 flex-1 basis-80">
             <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight text-t1">Pengetahuan</h1>
@@ -90,7 +90,7 @@ function Briefing({ job, loaded }: { job: JobCtx['job']; loaded: Knowledge }) {
         </header>
 
         <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_340px] @min-[1200px]:items-start @min-[1200px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
-          <div className="min-w-0 border border-border-strong bg-surface">
+          <div className="min-w-0 paper">
             <Questions list={questions} onAnswer={answer} onSkip={skip} />
             <Part title="Tentang proyek" hint="Untuk apa datanya, siapa yang memakai hasilnya.">
               <Brief value={k.brief} onPending={notify.brief} onCommit={(brief) => save({ brief }, 'Tersimpan')} />
@@ -168,7 +168,7 @@ function Briefing({ job, loaded }: { job: JobCtx['job']; loaded: Knowledge }) {
                 : !notes.data.text ? <p className="m-0 text-body text-t2">Belum ada apa-apa. Co-pilot hanya melihat file Anda.</p> : (
                   <>
                     <p className="m-0 text-body text-t2">Terpakai {fmtNum(Math.max(1, Math.round((notes.data.used / notes.data.limit) * 100)))}% dari ruang yang tersedia.</p>
-                    <details className="mt-1 text-body"><summary className="cursor-pointer text-t2 hover:text-t1">Lihat teks lengkapnya</summary><pre className="m-0 mt-2 max-h-80 overflow-auto border bg-surface p-3 font-mono text-caption leading-relaxed whitespace-pre-wrap text-t1">{notes.data.text.trim()}</pre></details>
+                    <details className="mt-1 text-body"><summary className="cursor-pointer text-t2 hover:text-t1">Lihat teks lengkapnya</summary><pre className="m-0 mt-2 max-h-80 overflow-auto rounded-control bg-surface p-3 font-mono text-caption leading-relaxed whitespace-pre-wrap text-t1">{notes.data.text.trim()}</pre></details>
                   </>
                 )}
             </section>
@@ -209,7 +209,7 @@ function Status({ s, onUndo, onRetry, onDone }: { s: Saved | null; onUndo: (p: P
   }, [s])
   return (
     <div role={s?.state === 'failed' ? 'alert' : 'status'}
-      className={cn('sticky bottom-4 z-10 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center gap-2 text-body', s && 'border border-border-strong bg-raised px-3 py-1.5 shadow-[var(--shadow-pop)]')}>
+      className={cn('sticky bottom-4 z-10 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center gap-2 text-body', s && 'page-in rounded-full bg-surface px-4 py-1.5 shadow-[var(--shadow-pop)]')}>
       {s?.state === 'saving' && <span className="text-t2">Menyimpan…</span>}
       {s?.state === 'saved' && <><span className="text-t2">{s.what}</span><Button variant="ghost" size="md" onClick={() => onUndo(s.undo)}><Undo2 />Urungkan</Button></>}
       {s?.state === 'failed' && <><span className="text-error">Belum tersimpan: {s.why}</span><Button variant="outline" size="md" onClick={() => onRetry(s.retry)}>Coba lagi</Button></>}

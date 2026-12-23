@@ -29,7 +29,7 @@ export function SettingsPage() {
   const interval = Number(d.workspace.watch_interval_s ?? 0)
   return (
     <div className="@container min-h-0 min-w-0 flex-1 overflow-auto">
-      <div className="px-4 pt-6 pb-10 sm:px-8">
+      <div className="page-in px-4 pt-6 pb-10 sm:px-8">
         <h1 className="m-0 mb-4 text-2xl leading-tight font-bold tracking-tight text-t1">Pengaturan</h1>
         <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_340px] @min-[1200px]:items-start @min-[1200px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
           <div className="flex min-w-0 flex-col gap-7">
@@ -83,13 +83,13 @@ function Problems({ d }: { d: Settings }) {
   const fix = d.fix ?? []
   const copy = () => void navigator.clipboard?.writeText(fix.join('\n')).then(() => toast('Disalin'), () => toast('Tidak bisa menyalin: izin clipboard ditolak browser', { error: true }))
   return (
-    <section role="alert" aria-label="Masalah konfigurasi" className="border border-l-[3px] border-border-strong border-l-warning bg-surface px-4 py-3.5 sm:px-5">
+    <section role="alert" aria-label="Masalah konfigurasi" className="paper note-warning px-4 py-3.5 sm:px-5">
       <h2 className="m-0 flex items-center gap-1.5 text-title font-bold text-t1"><TriangleAlert className="size-4 flex-none text-warning" aria-hidden />Co-pilot kemungkinan tidak bisa menjawab</h2>
       <ul className="m-0 mt-1 list-none p-0 text-body text-t1">{d.problems.map((p) => <li key={p} className="wrap-anywhere">{p}</li>)}</ul>
       {fix.length > 0 && (
         <>
           <p className="m-0 mt-3 text-body text-t1">Tulis ini di {d.env_file ? <span className="font-mono wrap-anywhere">{d.env_file}</span> : 'file .env di folder aplikasi'}, lalu nyalakan ulang aplikasi:</p>
-          <div className="mt-1.5 flex items-start gap-2 border bg-canvas py-1 pr-1 pl-3">
+          <div className="mt-1.5 flex items-start gap-2 rounded-control bg-canvas py-1 pr-1 pl-3">
             <pre className="m-0 min-w-0 flex-1 py-1 font-mono text-body whitespace-pre-wrap wrap-anywhere text-t1">{fix.join('\n')}</pre>
             <Button variant="ghost" size="icon-md" className="text-t2" aria-label="Salin baris ini" onClick={copy}><Copy /></Button>
           </div>
@@ -107,7 +107,7 @@ function Group({ title, hint, children }: { title: string; hint?: string; childr
     <section aria-labelledby={id} className="min-w-0">
       <h2 id={id} className="m-0 text-title font-bold text-t1">{title}</h2>
       {hint && <p className="m-0 mt-0.5 text-body text-t2">{hint}</p>}
-      <div className="mt-2 border border-border-strong bg-surface">{children}</div>
+      <div className="mt-2 paper">{children}</div>
     </section>
   )
 }
@@ -133,11 +133,11 @@ function Choice<T extends string>({ label, hint, value, opts, onChange }: { labe
         <div className="text-body font-bold text-t1" aria-hidden>{label}</div>
         <p id={`${id}-h`} className="m-0 text-body text-t2">{hint}</p>
       </div>
-      <div className="flex flex-none divide-x divide-border-strong border border-border-strong">
+      <div className="flex flex-none gap-0.5 rounded-control bg-raised p-0.5">
         {opts.map(([k, l]) => (
           <label key={k} className="relative cursor-pointer">
             <input type="radio" name={id} value={k} checked={value === k} onChange={() => onChange(k)} className="peer sr-only" />
-            <span className="flex h-[var(--control-h)] items-center max-md:h-11 gap-1.5 bg-surface px-3 text-body text-t2 peer-checked:bg-raised peer-checked:font-bold peer-checked:text-t1 peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-[var(--link)] hover:text-t1">
+            <span className="flex h-[var(--control-h)] items-center max-md:h-11 gap-1.5 rounded-[6px] px-3 text-body text-t2 transition-colors duration-200 peer-checked:bg-surface peer-checked:font-bold peer-checked:text-t1 peer-checked:shadow-[var(--shadow-card)] peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-[var(--link)] hover:text-t1">
               {value === k && <Check className="size-3.5" aria-hidden />}{l}
             </span>
           </label>

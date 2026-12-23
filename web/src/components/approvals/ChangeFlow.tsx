@@ -38,7 +38,7 @@ export default function ChangeFlow({ graph, compared }: { graph: ChangeGraph; co
   const { at, w, h } = useMemo(() => place(graph, W, H), [graph, W, H])
   const change = new Map(graph.nodes.map((n) => [n.id, n.change]))
   return (
-      <div ref={box} role="group" aria-label="Letak perubahan di alur" tabIndex={0} className="overflow-x-auto border bg-canvas p-3">
+      <div ref={box} role="group" aria-label="Letak perubahan di alur" tabIndex={0} className="overflow-x-auto rounded-control bg-canvas p-3">
         <div className="relative" style={{ width: w, height: h }}>
           <svg width={w} height={h} className="absolute inset-0" aria-hidden>
             {graph.edges.map((e) => {
@@ -56,7 +56,7 @@ export default function ChangeFlow({ graph, compared }: { graph: ChangeGraph; co
                 key={n.id}
                 title={n.name}
                 style={{ left: p.x, top: p.y, width: W, height: H }}
-                className={cn('absolute flex items-center gap-2 border bg-surface px-2', mark ? 'border-t1' : 'border-border-strong', n.change === 'removed' && 'border-dashed bg-transparent')}
+                className={cn('absolute flex items-center gap-2 rounded-control border bg-surface px-2', mark ? 'border-t1' : 'border-border-strong', n.change === 'removed' && 'border-dashed bg-transparent')}
               >
                 {mark && <mark.icon className={cn('size-3.5 flex-none', mark.tone)} aria-hidden />}
                 <span className="min-w-0 leading-tight">

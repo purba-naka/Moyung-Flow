@@ -74,7 +74,7 @@ function NodeDetail({ node, view, report, step, info, onSave, onDirtyChange, onA
   return (
     <div className="flex flex-col gap-4 p-4">
       <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 grid size-7 flex-none place-items-center border border-t1 text-t1 [&>svg]:size-4"><NodeIcon category={category} subkind={view.data.subkind} /></span>
+        <span className="mt-0.5 grid size-7 flex-none place-items-center rounded-control bg-raised text-t1 [&>svg]:size-4"><NodeIcon category={category} subkind={view.data.subkind} /></span>
         <div className="min-w-0 flex-1">
           <div className="text-caption text-t2">{CATEGORY_LABEL[category]} · {node.kind}</div>
           <div className="text-title leading-snug font-bold break-words text-t1">{node.label}</div>
@@ -89,8 +89,8 @@ function NodeDetail({ node, view, report, step, info, onSave, onDirtyChange, onA
           {check && <Badge variant={check.passed ? 'success' : 'error'}>{check.passed ? <CheckCircle2 /> : <CircleAlert />}{check.passed ? 'lolos' : `gagal, ${fmtNum(check.bad_rows)} baris`}</Badge>}
         </div>
       )}
-      {check?.message && <p className="m-0 border-l-[3px] border-error pl-3 text-body text-error">{check.message}</p>}
-      <section aria-label="Konfigurasi" className="flex flex-col gap-3 border-t pt-4">
+      {check?.message && <p className="m-0 rounded-control bg-error/10 px-3 py-2 text-body text-error">{check.message}</p>}
+      <section aria-label="Konfigurasi" className="flex flex-col gap-3 pt-1">
         <h3 className={OVERLINE}>Konfigurasi</h3>
         {step && info
           ? <NodeForm key={node.id} step={step} info={info} onSave={onSave} onDirtyChange={onDirtyChange} />
@@ -109,11 +109,11 @@ function SuggestionCard({ title, impact, label, preview, error, onApply, onDismi
     setBusy(false)
   }
   return (
-    <section className="rounded-lg border border-warning/40 bg-warning/5 px-3.5 py-3" aria-label="Saran dari peringatan">
+    <section className="rounded-panel bg-warning/10 px-3.5 py-3" aria-label="Saran dari peringatan">
       <h3 className={cn(OVERLINE, 'mb-1.5 flex items-center gap-1.5 text-warning')}><TriangleAlert className="size-3.5" aria-hidden />Saran dari peringatan</h3>
       <div className="text-body font-medium text-t1">{title}</div>
       {impact && <div className="mt-0.5 text-xs text-t2">{impact}</div>}
-      {preview && <pre className="m-0 mt-2 max-h-40 overflow-auto rounded-md border bg-canvas p-2 font-mono text-caption whitespace-pre-wrap text-t1" aria-label="Perubahan yang diusulkan">{preview}</pre>}
+      {preview && <pre className="m-0 mt-2 max-h-40 overflow-auto rounded-md bg-canvas p-2 font-mono text-caption whitespace-pre-wrap text-t1" aria-label="Perubahan yang diusulkan">{preview}</pre>}
       {(error || fail) && <div role="alert" className="mt-2 text-xs text-error">{error ?? fail}</div>}
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         <Button size="md" onClick={apply} disabled={busy || !!error}>{busy ? 'Menyimpan...' : label}</Button>

@@ -32,7 +32,7 @@ export function AutomationPage({ job, gates, reload }: JobCtx) {
   const error = settings.error ?? roles.error
   return (
     <div className="@container min-h-0 min-w-0 flex-1 overflow-auto">
-      <div className="px-4 pt-6 pb-10 sm:px-8">
+      <div className="page-in px-4 pt-6 pb-10 sm:px-8">
         <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight text-t1">Otomasi</h1>
         <p className="m-0 mt-0.5 mb-4 text-body text-t2">Taruh file baru di satu folder, dan proyek ini mengambilnya sendiri.</p>
         <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_340px] @min-[1200px]:items-start @min-[1200px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
@@ -78,7 +78,7 @@ function Watching({ jobId, w, kinds, interval, using, onEdit, onChange }: { jobI
     void act(async () => { await api.stopWatch(jobId); toast('Folder tidak dipantau lagi'); onChange() })
   }
   return (
-    <section aria-label="Pemantauan folder" className={cn('border border-l-[3px] border-border-strong bg-surface px-4 py-3.5 sm:px-5', gone ? 'border-l-error' : 'border-l-success')}>
+    <section aria-label="Pemantauan folder" className={cn('paper px-4 py-3.5 sm:px-5', gone && 'note-error')}>
       <div role="status"><h2 className={cn('m-0 flex items-center gap-1.5 text-title font-bold', gone ? 'text-error' : 'text-t1')}>
         {gone ? <CircleAlert className="size-4 flex-none" aria-hidden /> : <Check className="size-4 flex-none text-success" aria-hidden />}
         {gone ? 'Folder tidak ditemukan' : 'Folder ini dipantau'}
@@ -129,7 +129,7 @@ function WatchForm({ jobId, w, kinds, roles, using, onCancel, onSaved }: { jobId
     })
   }
   return (
-    <form noValidate onSubmit={save} aria-label="Atur pemantauan" className="border border-border-strong bg-surface px-4 py-4 sm:px-5">
+    <form noValidate onSubmit={save} aria-label="Atur pemantauan" className="paper px-4 py-4 sm:px-5">
       <h2 className="m-0 mb-3 text-title font-bold text-t1">{w ? 'Ubah pemantauan' : 'Pantau sebuah folder'}</h2>
       <div className="grid gap-3 @min-[900px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Field label="Folder" htmlFor={`${id}-f`} error={tried && noFolder ? noFolder : refused || undefined} hint="Alamat lengkapnya, di komputer tempat aplikasi ini berjalan.">
@@ -189,11 +189,11 @@ function Arrivals({ job, gates, log, watching }: Pick<JobCtx, 'job' | 'gates'> &
         )}
       </div>
       {!!log.error && !log.data ? <ErrorBox error={log.error} onRetry={log.reload} /> : !log.data ? <Loading /> : !entries.length ? (
-        <p className="m-0 flex items-center gap-2 border border-border-strong bg-surface px-4 py-3.5 text-body text-t2 sm:px-5"><FolderOpen className="size-4 flex-none" aria-hidden />{watching ? 'Belum ada file yang ditemukan.' : 'Belum ada. File muncul di sini setelah sebuah folder dipantau.'}</p>
+        <p className="m-0 flex items-center gap-2 paper px-4 py-3.5 text-body text-t2 sm:px-5"><FolderOpen className="size-4 flex-none" aria-hidden />{watching ? 'Belum ada file yang ditemukan.' : 'Belum ada. File muncul di sini setelah sebuah folder dipantau.'}</p>
       ) : (
         <>
           {!!log.error && <p role="alert" className="m-0 mb-2 text-body text-error">Daftar ini gagal disegarkan. <Button variant="link" size="sm" className="h-auto p-0 text-body" onClick={log.reload}>Coba lagi</Button></p>}
-          <ul aria-label="File yang ditemukan" className="m-0 list-none border border-border-strong bg-surface p-0 text-body">
+          <ul aria-label="File yang ditemukan" className="m-0 list-none paper p-0 text-body">
             {visible.map((e, i) => {
               const wait = waits(e)
               const s = story(e, { latest: e === latest, waits: wait })

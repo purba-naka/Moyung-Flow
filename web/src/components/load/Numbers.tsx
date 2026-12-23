@@ -18,7 +18,7 @@ export function Numbers({ jobId, out, report, run }: { jobId: string; out: Out; 
   const t = res.data
   return (
     <div className="@container min-h-0 flex-1 overflow-auto">
-      <div className="px-4 py-5 sm:px-6 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(340px,38%)] @min-[1000px]:items-start @min-[1000px]:gap-x-8">
+      <div className="page-in px-4 py-5 sm:px-6 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(340px,38%)] @min-[1000px]:items-start @min-[1000px]:gap-x-8">
         <section aria-labelledby="sums" className="min-w-0">
           <h2 id="sums" className="m-0 text-title font-bold text-t1">Jumlah tiap kolom angka</h2>
           <Totals t={t} />
@@ -45,7 +45,7 @@ function Totals({ t }: { t: OutputTotals }) {
           : off.length === 0 ? <span className="inline-flex items-center gap-1.5 text-success"><Check className="size-4" aria-hidden />Sama persis dengan sumbernya</span>
           : <>{words(off)} berbeda dari sumbernya. Itu wajar kalau ada baris yang sengaja dibuang; cocokkan dengan langkah pembuatannya.</>}
       </p>
-      <div className="overflow-x-auto border border-border-strong bg-surface">
+      <div className="overflow-x-auto paper">
         <table className="w-full border-collapse text-body">
           <thead>
             <tr className="border-b border-border-strong text-t2">
@@ -111,7 +111,7 @@ function Steps({ jobId, t, out, report }: { jobId: string; t: OutputTotals; out:
   return (
     <section aria-labelledby="made" className="min-w-0 @max-[1000px]:mt-7">
       <h2 id="made" className="m-0 mb-2 text-title font-bold text-t1">Cara hasil ini dibuat</h2>
-      <ol aria-label="Langkah pembuatan" className="m-0 list-none border border-border-strong bg-surface p-0 text-body">
+      <ol aria-label="Langkah pembuatan" className="m-0 list-none paper p-0 text-body">
         {chain.map(({ id, text, inputs }) => {
           const n = stat.get(id)
           // The rows of a join or union come from several tables: a difference would mean nothing.

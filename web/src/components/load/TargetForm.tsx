@@ -52,7 +52,7 @@ export function TargetForm({ job, out, current, onCancel, onDone }: Pick<JobCtx,
       </Field>
       <fieldset className="m-0 mt-4 min-w-0 border-0 p-0">
         <legend className="mb-1.5 p-0 text-xs font-medium text-t2">Kalau tabelnya sudah berisi</legend>
-        <div className="border border-border-strong bg-surface">
+        <div className="paper">
           {MODES.map(([m, label, what]) => (
             <label key={m} className={cn('flex min-h-11 cursor-pointer items-baseline gap-3 border-t px-4 py-2.5 text-body first:border-t-0 hover:bg-raised', mode === m && 'bg-raised')}>
               <input type="radio" name={`${id}-m`} checked={mode === m} onChange={() => setMode(m)} className="translate-y-0.5 accent-[var(--t1)]" />
@@ -75,7 +75,7 @@ export function TargetForm({ job, out, current, onCancel, onDone }: Pick<JobCtx,
           {tried && noKeys && <p role="alert" className="m-0 mt-1 text-caption text-error">Pilih minimal satu kolom</p>}
         </fieldset>
       )}
-      {refused && <pre role="alert" className="m-0 mt-3 border-l-[3px] border-error pl-3 font-sans text-body whitespace-pre-wrap text-t1">Belum tersimpan. {refused}</pre>}
+      {refused && <pre role="alert" className="m-0 mt-3 rounded-control bg-error/10 px-3 py-2 font-sans text-body whitespace-pre-wrap text-t1">Belum tersimpan. {refused}</pre>}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button type="submit" size="md" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan tujuan'}</Button>
         {onCancel && <Button type="button" variant="ghost" size="md" className="text-t2" onClick={onCancel}>Batal</Button>}

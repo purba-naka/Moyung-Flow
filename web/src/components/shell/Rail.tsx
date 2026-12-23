@@ -17,7 +17,7 @@ const LABEL = Object.fromEntries(TABS) as Record<Tab, string>
 const ROOMY = 1100
 
 function PendingCount({ n, className }: { n: number; className?: string }) {
-  return <span className={cn('grid h-4 min-w-4 place-items-center rounded-sm bg-warning px-1 text-caption leading-none font-semibold text-surface tabular-nums', className)} aria-hidden>{n}</span>
+  return <span className={cn('grid h-4 min-w-4 place-items-center rounded-full bg-warning px-1 text-caption leading-none font-semibold text-surface tabular-nums', className)} aria-hidden>{n}</span>
 }
 
 function PendingText({ n }: { n: number }) {
@@ -37,14 +37,14 @@ type Target = { href: string; current?: boolean; describedBy?: string } | { onCl
 
 /** One rail line. Open: words only. Collapsed: an icon with the same words in a tooltip. */
 function RailItem({ open, label, icon: Icon, children, to }: { open: boolean; label: string; icon: LucideIcon; children?: ReactNode; to: Target }) {
-  const cls = cn('tap relative flex h-8 w-full flex-none cursor-pointer items-center rounded-control border-0 bg-transparent text-left text-body text-t2 no-underline transition-colors hover:bg-surface hover:text-t1 hover:no-underline',
+  const cls = cn('tap relative flex h-8 w-full flex-none cursor-pointer items-center rounded-control border-0 bg-transparent text-left text-body text-t2 no-underline transition-colors hover:bg-surface/60 hover:text-t1 hover:no-underline',
     open ? 'px-2' : 'justify-center')
   const inner = open
     ? <><span className="flex-1 truncate">{label}</span>{children}</>
     : <><Icon className="size-4" aria-hidden /><span className="sr-only">{label}</span>{children}</>
   const el = 'href' in to ? (
     <a href={to.href} aria-current={to.current ? 'page' : undefined} aria-describedby={to.describedBy}
-      className={cn(cls, to.current && 'bg-surface font-bold text-t1 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-t1')}>{inner}</a>
+      className={cn(cls, to.current && 'bg-surface font-bold text-t1 shadow-[var(--shadow-card)] hover:bg-surface')}>{inner}</a>
   ) : <button type="button" onClick={to.onClick} aria-label={to.name} className={cls}>{inner}</button>
   return open ? el : <Tip content={label} side="right">{el}</Tip>
 }
@@ -56,13 +56,13 @@ export function Rail({ job, tab, settings, pending = 0, user }: { job?: string; 
   const [theme, toggleTheme] = useTheme()
   const dark = theme === 'dark'
   return (
-    <div className={cn('flex flex-none flex-col border-r bg-sidebar', open ? 'w-[144px]' : 'w-12')}>
+    <div className={cn('flex flex-none flex-col bg-sidebar', open ? 'w-[144px]' : 'w-12')}>
       <BrandMark open={open} />
       <div className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2">
         {job ? (
           <nav aria-label="Halaman proyek" className="flex flex-col gap-3">
             {TAB_GROUPS.map(([group, tabs]) => (
-              <div key={group} role="group" aria-label={group} className={cn('flex flex-col', !open && 'border-t pt-2 first:border-t-0 first:pt-0')}>
+              <div key={group} role="group" aria-label={group} className={cn('flex flex-col', !open && 'pt-1 first:pt-0')}>
                 {open && <span className="px-2 pb-1 text-caption text-t3" aria-hidden>{group}</span>}
                 {tabs.map((t) => {
                   const waiting = t === 'approvals' && pending > 0
@@ -79,7 +79,7 @@ export function Rail({ job, tab, settings, pending = 0, user }: { job?: string; 
           </nav>
         ) : <RailItem open={open} label="Proyek" icon={Table2} to={{ href: '#', current: !settings }} />}
       </div>
-      <div className="flex flex-none flex-col border-t p-2">
+      <div className="flex flex-none flex-col p-2">
         <RailItem open={open} label="Pengaturan" icon={Settings} to={{ href: '#/settings', current: settings }} />
         <RailItem open={open} label={dark ? 'Tema terang' : 'Tema gelap'} icon={dark ? Sun : Moon} to={{ onClick: toggleTheme, name: dark ? 'Ganti ke tema terang' : 'Ganti ke tema gelap' }} />
         <RailItem open={open} label={open ? 'Ciutkan' : 'Lebarkan menu'} icon={open ? PanelLeftClose : PanelLeftOpen} to={{ onClick: () => setStored(!open), name: open ? 'Ciutkan menu' : 'Lebarkan menu' }} />
@@ -114,12 +114,12 @@ export function PageRow({ job, tab, pending }: { job: string; tab?: Tab; pending
     return () => window.removeEventListener('resize', mark)
   }, [mark])
   return (
-    <nav ref={ref} onScroll={mark} aria-label="Halaman proyek" className="nav-scroll scrollbar-none flex h-[45px] flex-none items-stretch overflow-x-auto border-b bg-sidebar px-1">
+    <nav ref={ref} onScroll={mark} aria-label="Halaman proyek" className="nav-scroll scrollbar-none flex h-[45px] flex-none items-stretch overflow-x-auto bg-sidebar px-1">
       {TABS.map(([t, label]) => {
         const waiting = t === 'approvals' && pending > 0
         return (
           <a key={t} href={`#/${encodeURIComponent(job)}/${t}`} aria-current={t === tab ? 'page' : undefined} aria-describedby={waiting ? 'nav-pending' : undefined}
-            className="relative flex min-w-11 flex-none scroll-mx-8 items-center justify-center gap-1.5 px-2.5 text-body whitespace-nowrap text-t2 no-underline hover:no-underline aria-[current=page]:font-bold aria-[current=page]:text-t1 aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-2 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[3px] aria-[current=page]:after:bg-t1">
+            className="relative isolate flex min-w-11 flex-none scroll-mx-8 items-center justify-center gap-1.5 px-2.5 text-body whitespace-nowrap text-t2 no-underline hover:no-underline aria-[current=page]:font-bold aria-[current=page]:text-t1 aria-[current=page]:before:absolute aria-[current=page]:before:inset-x-0.5 aria-[current=page]:before:inset-y-1 aria-[current=page]:before:-z-10 aria-[current=page]:before:rounded-control aria-[current=page]:before:bg-surface aria-[current=page]:before:shadow-[var(--shadow-card)]">
             {label}
             {waiting && <PendingCount n={pending} />}
           </a>

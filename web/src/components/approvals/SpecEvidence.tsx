@@ -38,6 +38,7 @@ function Changes({ job, items, from, to, last }: { job: string; items: SpecItem[
   const graph = useMemo(() => changeGraph(items), [items])
   const tables = useMemo(() => feedingTables(items, last), [items, last])
   const [rows, setRows] = useState(false)
+  const [seen, setSeen] = useState(false)
   const rowsId = useId()
   const shown = items.filter((i) => i.change !== 'same')
   if (!shown.length) return <p className="m-0 text-body text-t1">{from ? `Isi v${to} sama persis dengan v${from}.` : `v${to} masih kosong.`}</p>
@@ -50,8 +51,8 @@ function Changes({ job, items, from, to, last }: { job: string; items: SpecItem[
         </ul>
         {drawn && <div className="min-w-0"><Suspense fallback={<Loading />}><ChangeFlow graph={graph} compared={from != null} /></Suspense></div>}
       </div>
-      <Button variant="ghost" size="md" className="mt-2 -ml-3 text-t2" aria-expanded={rows} aria-controls={rowsId} onClick={() => setRows(!rows)}><Table2 />{rows ? 'Tutup data' : 'Lihat data'}</Button>
-      <div id={rowsId} hidden={!rows} className="mt-2">{rows && <SampleRows job={job} tables={tables} last={last} version={`v${to}`} />}</div>
+      <Button variant="ghost" size="md" className="mt-2 -ml-3 text-t2" aria-expanded={rows} aria-controls={rowsId} onClick={() => { setRows(!rows); setSeen(true) }}><Table2 />{rows ? 'Tutup data' : 'Lihat data'}</Button>
+      <div id={rowsId} hidden={!rows} className="fold">{seen && <div className="pt-2"><SampleRows job={job} tables={tables} last={last} version={`v${to}`} /></div>}</div>
     </div>
   )
 }
@@ -61,13 +62,14 @@ const say = (key: string, v: string) => (key === 'where' || key === 'expr' ? pla
 /** One part: what it does in plain words. The rule as written in the spec opens under it. */
 function Line({ item: i, compared }: { item: SpecItem; compared: boolean }) {
   const [open, setOpen] = useState(false)
+  const [seen, setSeen] = useState(false)
   const id = useId()
   const mark = compared && i.change !== 'same' ? CHANGE[i.change] : null
   const gone = i.change === 'removed'
   const text = plain(i)
   return (
     <li className="border-t first:border-t-0">
-      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => { setOpen(!open); setSeen(true) }}
         className="flex min-h-9 w-full cursor-pointer items-start gap-2.5 border-0 bg-transparent py-2 text-left text-body hover:bg-raised/60 max-md:min-h-11">
         {mark && <span className="pt-[3px]"><mark.icon className={cn('size-3.5', mark.tone)} aria-hidden /><span className="sr-only">{mark.label}: </span></span>}
         <span className="min-w-0 flex-1">
@@ -86,14 +88,16 @@ function Line({ item: i, compared }: { item: SpecItem; compared: boolean }) {
           <span className="block wrap-anywhere text-caption text-t3 sm:hidden">{i.name}</span>
         </span>
         <span className="max-w-[40%] flex-none pl-2 text-right wrap-anywhere text-t3 max-sm:hidden">{i.name}</span>
-        <ChevronDown className={cn('mt-[3px] size-3.5 flex-none text-t3 transition-transform motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
+        <ChevronDown className={cn('mt-[3px] size-3.5 flex-none text-t3 transition-transform duration-200', open && 'rotate-180')} aria-hidden />
       </button>
-      <dl id={id} hidden={!open} aria-label={`Aturan ${i.name}`} className={cn('m-0 mb-2.5 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-caption', mark && 'ml-6')}>
-        {open && <>
-          {i.kind && <><dt className="text-t3">jenis</dt><dd className="m-0 text-t1">{i.kind}</dd></>}
-          {exactRule(i).map((f) => <div key={f.key} className="contents"><dt className="text-t3">{f.label}</dt><dd className="m-0 font-mono break-words whitespace-pre-wrap text-t1">{f.after}</dd></div>)}
-        </>}
-      </dl>
+      <div id={id} hidden={!open} className="fold">
+        <dl aria-label={`Aturan ${i.name}`} className={cn('m-0 mb-2.5 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-caption', mark && 'ml-6')}>
+          {seen && <>
+            {i.kind && <><dt className="text-t3">jenis</dt><dd className="m-0 text-t1">{i.kind}</dd></>}
+            {exactRule(i).map((f) => <div key={f.key} className="contents"><dt className="text-t3">{f.label}</dt><dd className="m-0 font-mono break-words whitespace-pre-wrap text-t1">{f.after}</dd></div>)}
+          </>}
+        </dl>
+      </div>
     </li>
   )
 }

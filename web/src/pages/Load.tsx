@@ -83,8 +83,8 @@ function Results({ report: r, spec, ...ctx }: JobCtx & { report: RunReport; spec
         : !out ? <Held jobId={job.id} name={at.name} held={at.held} report={r} version={job.spec_version} />
         : (
           <>
-            <div className="flex flex-none items-center gap-3 border-b md:pr-6">
-              <Tabs value={tab} onChange={setTab} page className="min-w-0 flex-1 [&_[data-slot=tabs-list]]:border-b-0"
+            <div className="flex flex-none items-center gap-3 md:pr-6">
+              <Tabs value={tab} onChange={setTab} page className="min-w-0 flex-1"
                 tabs={[['rows', 'Isi'], ['numbers', 'Periksa angka'], ['send', 'Kirim ke database'], ['ml', 'Siapkan untuk ML']]} />
               {!narrow && download}
             </div>

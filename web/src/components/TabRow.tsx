@@ -1,18 +1,19 @@
+import { Tabs as TabsPrimitive } from 'radix-ui'
 import type { ReactNode } from 'react'
-import { Tabs as TabsRoot, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/utils'
 
-/** Underline tabs (Radix: arrow keys, Home/End, roving focus). Content is rendered by the caller.
- *  `page` aligns the tab row with a PageHeader above it (same inset, no gap). */
+/** Tabs as a row of words; the chosen one sits on a soft tint (Radix: arrow keys, Home/End, roving focus).
+ *  Content is rendered by the caller. `page` lines the first word up with the page's own inset. */
 export function Tabs<T extends string>({ tabs, value, onChange, className, extra, page }: { extra?: ReactNode; tabs: [T, ReactNode][]; value: T; onChange: (t: T) => void; className?: string; page?: boolean }) {
   return (
-    <TabsRoot value={value} onValueChange={(v) => onChange(v as T)} className={cn('flex-none gap-0', className)}>
-      <TabsList variant="line" className={cn('scrollbar-none h-10 w-full justify-start gap-4 overflow-x-auto overflow-y-hidden rounded-none border-b px-4 py-0', page && 'gap-5 px-4 sm:px-6')}>
+    <TabsPrimitive.Root value={value} onValueChange={(v) => onChange(v as T)} className={cn('flex-none', className)}>
+      <TabsPrimitive.List data-slot="tabs-list" className={cn('scrollbar-none flex h-11 w-full items-center gap-1 overflow-x-auto overflow-y-hidden px-2', page && 'px-1 sm:px-3')}>
         {tabs.map(([k, label]) => (
-          <TabsTrigger key={k} value={k} className="h-full flex-none px-0.5 after:!bottom-0">{label}</TabsTrigger>
+          <TabsPrimitive.Trigger key={k} value={k}
+            className="inline-flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-control border-0 bg-transparent px-3 text-body font-medium whitespace-nowrap text-t2 transition-colors duration-200 hover:text-t1 focus-visible:-outline-offset-2 data-[state=active]:bg-t1/[0.08] data-[state=active]:text-t1">{label}</TabsPrimitive.Trigger>
         ))}
         {extra}
-      </TabsList>
-    </TabsRoot>
+      </TabsPrimitive.List>
+    </TabsPrimitive.Root>
   )
 }

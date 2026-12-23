@@ -32,7 +32,7 @@ export function ColumnPanel({ c, rows, pinned, onPin, onHide, onShow, onClose }:
       </header>
 
       {issues.length > 0 && (
-        <ul aria-label="Perlu dicek" className="m-0 flex list-none flex-col gap-1.5 border-l-[3px] border-warning p-0 pl-3 text-body">
+        <ul aria-label="Perlu dicek" className="m-0 flex list-none flex-col gap-1.5 rounded-control bg-warning/10 px-3 py-2 text-body">
           {issues.map((i) => (
             <li key={i.text} className="flex flex-wrap items-baseline gap-x-2 text-t1">
               <span><TriangleAlert className="mr-1.5 inline size-3.5 -translate-y-px text-warning" aria-hidden />{i.text}</span>
@@ -47,8 +47,8 @@ export function ColumnPanel({ c, rows, pinned, onPin, onHide, onShow, onClose }:
           <div className="flex h-24 items-end gap-0.5 border-b border-border-strong">
             {bars.map((b) => (
               <button key={b.label} type="button" disabled={!b.count} title={`${b.label}: ${fmtNum(b.count)} baris`} aria-label={`${b.label}: ${fmtNum(b.count)} baris`} onClick={() => onShow(b.query)}
-                className="group flex h-full flex-1 cursor-pointer items-end border-0 bg-transparent p-0 disabled:cursor-default">
-                <span className="w-full bg-t3 group-enabled:group-hover:bg-link" style={{ height: b.count ? `${Math.max(3, (b.count / most) * 100)}%` : 0 }} />
+                className="group flex h-full min-w-0! flex-1 cursor-pointer items-end border-0 bg-transparent p-0 disabled:cursor-default">
+                <span className="w-full rounded-t-[3px] bg-t3 transition-colors group-enabled:group-hover:bg-link" style={{ height: b.count ? `${Math.max(3, (b.count / most) * 100)}%` : 0 }} />
               </button>
             ))}
           </div>

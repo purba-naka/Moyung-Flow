@@ -22,7 +22,7 @@ export function RunRequestBanner({ job, reload, blockers: gates }: { job: JobCtx
   }
   const [runBusy, run] = useRun(job, reload, 'eksekusi dimulai')
   return (
-    <div className="flex flex-none items-center gap-3 border-b border-l-[3px] border-l-agent bg-surface px-4 py-2 text-body max-md:flex-wrap" role="region" aria-label="Permintaan eksekusi">
+    <div className="paper note-agent page-in mx-3 mt-1 mb-2 flex flex-none items-center gap-3 px-4 py-2 text-body max-md:flex-wrap" role="region" aria-label="Permintaan eksekusi">
       <div className="min-w-0 flex-1">
         <span className="font-bold">{req.by === 'watch' ? 'Folder pantauan meminta eksekusi' : `Agent meminta eksekusi${req.spec_version ? ` v${req.spec_version}` : ''}`}</span>
         <span className="block truncate text-t2" title={requestReason(req.reason)}>{requestReason(req.reason)}</span>

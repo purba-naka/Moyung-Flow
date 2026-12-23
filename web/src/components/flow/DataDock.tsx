@@ -10,6 +10,7 @@ import { fmtDur, fmtNum, fmtTime, useAsync, useNarrow, useStoredFlag, useStoredN
 import { splitColumn } from '../../nodeSummary'
 import { Callout, Status } from '../../ui'
 import { Tabs } from '@/components/TabRow'
+import { useLeaving } from '@/components/useLeaving'
 import { OVERLINE } from '../../uiStyle'
 import { CATEGORY_LABEL, type FlowNodeCategory, type FlowNodeType } from '../FlowNode'
 import { typeMark } from '../FlowNode/typeMark'
@@ -36,6 +37,8 @@ type Props = {
 
 const MIN_H = 140
 const DEFAULT_H = 248
+/** Its title row alone; a number, so the height can move between open and closed. */
+const HEAD_H = 40
 const maxH = () => Math.max(MIN_H, Math.round(window.innerHeight * 0.7))
 
 /**
@@ -49,6 +52,7 @@ export function DataDock(p: Props) {
   const open = stored ?? !narrow
   const [height, setHeight] = useStoredNumber('flow-dock-h', DEFAULT_H)
   const [drag, setDrag] = useState<number | null>(null)
+  const leaving = useLeaving(open)
   const [view, setView] = useState<View>('data')
   const h = Math.min(drag ?? height, maxH())
   const clamp = (v: number) => Math.min(Math.max(MIN_H, Math.round(v)), maxH())
@@ -73,23 +77,23 @@ export function DataDock(p: Props) {
   }
 
   return (
-    <section aria-label="Panel data" className="relative flex flex-none flex-col border-t border-border-strong bg-surface" style={open ? { height: h } : undefined}>
+    <section aria-label="Panel data" className={cn('paper relative mx-3 mb-3 flex flex-none flex-col', drag == null && 'transition-[height] duration-240 ease-[var(--curve)]')} style={{ height: open ? h : narrow ? 'auto' : HEAD_H }}>
       {open && !narrow && (
         <div role="separator" aria-orientation="horizontal" aria-label="Ubah tinggi panel data" aria-valuenow={h} aria-valuemin={MIN_H} aria-valuemax={maxH()} tabIndex={0}
           onPointerDown={onPointerDown} onKeyDown={onKeyDown} onDoubleClick={() => setHeight(DEFAULT_H)} title="Seret untuk mengubah tinggi; klik dua kali untuk mengembalikan"
-          className="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize hover:bg-link/40 focus-visible:bg-link/60 focus-visible:outline-none" />
+          className="absolute inset-x-0 top-0 z-10 h-1.5 cursor-row-resize hover:bg-link/40 focus-visible:bg-link/60 focus-visible:outline-none" />
       )}
-      <div className="flex min-h-9 flex-none items-center gap-3 border-b pr-1 pl-4">
+      <div className="flex min-h-10 flex-none items-center gap-3 pr-1.5 pl-4">
         <h2 className="m-0 max-w-[40%] truncate text-body font-bold text-t1">{node ? node.label : 'Eksekusi terakhir'}</h2>
         {node && open && (
-          <Tabs value={view} onChange={setView} className="min-w-0 [&_[data-slot=tabs-list]]:h-9 [&_[data-slot=tabs-list]]:border-0 [&_[data-slot=tabs-list]]:px-0"
+          <Tabs value={view} onChange={setView} className="min-w-0 [&_[data-slot=tabs-list]]:h-10 [&_[data-slot=tabs-list]]:px-0"
             tabs={[['data', 'Data'], ['columns', 'Kolom'], ['stats', 'Statistik']]} />
         )}
         {!node && <span className="truncate text-caption text-t3"><span className="font-medium text-t2">Pilih node</span> di kanvas untuk melihat datanya.</span>}
         <Button variant="ghost" size="icon-md" className="ml-auto text-t2" aria-expanded={open} aria-label={open ? 'Tutup panel data' : 'Buka panel data'} onClick={() => setStored(!open)}>{open ? <ChevronDown /> : <ChevronUp />}</Button>
       </div>
-      {open && (
-        <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+      {(open || leaving) && (
+        <div inert={leaving} className="flex min-h-0 flex-1 flex-col overflow-auto">
           {!node ? <Overview {...p} /> : view === 'data' ? <Rows key={node.id} {...p} node={node} /> : view === 'columns' ? <Columns key={node.id} {...p} node={node} /> : <Stats {...p} node={node} />}
         </div>
       )}
@@ -242,7 +246,7 @@ function Problems({ nodes, onPick }: { nodes: FlowNodeType[]; onPick: (id: strin
     const why = n.data.lines?.find((l) => l.tone === 'error')?.text
     return (
       <li key={n.id}>
-        <button type="button" onClick={() => onPick(n.id)} className={cn('flex w-full cursor-pointer items-baseline gap-2 border-0 border-l-[3px] bg-transparent py-1 pl-3 text-left text-body hover:bg-raised', bad ? 'border-error' : 'border-border-strong')}>
+        <button type="button" onClick={() => onPick(n.id)} className={cn('flex w-full cursor-pointer items-baseline gap-2 rounded-control border-0 px-3 py-1 text-left text-body transition-colors', bad ? 'bg-error/10 hover:bg-error/15' : 'bg-raised hover:bg-raised/60')}>
           <span className={cn('flex-none font-bold', bad ? 'text-error' : 'text-t1')}>{n.data.label}</span>
           <span className="min-w-0 truncate text-t2" title={why}>{why ?? (bad ? 'gagal' : 'dilewati')}</span>
         </button>

@@ -12,6 +12,7 @@ const quoted = (list: string[]) => words(list.map((t) => `“${t.length > 60 ? `
 /** The file was misread: what is wrong, how the table looks when fixed, and one button to use the fix. */
 export function RepairNotice({ job, file, found, onSaved, onDismiss }: { job: string; file: string; found: Repair; onSaved: (version: number | null) => void; onDismiss: () => void }) {
   const [open, setOpen] = useState(false)
+  const [seen, setSeen] = useState(false)
   const [busy, act] = useAction()
   const [refused, setRefused] = useState<string | null>(null)
   const id = useId()
@@ -27,7 +28,7 @@ export function RepairNotice({ job, file, found, onSaved, onDismiss }: { job: st
     } catch (e) { setRefused((e as Error).message) }
   })
   return (
-    <section aria-label="File ini salah terbaca" className="mx-4 mb-3 border border-l-[3px] border-border-strong border-l-warning bg-surface sm:mx-6">
+    <section aria-label="File ini salah terbaca" className="mx-4 mb-3 paper note-warning sm:mx-6">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
         <TriangleAlert className="size-4 flex-none text-warning" aria-hidden />
         <p className="m-0 min-w-0 flex-1 basis-60 text-body text-t1">
@@ -37,14 +38,14 @@ export function RepairNotice({ job, file, found, onSaved, onDismiss }: { job: st
         </p>
         <span className="flex flex-none gap-2">
           <Button variant="ghost" size="md" className="text-t2" onClick={onDismiss}>Abaikan</Button>
-          <Button variant="outline" size="md" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? 'Tutup' : 'Lihat perbaikan'}</Button>
+          <Button variant="outline" size="md" aria-expanded={open} aria-controls={id} onClick={() => { setOpen(!open); setSeen(true) }}>{open ? 'Tutup' : 'Lihat perbaikan'}</Button>
         </span>
       </div>
-      <div id={id} hidden={!open} className="border-t px-4 py-3">
-        {open && (
-          <>
+      <div id={id} hidden={!open} className="fold">
+        {seen && (
+          <div className="px-4 pt-1 pb-3">
             <h3 className="m-0 mb-2 text-body font-bold text-t1">Setelah diperbaiki <span className="font-normal text-t2">{fmtNum(found.total)} baris, {found.columns.length} kolom</span></h3>
-            <div role="group" aria-label="Contoh tabel setelah diperbaiki" tabIndex={0} className="max-h-72 overflow-auto border">
+            <div role="group" aria-label="Contoh tabel setelah diperbaiki" tabIndex={0} className="max-h-72 overflow-auto rounded-control bg-surface">
               <table aria-label="Tabel setelah diperbaiki" className="w-full border-collapse text-left text-body">
                 <thead className="sticky top-0 bg-raised"><tr>{found.columns.map((c) => (
                   <th key={c.name} scope="col" className={cn('px-2.5 py-1.5 whitespace-nowrap text-t1', typeMark(c.type) === '123' && 'text-right')}><span className="mr-1.5 text-caption font-normal text-t3" aria-hidden>{typeMark(c.type)}</span>{c.name}</th>
@@ -61,12 +62,12 @@ export function RepairNotice({ job, file, found, onSaved, onDismiss }: { job: st
               {numbers.length > 0 && <li className="py-0.5">{words(numbers, 5)} menjadi angka.{found.decimal === ',' && ' Titik dibaca sebagai pemisah ribuan.'} Angka dalam kurung menjadi minus.</li>}
               {lost.length > 0 && <li className="py-0.5 break-words">Menjadi kosong karena bukan angka: {words(lost.map((c) => `${c.name} (${c.lost.map(([v, n]) => (n > 1 ? `${v} ${fmtNum(n)} kali` : v)).join(', ')}${c.lost_total > c.lost.reduce((s, [, n]) => s + n, 0) ? ', dan lainnya' : ''})`))}.</li>}
             </ul>
-            {refused && <pre role="alert" className="m-0 mt-2 border-l-[3px] border-error pl-3 font-mono text-caption whitespace-pre-wrap text-t1">{`Perbaikan ini tidak cocok dengan pipeline yang ada.\n${refused}`}</pre>}
+            {refused && <pre role="alert" className="m-0 mt-2 rounded-control bg-error/10 px-3 py-2 font-mono text-caption whitespace-pre-wrap text-t1">{`Perbaikan ini tidak cocok dengan pipeline yang ada.\n${refused}`}</pre>}
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
               <Button size="md" onClick={save} disabled={busy}>{busy ? 'Menyimpan...' : 'Pakai perbaikan ini'}</Button>
               <span className="min-w-0 flex-1 basis-60 text-caption text-t2">File Anda tidak diubah. Perbaikan masuk ke pipeline sebagai versi baru yang perlu Anda setujui.</span>
             </div>
-          </>
+          </div>
         )}
       </div>
     </section>

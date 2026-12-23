@@ -20,7 +20,7 @@ function RowBar({ row, scale }: { row: LedgerRow; scale: number }) {
   const pct = (n: number) => `${(n / scale) * 100}%`
   const label = [`${row.name}: ${fmtNum(row.out)} ${TXT.rowsUnit}`, dropped > 0 && `${fmtNum(dropped)} dibuang`, added > 0 && `${fmtNum(added)} bertambah`].filter(Boolean).join(', ')
   return (
-    <div role="img" aria-label={label} title={label} className="flex h-3 w-full">
+    <div role="img" aria-label={label} title={label} className="flex h-3 w-full [&>:first-child]:rounded-l-full [&>:last-child]:rounded-r-full">
       {kept > 0 && <span className="h-full min-w-px bg-t2" style={{ width: pct(kept) }} />}
       {added > 0 && <span className="h-full min-w-px border border-t2" style={{ width: pct(added) }} />}
       {dropped > 0 && <span className="h-full min-w-px border border-l-0 border-border-strong bg-[repeating-linear-gradient(135deg,var(--border-strong)_0_1px,transparent_1px_4px)]" style={{ width: pct(dropped) }} />}
@@ -34,7 +34,7 @@ function CheckLine({ c, onOpen }: { c: LedgerCheck; onOpen?: (node: string) => v
   const Icon = c.passed ? CircleCheck : warn ? TriangleAlert : CircleX
   const tone = c.passed ? 'text-success' : warn ? 'text-warning' : 'text-error'
   return (
-    <tr data-check={c.name} className={cn(bad && !warn && 'bg-error/[0.07] shadow-[inset_3px_0_0_var(--error)]')}>
+    <tr data-check={c.name} className={cn(bad && !warn && 'bg-error/[0.07]')}>
       <td colSpan={2} className="py-1 pr-3 pl-10 align-top @max-lg:pl-3">
         <span className="flex items-baseline gap-2">
           <Icon className={cn('size-3.5 flex-none translate-y-0.5', tone)} aria-hidden />
@@ -64,7 +64,7 @@ function Line({ row, scale, seconds, onOpen }: { row: LedgerRow; scale: number; 
   const Icon = off && STATE_ICON[off]
   return (
     <>
-      <tr data-state={row.state} className={cn('border-t hover:bg-raised/60', off === 'failed' && 'bg-error/[0.07] shadow-[inset_3px_0_0_var(--error)]')}>
+      <tr data-state={row.state} className={cn('border-t hover:bg-raised/60', off === 'failed' && 'bg-error/[0.07]')}>
         <td className="py-2 pr-3 pl-3 @max-lg:px-2">
           <span className="flex items-center gap-1">
             <KindMark category={row.type} kind={row.type === 'output' ? '' : row.kind} className="@max-lg:hidden" />
@@ -102,7 +102,7 @@ function Group({ title, rows, children, ...rest }: { title: string; rows: Ledger
   if (!rows.length && !children) return null
   return (
     <tbody>
-      <tr className="border-t border-border-strong"><th scope="rowgroup" colSpan={7} className="px-3 pt-3 pb-1 text-left text-caption font-medium text-t3">{title}</th></tr>
+      <tr className="border-t"><th scope="rowgroup" colSpan={7} className="px-3 pt-3 pb-1 text-left text-caption font-medium text-t3">{title}</th></tr>
       {rows.map((r) => <Line key={r.node} row={r} {...rest} />)}
       {children}
     </tbody>
@@ -118,8 +118,8 @@ const sum = (rows: LedgerRow[]) => rows.reduce((a, r) => a + (r.out ?? 0), 0)
 export function RunLedger({ ledger: l, onOpen, timed = true }: { ledger: Ledger; onOpen?: (node: string) => void; /** False for a run whose rows carry no times. */ timed?: boolean }) {
   const rest = { scale: l.scale, seconds: timed ? l.seconds : 0, onOpen }
   return (
-    <div className="@container overflow-x-auto border border-border-strong bg-surface">
-      <table aria-label="Buku besar eksekusi" className="w-full border-collapse text-body table-fixed">
+    <div className="page-in @container overflow-x-auto paper">
+      <table aria-label="Buku besar eksekusi" className="w-full table-fixed border-collapse text-body [&_tbody>tr:nth-child(2)]:border-t-0">
         <thead>
           <tr className="text-caption text-t2 [&>th]:h-9 [&>th]:px-3 [&>th]:font-medium @max-lg:[&>th]:px-2">
             <th scope="col" className="w-[22%] text-left @max-3xl:w-[34%] @max-lg:w-[46%]">Tabel</th>
@@ -136,7 +136,7 @@ export function RunLedger({ ledger: l, onOpen, timed = true }: { ledger: Ledger;
         <Group title="Ditulis" rows={l.written} {...rest} />
         {l.loose.length > 0 && <Group title="Pemeriksaan lain" rows={[]} {...rest}>{l.loose.map((c) => <CheckLine key={c.name} c={c} onOpen={onOpen} />)}</Group>}
         <tfoot>
-          <tr className="border-t-[3px] border-double border-t1 font-bold text-t1">
+          <tr className="border-t border-border-strong font-bold text-t1">
             <td className="py-2.5 pr-3 pl-3">Total</td>
             <td className={WIDE} />
             <td className={cn(NUM, ROOMY)}>{fmtNum(sum(l.read))}<span className="block text-caption font-normal text-t3">dibaca</span></td>

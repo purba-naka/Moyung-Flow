@@ -77,7 +77,7 @@ export function Toaster() {
     <>
       <div role="alert" aria-atomic="true" className={region}>
         {msg?.error && (
-          <div className="flex max-h-[40vh] items-start gap-3 overflow-auto rounded-xl border border-error/60 bg-surface p-3 shadow-[var(--shadow-pop)] duration-300 animate-in fade-in slide-in-from-bottom-3">
+          <div className="flex max-h-[40vh] items-start gap-3 overflow-auto rounded-xl bg-surface p-3 shadow-[var(--shadow-pop)] duration-300 animate-in fade-in slide-in-from-bottom-3">
             <CircleAlert className="mt-0.5 size-4 text-error" />
             <pre className="m-0 flex-1 font-mono text-xs whitespace-pre-wrap text-error">{msg.text}</pre>
             <Button variant="ghost" size="icon-xs" className="text-t2" onClick={() => setMsg(null)} aria-label="Tutup pesan"><X /></Button>
@@ -98,7 +98,7 @@ export function PanelHeader({ title, subtitle, count, actions, className }: {
   title: ReactNode; subtitle?: ReactNode; count?: ReactNode; actions?: ReactNode; className?: string
 }) {
   return (
-    <div className={cn('flex min-h-12 flex-none items-center gap-2 border-b px-4 py-2.5', className)}>
+    <div className={cn('flex min-h-12 flex-none items-center gap-2 px-4 py-2.5', className)}>
       <div className="min-w-0 flex-1">
         <h2 className="m-0 truncate text-sm font-semibold text-t1">{title}</h2>
         {subtitle && <div className="truncate tabular-nums text-caption text-t3">{subtitle}</div>}
@@ -125,15 +125,15 @@ export function Callout({ tone = 'neutral', icon: Icon, children, className, ...
   tone?: 'neutral' | 'info' | 'success' | 'warning' | 'error' | 'agent'; icon?: LucideIcon; children: ReactNode; className?: string
 } & React.HTMLAttributes<HTMLDivElement>) {
   const cls = {
-    neutral: 'border-border bg-raised/50 [&>svg]:text-t3',
-    info: 'border-link/30 bg-link/[0.06] [&>svg]:text-link',
-    success: 'border-success/35 bg-success/[0.06] [&>svg]:text-success',
-    warning: 'border-warning/35 bg-warning/[0.06] [&>svg]:text-warning',
-    error: 'border-error/35 bg-error/[0.06] [&>svg]:text-error',
-    agent: 'border-agent/35 bg-agent/[0.07] [&>svg]:text-agent',
+    neutral: 'bg-raised [&>svg]:text-t3',
+    info: 'bg-link/10 [&>svg]:text-link',
+    success: 'bg-success/10 [&>svg]:text-success',
+    warning: 'bg-warning/10 [&>svg]:text-warning',
+    error: 'bg-error/10 [&>svg]:text-error',
+    agent: 'bg-agent/10 [&>svg]:text-agent',
   }[tone]
   return (
-    <div className={cn('flex gap-3 rounded-lg border p-3 text-body', cls, className)} {...rest}>
+    <div className={cn('flex gap-3 rounded-panel p-3 text-body', cls, className)} {...rest}>
       {Icon && <Icon className="mt-0.5 size-4 flex-none" />}
       <div className="min-w-0 flex-1">{children}</div>
     </div>

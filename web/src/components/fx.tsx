@@ -6,7 +6,7 @@ export function FadeIn({ children, className, k }: { children: ReactNode; classN
   return <div key={k} className={cn('duration-200 animate-in fade-in', className)}>{children}</div>
 }
 
-/** Background of the selected row in a list: raised paper with an ink bar. Parent must be `relative`. */
+/** Background of the selected row in a list. Parent must be `relative`. */
 export function SelHighlight() {
-  return <span className="absolute inset-0 -z-10 bg-raised shadow-[inset_3px_0_0_var(--t1)]" aria-hidden />
+  return <span className="absolute inset-0 -z-10 rounded-control bg-raised" aria-hidden />
 }

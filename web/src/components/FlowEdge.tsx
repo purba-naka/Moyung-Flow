@@ -5,7 +5,7 @@ import { BaseEdge, getSmoothStepPath, type EdgeProps } from '@xyflow/react'
  * leaves. The arrow head is drawn here (not a marker) so CSS can recolour it with the path.
  */
 export function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, style }: EdgeProps) {
-  const [path] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 3 })
+  const [path] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 14 })
   return (
     <>
       <BaseEdge id={id} path={path} style={style} />

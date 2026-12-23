@@ -233,7 +233,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
           {([['diagram', 'Diagram', Workflow], ['list', 'Daftar langkah', ListOrdered]] as const).map(([k, l, I]) => (
             <Tip key={k} content={l}>
               <button type="button" role="radio" aria-checked={view === k} onClick={() => setView(k)}
-                className={cn('inline-flex size-[var(--control-h)] cursor-pointer items-center justify-center rounded-control border-0 bg-transparent transition-colors', view === k ? 'bg-raised text-t1' : 'text-t3 hover:text-t1')}>
+                className={cn('inline-flex size-[var(--control-h)] cursor-pointer items-center justify-center rounded-control border-0 bg-transparent transition-colors', view === k ? 'bg-accent text-t1' : 'text-t3 hover:text-t1')}>
                 <I className="size-4" aria-hidden /><span className="sr-only">{l}</span>
               </button>
             </Tip>
@@ -254,7 +254,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
       <Tip content="Edit spec sebagai JSON">
         <Button variant="ghost" size="md" className="text-t2" onClick={() => setEditing(true)}><Braces /><span className="max-xl:sr-only">Edit JSON</span></Button>
       </Tip>
-      <Button variant="ghost" size="md" className="mr-1 text-t2 aria-pressed:bg-raised aria-pressed:text-t1" aria-pressed={copilotOpen} onClick={copilotOpen ? closePanel : openCopilot}>
+      <Button variant="ghost" size="md" className="mr-1 text-t2 aria-pressed:bg-accent aria-pressed:text-t1" aria-pressed={copilotOpen} onClick={copilotOpen ? closePanel : openCopilot}>
         <MessageSquareText /><span className="max-xl:sr-only">Co-pilot</span>
         {job.run_requests.length > 0 && !copilotOpen && <span className="size-2 rounded-full bg-agent" aria-hidden />}
       </Button>
@@ -296,7 +296,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                   <Panel position="top-left" className="!z-20 !m-3"><NodeSearch nodes={laid.nodes} onPick={pickNode} /></Panel>
                   <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--grid-dot)" />
                   {minimap && !lite && (
-                    <MiniMap position="bottom-right" className="!m-3" pannable zoomable maskColor="color-mix(in srgb, var(--canvas-deep) 70%, transparent)" nodeColor={minimapColor} nodeBorderRadius={0} />
+                    <MiniMap position="bottom-right" className="!m-3" pannable zoomable maskColor="color-mix(in srgb, var(--canvas-deep) 70%, transparent)" nodeColor={minimapColor} nodeBorderRadius={12} />
                   )}
                   <Panel position="bottom-left" className="!m-3">
                     <CanvasBar minimap={minimap} onMinimap={toggleMinimap} dirty={isMoved} onAutoLayout={resetPositions} density={density} onDensity={toggleDensity} />

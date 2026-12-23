@@ -64,7 +64,7 @@ export function MapView({ map }: { map: TableMap }) {
       </Block>
 
       <Block icon={Rows3} title="Pratinjau data" meta={map.rows != null ? `${map.first.length} baris pertama dan ${map.last.length} baris terakhir dari ${fmtNum(map.rows)}` : undefined}>
-        <div className="overflow-hidden rounded-panel border bg-surface">
+        <div className="paper">
           <Table>
             <TableHeader className="bg-surface">
               <TableRow className="hover:bg-transparent">
@@ -112,7 +112,7 @@ export function MapView({ map }: { map: TableMap }) {
 
 function PreviewRow({ n, row, numeric, total }: { n?: number; row: string[]; numeric: boolean[]; total?: boolean }) {
   return (
-    <TableRow className={cn(total && 'bg-warning/[0.07] hover:bg-warning/10 [&>td:first-child]:shadow-[inset_2px_0_0_var(--warning)]')}>
+    <TableRow className={cn(total && 'bg-warning/[0.07] hover:bg-warning/10')}>
       <TableCell className="w-10 pl-3 text-right  text-caption text-t3 tabular-nums">{n ?? ''}</TableCell>
       {row.map((c, i) => (
         <TableCell key={i} className={cn('tabular-nums text-xs text-t1', (numeric[i] || isNumeric(c)) && 'text-right tabular-nums', !c && 'text-t3')}>
@@ -139,7 +139,7 @@ export function SourceBlock({ json }: { json: string }) {
     setCopied(true); toast('JSON source disalin'); window.setTimeout(() => setCopied(false), 1500)
   }, () => toast('Gagal menyalin', { error: true }))
   return (
-    <section className="overflow-hidden rounded-panel border bg-surface">
+    <section className="paper">
       <div className="flex items-center gap-2 bg-surface pr-2">
         <button
           type="button"

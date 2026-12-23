@@ -100,7 +100,7 @@ function FileTable({ tableRef, picker, ...p }: FileProps & { tableRef: string; p
         <FileHeader {...p} picker={picker} facts={ex.facts} verdict={repair.loading ? null : <ExplorerVerdict ex={ex} />} />
         {found && <RepairNotice job={job.id} file={file} found={found} onDismiss={() => setDismissed(true)} onSaved={(v) => { setSaved(v); p.reload() }} />}
         {saved !== undefined && (
-          <p role="status" className="m-0 mx-4 mb-3 flex flex-wrap items-center gap-x-2 border border-l-[3px] border-border-strong border-l-success bg-surface px-4 py-2.5 text-body text-t1 sm:mx-6">
+          <p role="status" className="m-0 mx-4 mb-3 flex flex-wrap items-center gap-x-2 paper note-success px-4 py-2.5 text-body text-t1 sm:mx-6">
             <Check className="size-4 text-success" aria-hidden />Pipeline {saved ? `v${saved}` : 'baru'} membaca file ini dengan benar. Di bawah tetap isi asli file.
             <a className="tap inline-flex items-center font-medium" href={`#/${encodeURIComponent(job.id)}/approvals`}>Tinjau dan setujui</a>
           </p>
@@ -126,11 +126,11 @@ function FileHeader({ job, file, f, onPick, onUpload, picker, facts, verdict }: 
           {many ? (
             <Popover open={list} onOpenChange={setList}>
               <PopoverTrigger asChild>
-                <button type="button" title="Ganti file" className="-ml-2 inline-flex max-w-full cursor-pointer items-center gap-1.5 border-0 bg-transparent px-2 py-0.5 text-left hover:bg-raised">
+                <button type="button" title="Ganti file" className="-ml-2 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-control border-0 bg-transparent px-2 py-0.5 text-left transition-colors hover:bg-t1/[0.07]">
                   <span className="min-w-0 wrap-anywhere">{f.filename}</span><ChevronDown className="size-4 flex-none text-t2" aria-hidden />
                 </button>
               </PopoverTrigger>
-              <PopoverContent align="start" aria-label="Ganti file" className="max-h-[70vh] w-80 overflow-auto rounded-control p-2">
+              <PopoverContent align="start" aria-label="Ganti file" className="max-h-[70vh] w-80 overflow-auto p-2">
                 {job.files.length > 6 && <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari file" aria-label="Cari file" className="mb-2 h-8 text-body" />}
                 {job.files.map((x, i) => x.filename.toLowerCase().includes(q.toLowerCase()) && (
                   <FileItem key={x.id} jobId={job.id} f={x} index={i} on={file === `F${i + 1}`} duplicate={(count.get(x.filename) ?? 0) > 1} onSelect={() => { setList(false); onPick(`F${i + 1}`) }} />

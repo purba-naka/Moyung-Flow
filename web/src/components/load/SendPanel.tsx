@@ -22,7 +22,7 @@ export function SendPanel(p: Props) {
   const [editing, setEditing] = useState(false)
   return (
     <div className="@container min-h-0 flex-1 overflow-auto">
-      <div className="px-4 py-5 sm:px-6 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_340px] @min-[1000px]:items-start @min-[1000px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
+      <div className="page-in px-4 py-5 sm:px-6 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_340px] @min-[1000px]:items-start @min-[1000px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
         <section aria-label={`Kirim ${out.name} ke database`} className="min-w-0">
           {!outputs[out.name] ? <p className="m-0 text-body text-t2">{out.name} sudah tidak ada di pipeline v{job.spec_version}, jadi tidak bisa dikirim. Anda tetap bisa mengunduhnya.</p>
             : !target || editing ? <TargetForm job={job} out={out} current={outputs[out.name]} onCancel={target ? () => setEditing(false) : undefined} onDone={() => { setEditing(false); p.reload() }} />
@@ -56,7 +56,7 @@ function Send({ job, gates, reload, out, report, saved, onSaved, target, onEditT
         <Button variant="ghost" size="md" className="text-t2" onClick={onEditTarget}><Pencil />Ubah tujuan</Button>
       </div>
       {left.length > 0 ? (
-        <div className="mt-3 border border-l-[3px] border-border-strong border-l-warning bg-surface px-4 py-3">
+        <div className="mt-3 paper note-warning px-4 py-3">
           <h3 className="m-0 text-body font-bold text-t1">Sebelum bisa dikirim</h3>
           <ul aria-label="Yang harus selesai dulu" className="m-0 my-2 flex list-none flex-col gap-1 p-0 text-body text-t1">
             {left.map((h) => <li key={h.key} className="flex gap-2"><CircleAlert className="mt-[3px] size-4 flex-none text-warning" aria-hidden />{h.text}</li>)}
@@ -75,7 +75,7 @@ function Send({ job, gates, reload, out, report, saved, onSaved, target, onEditT
           <Button size="md" variant={state.kind === 'done' ? 'outline' : 'default'} className="mt-3" onClick={() => setAgain(true)}>{state.kind === 'done' ? 'Kirim sekali lagi' : 'Coba kirim lagi'}</Button>
         </div>
       ) : (
-        <ol aria-label="Langkah pengiriman" className="m-0 mt-3 list-none border border-border-strong bg-surface p-0">
+        <ol aria-label="Langkah pengiriman" className="m-0 mt-3 list-none paper p-0">
           <Stage n={1} title="Alamat tujuan" on={form} summary={form ? undefined : mine?.address ?? PLATFORM[job.planned!.platform as Platform]?.name ?? job.planned!.platform}
             action={!form && <Button variant="ghost" size="md" className="text-t2" onClick={() => setAgain(true)}>Ubah alamat</Button>}>
             <AddressForm jobId={job.id} output={out.name} onMade={made} />
@@ -152,7 +152,7 @@ function AddressForm({ jobId, output, onMade }: { jobId: string; output: string;
         </Field>
       </details>
       {refused.length > 0 && (
-        <div role="alert" className="mt-3 border-l-[3px] border-error pl-3 text-body text-t1">
+        <div role="alert" className="mt-3 rounded-control bg-error/10 px-3 py-2 text-body text-t1">
           <p className="m-0 font-bold">SQL tidak dibuat. {refused[0]}</p>
           {refused.length > 1 && <ul className="m-0 mt-1 list-none p-0">{refused.slice(1).map((l) => <li key={l} className="break-words">{l}</li>)}</ul>}
         </div>
@@ -169,7 +169,7 @@ function Sql({ saved, file }: { saved: SavedPlan; file: string }) {
   if (!plan) {
     return (
       <>
-        <pre className="m-0 max-h-96 overflow-auto border bg-canvas p-3 font-mono text-caption leading-relaxed text-t1">{saved.text}</pre>
+        <pre className="m-0 max-h-96 overflow-auto rounded-control bg-canvas p-3 font-mono text-caption leading-relaxed text-t1">{saved.text}</pre>
         <Button variant="outline" size="md" className="mt-2" onClick={() => copy(saved.text, 'SQL')}><Copy />Salin SQL</Button>
       </>
     )
@@ -181,7 +181,7 @@ function Sql({ saved, file }: { saved: SavedPlan; file: string }) {
         <Button size="md" variant="outline" asChild><a href={file} download>Unduh filenya</a></Button>
         <span className="min-w-0 flex-1 basis-60 text-body text-t2">{PLATFORM[saved.platform].sendHint}</span>
       </div>
-      <ol aria-label="Perintah SQL" className="m-0 list-none border bg-canvas p-0">
+      <ol aria-label="Perintah SQL" className="m-0 list-none rounded-control bg-canvas p-0">
         {plan.steps.map((s, i) => (
           <li key={i} className="border-t px-3 py-1.5 first:border-t-0">
             <div className="flex min-h-[var(--control-h)] items-center gap-2">

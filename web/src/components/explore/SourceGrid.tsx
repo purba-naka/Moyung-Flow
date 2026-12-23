@@ -93,13 +93,13 @@ export function SourceGrid({ columns, rows, selected, onSelect, view, onView, la
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="page-in flex min-h-0 flex-1 flex-col">
       <div ref={wrap} tabIndex={0} role="group" aria-label={`${label}, gunakan tombol panah untuk berpindah sel`} onKeyDown={onKey}
-        className="min-h-0 flex-1 overflow-auto border-t border-b border-border-strong bg-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--link)]">
+        className="paper mx-4 mb-3 min-h-0 flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--link)] sm:mx-6">
         <table aria-label={label} className="table-fixed border-separate border-spacing-0 text-body" style={{ width: INDEX_W + table.getTotalSize() }}>
           <thead className="sticky top-0 z-10 bg-surface">
             <tr>
-              <th scope="col" style={{ width: INDEX_W }} className="sticky left-0 z-20 border-r border-b border-border-strong bg-surface px-2 pb-2 text-right align-bottom text-caption font-normal text-t3">Baris</th>
+              <th scope="col" style={{ width: INDEX_W }} className="sticky left-0 z-20 border-b bg-surface px-2 pb-2 text-right align-bottom text-caption font-normal text-t3">Baris</th>
               {order.map((col) => {
                 const c = byId.get(col.id)!, h = headers.get(col.id)
                 const sorted = col.getIsSorted()
@@ -107,9 +107,9 @@ export function SourceGrid({ columns, rows, selected, onSelect, view, onView, la
                 const on = selected === c.id
                 return (
                   <th key={c.id} scope="col" style={{ width: col.getSize(), ...stick(col) }} aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}
-                    className={cn('relative border-b border-border-strong bg-surface p-0 text-left align-top', col.getIsPinned() && 'border-r', on && 'bg-raised')}>
+                    className={cn('relative border-b bg-surface p-0 text-left align-top', col.getIsPinned() && 'border-r', on && 'bg-raised')}>
                     <button type="button" aria-pressed={on} onClick={() => onSelect(c.id)} aria-label={`Kolom ${c.name}${c.issues.length ? `, perlu dicek: ${c.issues.join(', ')}` : ''}`}
-                      className={cn('flex w-full cursor-pointer flex-col gap-1.5 border-0 border-t-[3px] border-transparent bg-transparent px-2.5 pt-1.5 pb-2 text-left hover:bg-raised', on && 'border-t1')}>
+                      className={cn('flex w-full cursor-pointer flex-col gap-1.5 border-0 bg-transparent px-2.5 pt-2 pb-2 text-left transition-colors hover:bg-raised')}>
                       <span className="flex w-full items-center gap-1.5 pr-6">
                         <span className="flex-none text-caption font-normal text-t3" aria-hidden>{typeMark(c.type)}</span>
                         <span className="min-w-0 truncate font-bold text-t1" title={c.name}>{c.name}</span>
@@ -129,7 +129,7 @@ export function SourceGrid({ columns, rows, selected, onSelect, view, onView, la
           <tbody>
             {body.map((row, r) => (
               <tr key={row.id} className="group">
-                <th scope="row" className="sticky left-0 z-[2] border-r border-b bg-surface px-2 text-right text-caption font-normal text-t3 tabular-nums">{fmtNum(row.original.n)}</th>
+                <th scope="row" className="sticky left-0 z-[2] border-b bg-surface px-2 text-right text-caption font-normal text-t3 tabular-nums">{fmtNum(row.original.n)}</th>
                 {order.map((col) => {
                   const v = row.getValue(col.id) as Cell | undefined, c = byId.get(col.id)!
                   const on = cell?.r === r && cell.id === col.id
@@ -148,7 +148,7 @@ export function SourceGrid({ columns, rows, selected, onSelect, view, onView, la
         {!body.length && <p className="m-0 px-4 py-6 text-body text-t2">Tidak ada baris yang cocok.</p>}
       </div>
       {active && cell && (
-        <div className="flex min-h-9 flex-none items-center gap-3 border-b px-4 text-body" aria-live="polite">
+        <div className="page-in -mt-1 mb-2 flex min-h-9 flex-none items-center gap-3 px-4 text-body sm:px-6" aria-live="polite">
           <span className="flex-none text-t3">Baris {fmtNum(active.original.n)}, {byId.get(cell.id)?.name}</span>
           <span className="min-w-0 flex-1 truncate text-t1" title={value == null ? undefined : String(value)}>{value == null ? <span className="text-t3">kosong</span> : String(value)}</span>
           <Button variant="ghost" size="md" className="text-t2" onClick={copy}><Copy />Salin nilai</Button>
