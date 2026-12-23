@@ -117,6 +117,41 @@ def test_extension_filter_is_case_insensitive_and_configurable(ws, drop):
     assert log["A.CSV"]["result"] == "refused" and ".tsv" in log["A.CSV"]["detail"]
 
 
+def test_a_file_refused_for_its_type_is_picked_once_that_type_is_accepted(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from moyung_flow.api import create_app
+
+    c = TestClient(create_app(tmp_path / "home"))
+    c.post("/api/jobs", json={"id": "j1", "title": "t"})
+    folder = tmp_path / "masuk"
+    folder.mkdir()
+    (folder / "a.csv").write_bytes(CSV)
+    cfg = {"folder": str(folder), "role": "sales", "extensions": [".xlsx"]}
+    assert c.put("/api/jobs/j1/watch", json=cfg).status_code == 200
+    assert c.get("/api/jobs/j1/watch/folder").json() == {"found": True, "files": 0}
+    assert c.post("/api/jobs/j1/watch/scan").json()["picked"] == []
+    # Saving the same settings again does not log the refusal a second time.
+    c.put("/api/jobs/j1/watch", json=cfg)
+    assert c.post("/api/jobs/j1/watch/scan").json()["picked"] == []
+    assert len(c.get("/api/jobs/j1/scan-log").json()) == 1
+
+    c.put("/api/jobs/j1/watch", json={**cfg, "extensions": [".csv"]})
+    assert c.get("/api/jobs/j1/watch/folder").json() == {"found": True, "files": 1}
+    assert [p["file"] for p in c.post("/api/jobs/j1/watch/scan").json()["picked"]] == ["a.csv"]
+    job = c.get("/api/jobs/j1").json()
+    assert job["roles"] == {"sales": job["files"][0]["id"]}
+
+    (folder / "a.csv").unlink()
+    folder.rmdir()
+    assert c.get("/api/jobs/j1/watch/folder").json() == {"found": False, "files": 0}
+
+
+@pytest.mark.parametrize("cfg", [None, {}, {"folder": "", "role": "x"}])
+def test_folder_state_without_a_folder(cfg):
+    assert watch.folder_state(cfg) == {"found": False, "files": 0}
+
+
 def test_a_file_moyung_cannot_open_is_refused_and_logged(ws, drop):
     (drop / "bad.xlsx").write_bytes(b"garbage")
     set_watch(ws, drop)

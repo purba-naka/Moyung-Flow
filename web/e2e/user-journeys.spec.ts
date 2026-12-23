@@ -292,17 +292,15 @@ test('hands-off operator: sets a watch folder, drops a file, and runs what the f
     await goJob(page, id, 'automation')
 
     await test.step('points the app at a folder', async () => {
-      await page.getByLabel('Folder dipantau').fill(dir)
-      await page.getByLabel('Role file').fill('sales')
-      await page.getByRole('button', { name: 'Simpan', exact: true }).click()
-      await expect(page.getByText('memantau', { exact: true })).toBeVisible()
+      await page.getByLabel('Folder', { exact: true }).fill(dir)
+      await page.getByRole('button', { name: 'Mulai memantau' }).click()
+      await expect(page.getByText('Folder ini dipantau')).toBeVisible()
     })
 
     await test.step('drops a new file and scans', async () => {
       writeFileSync(join(dir, 'minggu2.csv'), 'Item,Qty\npen,9\nink,4\npad,7\n')
-      await page.getByRole('button', { name: 'Pindai sekarang' }).click()
-      const log = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'keterangan' }) })
-      await expect(log.getByRole('row').filter({ hasText: 'minggu2.csv' })).toContainText('eksekusi diminta')
+      await page.getByRole('button', { name: 'Periksa sekarang' }).click()
+      await expect(page.getByRole('list', { name: 'File yang ditemukan' }).getByRole('listitem').filter({ hasText: 'minggu2.csv' })).toContainText('Pipeline siap dijalankan')
     })
 
     await test.step('finds the folder request on the canvas and runs it', async () => {
@@ -316,9 +314,9 @@ test('hands-off operator: sets a watch folder, drops a file, and runs what the f
 
     await test.step('stops watching when done', async () => {
       await tab(page, 'Otomasi').click()
-      await page.getByRole('button', { name: 'Hentikan pantau' }).click()
-      await page.getByRole('alertdialog').getByRole('button', { name: 'Hentikan' }).click()
-      await expect(page.getByText('tidak memantau')).toBeVisible()
+      await page.getByRole('button', { name: 'Berhenti memantau' }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Berhenti memantau' }).click()
+      await expect(page.getByRole('button', { name: 'Mulai memantau' })).toBeVisible()
     })
   } finally {
     rmSync(dir, { recursive: true, force: true })

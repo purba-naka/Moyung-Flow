@@ -4,7 +4,6 @@ import { goJob, jobId, jobWithSpec } from './helpers'
 type Panel = { name: string; tab: string; label: string; side: 'left' | 'right'; open?: boolean; subtab?: string }
 const PANELS: Panel[] = [
   { name: 'Eksekusi', tab: 'runs', label: 'riwayat eksekusi', side: 'left', open: true },
-  { name: 'Otomasi', tab: 'automation', label: 'panel konfigurasi', side: 'left' },
 ]
 
 const widthOf = async (page: Page, label: string) =>

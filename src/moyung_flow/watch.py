@@ -36,6 +36,28 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _files(folder: Path) -> list[Path]:
+    return [
+        p for p in sorted(folder.iterdir()) if p.is_file() and not p.name.startswith(("~$", "."))
+    ]
+
+
+def folder_state(cfg: dict[str, Any] | None) -> dict[str, Any]:
+    """Whether the watched folder can still be read, and how many of its files are accepted. A
+    folder that was moved or a drive that is gone makes every scan find nothing, silently."""
+    name = (cfg or {}).get("folder")
+    if not cfg or not name or not Path(name).is_dir():
+        return {"found": False, "files": 0}
+    allowed = tuple(e.lower() for e in cfg.get("extensions") or TABLE_EXTENSIONS)
+    try:
+        return {
+            "found": True,
+            "files": sum(p.name.lower().endswith(allowed) for p in _files(Path(name))),
+        }
+    except OSError:
+        return {"found": False, "files": 0}
+
+
 def scan_once(ws: Workspace, job_id: str, emit: Emit | None = None) -> list[dict]:
     """Look at the job's watch folder once; return what was picked up. Every file looked at
     goes to the job's scan log, including the ones skipped or refused."""
@@ -51,9 +73,7 @@ def scan_once(ws: Workspace, job_id: str, emit: Emit | None = None) -> list[dict
     looked = 0
     picked: list[dict] = []
     log: list[dict] = []
-    for path in sorted(Path(folder).iterdir()):
-        if not path.is_file() or path.name.startswith(("~$", ".")):
-            continue
+    for path in _files(Path(folder)):
         st = path.stat()
         key = f"{st.st_size}:{st.st_mtime_ns}"
         new_stats[path.name] = key
@@ -64,7 +84,6 @@ def scan_once(ws: Workspace, job_id: str, emit: Emit | None = None) -> list[dict
         looked += 1
         if digest in seen:
             continue
-        seen.add(digest)
         if not path.name.lower().endswith(allowed):
             log.append(
                 {
@@ -75,6 +94,8 @@ def scan_once(ws: Workspace, job_id: str, emit: Emit | None = None) -> list[dict
                 }
             )
             continue
+        # Only now: a file refused for its type has to be found again once that type is accepted.
+        seen.add(digest)
         tools = ws.tools(job_id)
         file_id = ws.save_upload(job_id, path.name, data)
         added = tools.add_file(file_id, path.name, role)

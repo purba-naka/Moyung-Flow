@@ -52,7 +52,7 @@ from moyung_flow.gzip_api import ApiGZip
 from moyung_flow.jsonfast import FastJSONResponse as JSONResponse
 from moyung_flow.runner import Runner
 from moyung_flow.spa_static import SpaStatic
-from moyung_flow.watch import Watcher, scan_once
+from moyung_flow.watch import Watcher, folder_state, scan_once
 from moyung_flow.workspace import (
     TABLE_EXTENSIONS,
     UploadError,
@@ -531,6 +531,7 @@ def create_app(
             "id": job_id,
             "title": meta.get("title", job_id),
             "files": [dump(f) for f in st.files],
+            "roles": dict(st.roles),
             "connections": [dump(c) for c in st.connections],
             "spec_version": versions[-1].number if versions else None,
             "pending": [dump(p) for p in st.hitl.pending],
@@ -1191,10 +1192,16 @@ def create_app(
         def setw(m: dict) -> dict:
             old = m.get("watch") or {}
             same = old.get("folder") == body.folder and old.get("role") == body.role
+            extensions = [e.lower() for e in body.extensions]
+            # `stats` skips files already looked at: other types mean looking again.
+            kept = {"stats": old["stats"]} if same and old.get("stats") else {}
+            if extensions != (old.get("extensions") or []):
+                kept = {}
             m["watch"] = {
+                **kept,
                 "folder": body.folder,
                 "role": body.role,
-                "extensions": [e.lower() for e in body.extensions],
+                "extensions": extensions,
                 "seen": old.get("seen", []) if same else [],
                 "last_scan": old.get("last_scan") if same else None,
             }
@@ -1208,6 +1215,12 @@ def create_app(
         tools(job_id)
         ws.update_meta(job_id, lambda m: {**m, "watch": None})
         return {"watching": None}
+
+    @app.get("/api/jobs/{job_id}/watch/folder")
+    @pools.heavy
+    def watched_folder(job_id: JobId) -> dict:
+        tools(job_id)
+        return folder_state(ws.read_meta(job_id).get("watch"))
 
     @app.post("/api/jobs/{job_id}/watch/scan")
     @pools.heavy

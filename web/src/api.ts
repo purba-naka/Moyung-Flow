@@ -17,6 +17,8 @@ export interface RunSummary {
 }
 export interface Job {
   id: string; title: string; files: FileRef[]; spec_version: number | null
+  /** Which file stands for each source name right now (file id by role). */
+  roles?: Record<string, string>
   pending: Pending[]; approvals: Record<string, Approval>
   policy: { checkpoints: Record<string, string> }
   runs: RunSummary[]; run_requests: RunRequest[]; running: boolean
@@ -294,7 +296,6 @@ export const api = {
   conversations: (id: string) => call<ConversationInfo[]>('GET', `${j(id)}/chat/conversations`),
   newConversation: (id: string) => call<{ archived: string | null }>('POST', `${j(id)}/chat/new`),
   openConversation: (id: string, cid: string) => call<{ opened: string }>('POST', `${j(id)}/chat/conversations/${cid}/open`),
-  setWatch: (id: string, folder: string, role: string) => call('PUT', `${j(id)}/watch`, { folder, role }),
   scan: (id: string) => call<{ picked: { file: string; add: ToolResult; rebind: ToolResult }[] }>('POST', `${j(id)}/watch/scan`),
   events: (id: string) => new EventSource(`/api${j(id)}/events`),
   view: (id: string) => call<{ job: Job; gates: Gate[]; errors: string[]; vtoken: string }>('GET', `${j(id)}/view`),
@@ -332,5 +333,7 @@ export const api = {
     call<ToolResult>('POST', `${j(id)}/load/record`, body),
   scanLog: (id: string) => call<ScanEntry[]>('GET', `${j(id)}/scan-log`),
   setWatchFull: (id: string, folder: string, role: string, extensions: string[]) => call('PUT', `${j(id)}/watch`, { folder, role, extensions }),
+  /** Whether the watched folder can still be read, and how many of its files are of an accepted kind. */
+  watchFolder: (id: string) => call<{ found: boolean; files: number }>('GET', `${j(id)}/watch/folder`),
   stopWatch: (id: string) => call('DELETE', `${j(id)}/watch`),
 }

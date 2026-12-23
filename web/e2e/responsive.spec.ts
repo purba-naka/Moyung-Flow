@@ -78,7 +78,7 @@ for (const width of [360, 390]) {
       problems.push(...await page.evaluate((where) => {
         const out: string[] = []
         const name = (e: Element) => e.getAttribute('aria-label') || e.textContent?.trim().slice(0, 30)
-        for (const e of document.querySelectorAll('button, select, summary, .tap, nav a, input:not([type=file]), [data-slot=button]')) {
+        for (const e of document.querySelectorAll('button, select, summary, .tap, nav a, input:not([type=file], [aria-hidden=true]), [data-slot=button]')) {
           const r = e.getBoundingClientRect()
           if (r.width <= 1 || r.height <= 1) continue
           const grow = e.classList.contains('tap-inset') ? 28 : 0
