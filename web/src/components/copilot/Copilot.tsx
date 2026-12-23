@@ -108,7 +108,7 @@ function EmptyState({ suggestions, onPick }: { suggestions: Suggestion[]; onPick
 
 function ContextChips({ job, selected, onClearNode }: { job: JobCtx['job']; selected: SelectedNode | null; onClearNode: () => void }) {
   const last = job.runs.at(-1)
-  const chip = 'inline-flex max-w-full items-center gap-1 rounded-md bg-raised px-2 py-0.5 font-mono text-caption text-t2'
+  const chip = 'inline-flex max-w-full items-center gap-1 rounded-md bg-raised px-2 py-0.5 tabular-nums text-caption text-t2'
   return (
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Konteks percakapan">
       <span className={chip}><Boxes className="size-3 text-t3" aria-hidden /><span className="truncate">{job.id}</span></span>
@@ -148,7 +148,7 @@ function HistoryMenu({ jobId, disabled, onOpen }: { jobId: string; disabled: boo
                   <MessageSquare className="mt-0.5 size-3.5 flex-none text-t3" aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-body text-t1">{c.title}</span>
-                    <span className="font-mono text-caption text-t2">{fmtTime(c.at)} · {c.messages} pesan</span>
+                    <span className="tabular-nums text-caption text-t2">{fmtTime(c.at)} · {c.messages} pesan</span>
                   </span>
                 </button>
               </li>
@@ -216,8 +216,8 @@ function Working({ job }: { job: string }) {
         <div className="flex items-center gap-2 text-body">
           {p?.tool ? <Loader2 className="size-3.5 flex-none animate-spin text-link" aria-hidden /> : <Brain className="size-3.5 flex-none animate-pulse text-agent" aria-hidden />}
           <span className="min-w-0 flex-1 truncate">
-            {p ? <span className="shiny-text font-medium" data-testid="agent-progress">{progressLine(p)}</span> : <span className="shiny-text font-medium">{T.working}</span>}{' '}
-            <span className="font-mono text-xs text-t3" aria-hidden>{s < 60 ? `${s}d` : `${Math.floor(s / 60)}m ${s % 60}d`}</span>
+            {p ? <span className="font-medium" data-testid="agent-progress">{progressLine(p)}</span> : <span className="font-medium">{T.working}</span>}{' '}
+            <span className="tabular-nums text-xs text-t3" aria-hidden>{s < 60 ? `${s}d` : `${Math.floor(s / 60)}m ${s % 60}d`}</span>
           </span>
         </div>
         {pct != null && (
@@ -237,8 +237,8 @@ function Working({ job }: { job: string }) {
               return (
                 <div key={a.key} className="flex items-center gap-2 text-xs duration-300 animate-in fade-in slide-in-from-left-1">
                   <span className={cn('grid size-5 flex-none place-items-center rounded-md', running ? 'bg-link/15 text-link' : 'bg-raised text-t3')} aria-hidden><Icon className="size-3" /></span>
-                  <span className="min-w-0 truncate font-mono text-t1">{a.tool}</span>
-                  {a.agent.startsWith('sub:') && <span className="rounded bg-agent/10 px-1 font-mono text-micro text-agent">{a.agent.slice(4)}</span>}
+                  <span className="min-w-0 truncate tabular-nums text-t1">{a.tool}</span>
+                  {a.agent.startsWith('sub:') && <span className="rounded bg-agent/10 px-1 tabular-nums text-micro text-agent">{a.agent.slice(4)}</span>}
                   <span className="ml-auto flex-none">{running ? <Loader2 className="size-3 animate-spin text-link" aria-label="berjalan" /> : <Check className="size-3 text-success" aria-label="selesai" />}</span>
                 </div>
               )
@@ -271,7 +271,7 @@ function ProcessPanel({ trace, tokens }: { trace: TraceItem[]; tokens?: number }
         {trace.map((t, k) => {
           const I = toolIcon(t.tool)
           return (
-            <div key={k} className="relative flex gap-2.5 pb-2 font-mono last:pb-0" title={t.args || undefined}>
+            <div key={k} className="relative flex gap-2.5 pb-2 tabular-nums last:pb-0" title={t.args || undefined}>
               {k < trace.length - 1 && <span className="absolute top-5 bottom-0 left-[9px] w-px bg-border" aria-hidden />}
               <span className="relative grid size-[19px] flex-none place-items-center rounded-full border bg-surface text-t2" aria-hidden><I className="size-2.5" /></span>
               <div className="min-w-0 truncate pt-px"><span className={t.agent.startsWith('sub:') ? 'text-agent' : ''}>{t.agent}</span> · {t.tool} · <span className="text-t3">{t.result.split('\n')[0].slice(0, 80)}</span></div>

@@ -21,14 +21,13 @@ test('runs page shows metrics, timeline, checks and history', async ({ page, req
   await expect(kpi(page, 'output ditulis')).toContainText('1 / 2')
   await expect(kpi(page, 'pemeriksaan lolos')).toContainText('0 / 1')
 
-  const timeline = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'BARIS MASUK' }) })
-  for (const n of ['sales', 'big', 'all']) {
-    await expect(timeline.getByRole('row').filter({ has: page.getByRole('cell', { name: n, exact: true }) })).toHaveCount(1)
+  const ledger = page.getByRole('table', { name: 'Buku besar eksekusi' })
+  for (const n of ['sales', 'big', 'all', 'big_out', 'all_out']) {
+    await expect(ledger.getByRole('row').filter({ has: page.getByRole('button', { name: n, exact: true }) })).toHaveCount(1)
   }
-  await expect(timeline.getByRole('row').filter({ hasText: 'read_csv' })).toContainText('3')
+  await expect(ledger.getByRole('row').filter({ has: page.getByRole('button', { name: 'big_out', exact: true }) })).toContainText('dilewati: few gagal')
 
-  const checks = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'pesan' }) })
-  const few = checks.getByRole('row').filter({ hasText: 'few' })
+  const few = ledger.locator('tr[data-check]').filter({ hasText: 'few' })
   await expect(few).toContainText('gagal')
   await expect(few).toContainText('row_count')
   await expect(few).toContainText('expected at least 10')
@@ -40,7 +39,7 @@ test('runs page shows metrics, timeline, checks and history', async ({ page, req
   await expect(history.getByRole('button').nth(1)).toContainText('1 pemeriksaan gagal')
   await history.getByRole('button').nth(1).click()
   await expect(page.getByText('ringkasan eksekusi lama')).toBeVisible()
-  await expect(page.getByRole('row').filter({ hasText: 'big_out' })).toContainText('dilewati')
+  await expect(page.getByRole('row').filter({ hasText: 'big_out' }).last()).toContainText('dilewati')
   await page.getByRole('button', { name: 'Ke eksekusi terakhir' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
 })

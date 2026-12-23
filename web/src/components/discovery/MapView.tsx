@@ -55,9 +55,9 @@ export function MapView({ map }: { map: TableMap }) {
         <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
           {map.schema.map((c, i) => (
             <div key={c.name} className="flex items-center gap-2 rounded-md border bg-surface px-3 py-2">
-              <span className="w-4 font-mono text-caption text-t3 tabular-nums">{i + 1}</span>
-              <span className="min-w-0 flex-1 truncate font-mono text-body text-t1" title={c.name}>{c.name}</span>
-              <span className="font-mono text-caption text-t2">{c.type}</span>
+              <span className="w-4  text-caption text-t3 tabular-nums">{i + 1}</span>
+              <span className="min-w-0 flex-1 truncate tabular-nums text-body text-t1" title={c.name}>{c.name}</span>
+              <span className="tabular-nums text-caption text-t2">{c.type}</span>
             </div>
           ))}
         </div>
@@ -69,14 +69,14 @@ export function MapView({ map }: { map: TableMap }) {
             <TableHeader className="bg-surface">
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-10 pl-3 text-right">#</TableHead>
-                {header.map((h, i) => <TableHead key={h} className={cn('font-mono normal-case tracking-normal', numericCol[i] && 'text-right')}>{h}</TableHead>)}
+                {header.map((h, i) => <TableHead key={h} className={cn('tabular-nums normal-case tracking-normal', numericCol[i] && 'text-right')}>{h}</TableHead>)}
               </TableRow>
             </TableHeader>
             <TableBody>
               {map.first.map((r, k) => <PreviewRow key={`f${k}`} n={k + 1} row={r} numeric={numericCol} />)}
               {map.last.length > 0 && (
                 <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={header.length + 1} className="bg-canvas py-1 text-center font-mono text-caption text-t3">
+                  <TableCell colSpan={header.length + 1} className="bg-canvas py-1 text-center tabular-nums text-caption text-t3">
                     {skipped && skipped > 0 ? `··· ${fmtNum(skipped)} baris tidak ditampilkan ···` : '···'}
                   </TableCell>
                 </TableRow>
@@ -113,9 +113,9 @@ export function MapView({ map }: { map: TableMap }) {
 function PreviewRow({ n, row, numeric, total }: { n?: number; row: string[]; numeric: boolean[]; total?: boolean }) {
   return (
     <TableRow className={cn(total && 'bg-warning/[0.07] hover:bg-warning/10 [&>td:first-child]:shadow-[inset_2px_0_0_var(--warning)]')}>
-      <TableCell className="w-10 pl-3 text-right font-mono text-caption text-t3 tabular-nums">{n ?? ''}</TableCell>
+      <TableCell className="w-10 pl-3 text-right  text-caption text-t3 tabular-nums">{n ?? ''}</TableCell>
       {row.map((c, i) => (
-        <TableCell key={i} className={cn('font-mono text-xs text-t1', (numeric[i] || isNumeric(c)) && 'text-right tabular-nums', !c && 'text-t3')}>
+        <TableCell key={i} className={cn('tabular-nums text-xs text-t1', (numeric[i] || isNumeric(c)) && 'text-right tabular-nums', !c && 'text-t3')}>
           {i === 0 && total ? (
             <span className="inline-flex items-center gap-2">
               {c || <span className="text-t3">∅</span>}

@@ -29,12 +29,13 @@
   --destructive: var(--error);
   --input: var(--control-border);
   --ring: var(--primary);
-  --radius: 6px;
+  --radius: 3px;
 }
 
 @theme inline {
-  --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+  --font-sans: var(--sans);
+  --font-narrow: var(--narrow);
+  --font-mono: var(--mono);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -42,7 +43,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
-  /* `--primary` in tokens.css is the accent blue for text/links; solid fills use primary-fill. */
+  /* `--primary` in tokens.css is the blue for links and selection; `bg-primary` is the ink fill. */
   --color-primary: var(--primary-solid);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -72,18 +73,22 @@
   --color-t2: var(--t2);
   --color-t3: var(--t3);
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
   --radius-control: var(--r-control);
   --radius-panel: var(--r-panel);
 
-  /* App type scale: text-caption 12 · text-body 13 · text-sm 14 · text-title 16 · text-xl 20 (text-micro 11: overlines only) */
+  /* App type scale: text-caption and text-xs 13 · text-body 14 · text-sm 15 · text-title 17 · text-xl 20 */
   --text-micro: var(--fs-micro);
   --text-caption: var(--fs-meta);
   --text-body: var(--fs-body);
   --text-title: var(--fs-title);
+  /* Tailwind's own small steps follow the scale, so text-xs is never smaller than a caption. */
+  --text-xs: var(--fs-meta);
+  --text-sm: 15px;
 }
 
 @layer base {
@@ -100,20 +105,7 @@
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
-/* ---------- fx (components/fx.tsx) ---------- */
-.aurora-blob { display: none; }
-.aurora-a { width: 420px; height: 260px; left: -60px; top: -120px; background: var(--glow-1); animation: aurora-drift 18s ease-in-out infinite alternate; }
-.aurora-b { width: 380px; height: 240px; left: 30%; top: -140px; background: var(--glow-2); animation: aurora-drift 22s ease-in-out infinite alternate-reverse; }
-.aurora-c { width: 340px; height: 220px; right: -40px; top: -110px; background: var(--glow-3); animation: aurora-drift 26s ease-in-out infinite alternate; }
-@keyframes aurora-drift { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(60px, 30px) scale(1.15); } 100% { transform: translate(-40px, 10px) scale(0.95); } }
-
-.spotlight::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 200ms ease;
-  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--primary) 12%, transparent), transparent 70%); }
-.spotlight:hover::before { opacity: 1; }
-
-.shiny-text { color: inherit; }
-.page-glow { isolation: isolate; }
-.empty-float { }
+/* ---------- loading and typing ---------- */
 .shimmer { position: relative; overflow: hidden; animation: none; }
 .shimmer::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--t1) 8%, transparent), transparent); animation: shimmer 1.4s infinite; }

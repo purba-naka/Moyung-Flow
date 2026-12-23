@@ -65,7 +65,7 @@ test('first-time user: create project, explore data, build a pipeline, get block
 
   await test.step('asks the co-pilot what this project is and reads the answer', async () => {
     await nav(page).getByRole('link', { name: /^Alur/ }).click()
-    await page.getByRole('tab', { name: /Co-pilot/ }).click()
+    await page.getByRole('button', { name: 'Co-pilot', exact: true }).click()
     const box = side(page).getByLabel('Pesan untuk co-pilot')
     await box.fill('ada apa di proyek ini?')
     await box.press('Enter')

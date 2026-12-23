@@ -248,7 +248,7 @@ function PipeTable({ lines, labels }: { lines: string[]; labels?: Record<string,
       <div className="overflow-hidden rounded-panel border bg-surface">
         <Table>
           <TableHeader><TableRow>{heads.map((c, k) => <TableHead key={k} className={numeric[k] ? 'text-right' : undefined}>{labels?.[c] ?? c}</TableHead>)}</TableRow></TableHeader>
-          <TableBody>{visible.map((r, k) => <TableRow key={k}>{r.map((c, m) => <TableCell key={m} className={cn('font-mono text-xs', numeric[m] && 'text-right tabular-nums')}>{c}</TableCell>)}</TableRow>)}</TableBody>
+          <TableBody>{visible.map((r, k) => <TableRow key={k}>{r.map((c, m) => <TableCell key={m} className={cn('tabular-nums text-xs', numeric[m] && 'text-right tabular-nums')}>{c}</TableCell>)}</TableRow>)}</TableBody>
         </Table>
         {more}
       </div>

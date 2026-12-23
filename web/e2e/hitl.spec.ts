@@ -3,7 +3,7 @@ import {
   API, SALES_EXTRA_CSV, approve, gates, getJob, goJob, jobId, jobWithSpec, runAndWait, upload, CHECKPOINT_TITLE } from './helpers'
 
 async function sendChat(page: Page, text: string) {
-  await page.getByRole('tab', { name: /Co-pilot/ }).click()
+  await page.getByRole('button', { name: 'Co-pilot', exact: true }).click()
   const box = page.getByLabel('Pesan untuk co-pilot')
   await box.fill(text)
   await box.press('Enter')
@@ -119,8 +119,8 @@ test('declining a run request removes it', async ({ page, request }, info) => {
   await sendChat(page, 'minta run')
   const banner = page.getByRole('region', { name: 'Permintaan eksekusi' })
   await expect(banner).toBeVisible({ timeout: 15_000 })
-  await expect(banner).toContainText('Setujui dulu: after_propose_datasets')
-  await expect(banner.getByRole('button', { name: 'Jalankan' })).toBeDisabled()
+  await expect(banner).toContainText('Setujui dulu: Persetujuan dataset')
+  await expect(banner.getByRole('button', { name: 'Jalankan' })).toHaveCount(0)
   await banner.getByRole('button', { name: 'Tolak' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Tolak' }).click()
   await expect(banner).toHaveCount(0)

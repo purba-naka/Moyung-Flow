@@ -13,7 +13,7 @@ export function QualitySummary({ p }: { p: Profile }) {
         {warns ? <TriangleAlert className="size-4" aria-hidden /> : <CheckCircle2 className="size-4" aria-hidden />}
         {warns ? `${warns} temuan perlu diperiksa` : 'Tidak ada temuan kualitas'}
       </div>
-      <p className="m-0 mb-4 text-caption text-t3">Basis: profil penuh semua {fmtNum(p.rows)} baris × {p.columns.length} kolom · <span className="font-mono">{p.label}</span></p>
+      <p className="m-0 mb-4 text-caption text-t3">Basis: profil penuh semua {fmtNum(p.rows)} baris × {p.columns.length} kolom · <span className="tabular-nums">{p.label}</span></p>
       {findings.length > 0 && (
         <ul className="m-0 list-none divide-y rounded-panel border bg-surface p-0">
           {findings.map((f) => (
@@ -24,7 +24,7 @@ export function QualitySummary({ p }: { p: Profile }) {
                 <div className="text-caption text-t2">{f.detail}</div>
                 {f.cols.length > 0 && (
                   <div className="mt-1.5 flex flex-wrap gap-1">
-                    {f.cols.slice(0, 12).map((c) => <span key={c} className="rounded-sm bg-raised px-1.5 py-0.5 font-mono text-caption text-t1">{c}</span>)}
+                    {f.cols.slice(0, 12).map((c) => <span key={c} className="rounded-sm bg-raised px-1.5 py-0.5 tabular-nums text-caption text-t1">{c}</span>)}
                     {f.cols.length > 12 && <span className="text-caption text-t3">+{f.cols.length - 12} lainnya</span>}
                   </div>
                 )}

@@ -7,7 +7,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs as TabsRoot, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/utils'
 import { OVERLINE, SIDE_WIDTH } from './uiStyle'
-import { AnimatedValue } from '@/components/fx'
 
 /* Shared app building blocks (Tailwind + shadcn). Pages should compose these instead of legacy CSS classes. */
 
@@ -43,7 +42,7 @@ export function Meta({ rows }: { rows: [string, ReactNode][] }) {
       {rows.map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="text-xs text-t3">{k}</dt>
-          <dd className="m-0 font-mono text-xs break-words text-t1">{v}</dd>
+          <dd className="m-0 tabular-nums text-xs break-words text-t1">{v}</dd>
         </div>
       ))}
     </dl>
@@ -54,10 +53,7 @@ export function Empty({ title, children, action, icon: Icon, center }: { title: 
   return (
     <div className={cn('flex max-w-md flex-col gap-1.5 px-6 py-10 duration-500 animate-in fade-in slide-in-from-bottom-2', center && 'mx-auto items-center text-center')}>
       {Icon && (
-        <span className="relative mb-3 grid size-14 place-items-center">
-          <span className="absolute inset-0 rounded-2xl bg-gradient-to-br from-[var(--glow-1)]/30 via-[var(--glow-2)]/20 to-[var(--glow-3)]/30 blur-md" aria-hidden />
-          <span className="empty-float relative grid size-12 place-items-center rounded-2xl border bg-surface text-t2 shadow-[var(--shadow-card)]"><Icon className="size-5" /></span>
-        </span>
+        <Icon className="mb-2 size-6 text-t3" aria-hidden />
       )}
       <div className="text-title font-semibold text-t1">{title}</div>
       {children && <p className="m-0 mb-2 text-body text-t2">{children}</p>}
@@ -131,7 +127,7 @@ export function Toaster() {
 export function Metric({ v, l, warn, err, mono }: { v: string; l: string; warn?: boolean; err?: boolean; mono?: boolean }) {
   return (
     <div className="min-w-0">
-      <div className={cn('text-base leading-tight font-semibold text-t1', warn && 'text-warning', err && 'text-error', mono && 'font-mono text-sm')}>{v}</div>
+      <div className={cn('text-base leading-tight font-semibold text-t1', warn && 'text-warning', err && 'text-error', mono && 'tabular-nums text-sm')}>{v}</div>
       <div className="mt-0.5 text-xs text-t3">{l}</div>
     </div>
   )
@@ -146,9 +142,9 @@ export function PageHeader({ title, kicker, description, actions, children, clas
   title: ReactNode; kicker?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string
 }) {
   return (
-    <header className={cn('page-glow relative flex items-start gap-4 border-b max-md:flex-col max-md:items-stretch max-md:gap-3 px-6 pt-6 pb-5', className)}>
+    <header className={cn('relative flex items-start gap-4 border-b max-md:flex-col max-md:items-stretch max-md:gap-3 px-6 pt-6 pb-5', className)}>
       <div className="min-w-0 flex-1 duration-400 animate-in fade-in slide-in-from-bottom-1">
-        {kicker && <div className="mb-1.5 font-mono text-xs text-t3">{kicker}</div>}
+        {kicker && <div className="mb-1.5 tabular-nums text-xs text-t3">{kicker}</div>}
         <h1 className="m-0 text-xl leading-tight font-semibold tracking-tight text-t1">{title}</h1>
         {description && <p className="m-0 mt-1 text-body text-t3">{description}</p>}
         {children}
@@ -183,9 +179,9 @@ export function PanelHeader({ title, subtitle, count, actions, className }: {
     <div className={cn('flex min-h-12 flex-none items-center gap-2 border-b px-4 py-2.5', className)}>
       <div className="min-w-0 flex-1">
         <h2 className="m-0 truncate text-sm font-semibold text-t1">{title}</h2>
-        {subtitle && <div className="truncate font-mono text-caption text-t3">{subtitle}</div>}
+        {subtitle && <div className="truncate tabular-nums text-caption text-t3">{subtitle}</div>}
       </div>
-      {count != null && <span className="font-mono text-xs text-t3 tabular-nums">{count}</span>}
+      {count != null && <span className=" text-xs text-t3 tabular-nums">{count}</span>}
       {actions}
     </div>
   )
@@ -262,7 +258,7 @@ export function Kpi({ value, label, tone = 'neutral', hint, onClick, expanded }:
   const inner = (
     <>
       {tone !== 'neutral' && <Icon className={cn('size-4 self-center', FACT_TONE[tone])} aria-hidden />}
-      <AnimatedValue value={value} className={cn('text-title font-semibold tabular-nums', FACT_TONE[tone])} />
+      <span className={cn('text-title font-semibold tabular-nums', FACT_TONE[tone])}>{value}</span>
       <span className="text-body text-t2">{label}</span>
     </>
   )

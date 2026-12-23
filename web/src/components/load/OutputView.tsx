@@ -36,7 +36,7 @@ export function OutputView({ jobId, name, report, onBack }: { jobId: string; nam
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 sm:px-6">
         <Button variant="ghost" size="md" className="-ml-2 text-t2" onClick={onBack}><ArrowLeft />Semua output</Button>
         <div className="min-w-0">
-          <div className="font-mono text-caption text-t3">Output · {out.format} · eksekusi {report.ref}</div>
+          <div className="tabular-nums text-caption text-t3">Output · {out.format} · eksekusi {report.ref}</div>
           <h2 className="m-0 truncate text-lg font-semibold text-t1">{name}</h2>
         </div>
         <MetaLine className="mt-0 self-end" items={[`${fmtNum(out.rows)} baris`, `${out.columns} kolom`]} />
@@ -146,7 +146,7 @@ function ReconTab({ jobId, name }: { jobId: string; name: string }) {
         </p>
         <ReconTable t={t} />
         {t.sources.filter((s) => s.skipped).map((s) => (
-          <p key={s.source} className="m-0 mt-2 text-caption text-t3"><span className="font-mono">{s.source}</span>: {s.skipped}</p>
+          <p key={s.source} className="m-0 mt-2 text-caption text-t3"><span className="tabular-nums">{s.source}</span>: {s.skipped}</p>
         ))}
       </div>
     </div>
@@ -165,8 +165,8 @@ function Verification({ t }: { t: OutputTotals }) {
           : 'Verifikasi moyung: ada kolom angka sumber yang tidak sampai ke output mana pun'}
       </div>
       <p className="m-0 mt-0.5 text-caption text-t2">{v.checked} kolom angka sumber diperiksa oleh moyung pada eksekusi {t.ref}, untuk semua output sekaligus.</p>
-      {v.lost.length > 0 && <p className="m-0 mt-1 text-caption text-t1">Hilang: <span className="font-mono">{v.lost.join(', ')}</span></p>}
-      {v.excluded.length > 0 && <p className="m-0 mt-1 text-caption text-t2">Dikecualikan: <span className="font-mono">{v.excluded.join(' · ')}</span></p>}
+      {v.lost.length > 0 && <p className="m-0 mt-1 text-caption text-t1">Hilang: <span className="tabular-nums">{v.lost.join(', ')}</span></p>}
+      {v.excluded.length > 0 && <p className="m-0 mt-1 text-caption text-t2">Dikecualikan: <span className="tabular-nums">{v.excluded.join(' · ')}</span></p>}
     </Callout>
   )
 }
@@ -179,10 +179,10 @@ function ReconTable({ t }: { t: OutputTotals }) {
     <div className="overflow-x-auto rounded-panel border bg-surface">
       <Table>
         <TableHeader><TableRow>
-          <TableHead>KOLOM</TableHead>
-          <TableHead className="text-right">OUTPUT</TableHead>
+          <TableHead>Kolom</TableHead>
+          <TableHead className="text-right">Output</TableHead>
           {srcs.map((s) => <TableHead key={s.source} className="text-right">SUMBER {s.source}</TableHead>)}
-          {srcs.length === 1 && <TableHead className="text-right">SELISIH</TableHead>}
+          {srcs.length === 1 && <TableHead className="text-right">Selisih</TableHead>}
         </TableRow></TableHeader>
         <TableBody>
           {cols.map((c) => {
@@ -190,15 +190,15 @@ function ReconTable({ t }: { t: OutputTotals }) {
             const s1 = srcs.length === 1 ? srcs[0].totals![c] : undefined
             return (
               <TableRow key={c}>
-                <TableCell className="font-mono text-xs text-t1">{c}</TableCell>
-                <TableCell className="text-right font-mono text-xs tabular-nums">{fmtTotal(o)}</TableCell>
+                <TableCell className="tabular-nums text-xs text-t1">{c}</TableCell>
+                <TableCell className="text-right  text-xs tabular-nums">{fmtTotal(o)}</TableCell>
                 {srcs.map((s) => (
-                  <TableCell key={s.source} className="text-right font-mono text-xs tabular-nums">
+                  <TableCell key={s.source} className="text-right  text-xs tabular-nums">
                     {s.totals![c] == null ? <span className="text-t3">tidak ada kolom ini</span> : fmtTotal(s.totals![c])}
                   </TableCell>
                 ))}
                 {srcs.length === 1 && (
-                  <TableCell className="text-right font-mono text-xs tabular-nums">
+                  <TableCell className="text-right  text-xs tabular-nums">
                     {s1 == null ? <span className="text-t3">-</span>
                       : o === s1 ? <span className="text-success">sama</span>
                       : <span className="text-t1">{o - s1 > 0 ? '+' : '−'}{fmtTotal(Math.abs(o - s1))}{s1 ? ` (${((o - s1) / s1 * 100).toLocaleString('id-ID', { maximumFractionDigits: 1 })}%)` : ''}</span>}
@@ -232,14 +232,14 @@ function LineageTab({ jobId, name, report }: { jobId: string; name: string; repo
           const dropped = n && n.rows_in ? n.rows_in - n.rows_out : 0
           return (
             <li key={id} className="flex items-center gap-3 rounded-panel border bg-surface px-3 py-2">
-              <span className="w-5 text-right font-mono text-caption text-t3">{i + 1}</span>
+              <span className="w-5 text-right tabular-nums text-caption text-t3">{i + 1}</span>
               <KindMark category={i < t.sources.length ? 'source' : 'step'} kind={n?.node} />
               <span className="min-w-0 flex-1">
                 <span className="block text-caption font-semibold text-t2">{i < t.sources.length ? 'Sumber' : n?.node ?? 'Langkah'}</span>
-                <span className="block truncate font-mono text-body text-t1">{id}</span>
+                <span className="block truncate tabular-nums text-body text-t1">{id}</span>
               </span>
               {n ? (
-                <span className="flex items-center gap-1.5 font-mono text-caption text-t2 tabular-nums">
+                <span className="flex items-center gap-1.5  text-caption text-t2 tabular-nums">
                   {n.rows_in ? <>{fmtNum(n.rows_in)}<ArrowRight className="size-3 text-t3" aria-label="menjadi" /></> : null}{fmtNum(n.rows_out)} baris
                   {dropped > 0 && <span className="text-t3">(−{fmtNum(dropped)})</span>}
                   {dropped < 0 && <span className="text-t3">(+{fmtNum(-dropped)})</span>}
@@ -249,13 +249,13 @@ function LineageTab({ jobId, name, report }: { jobId: string; name: string; repo
           )
         })}
         <li className="flex items-center gap-3 rounded-panel border border-[var(--cat-output)]/50 bg-surface px-3 py-2">
-          <span className="w-5 text-right font-mono text-caption text-t3">{chain.length + 1}</span>
+          <span className="w-5 text-right tabular-nums text-caption text-t3">{chain.length + 1}</span>
           <KindMark category="output" kind={out.format} />
           <span className="min-w-0 flex-1">
             <span className="block text-caption font-semibold text-t2">Output</span>
-            <span className="block truncate font-mono text-body text-t1" title={out.path}>{name} → {out.path}</span>
+            <span className="block truncate tabular-nums text-body text-t1" title={out.path}>{name} → {out.path}</span>
           </span>
-          <span className="font-mono text-caption text-t2 tabular-nums">{fmtNum(out.rows)} baris ditulis</span>
+          <span className=" text-caption text-t2 tabular-nums">{fmtNum(out.rows)} baris ditulis</span>
         </li>
       </ol>
     </div>

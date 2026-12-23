@@ -34,7 +34,7 @@ test('mobile: every project page fits, is reachable from the nav, and decisions 
 
   await nav.getByRole('link', { name: 'Alur', exact: true }).click()
   await expect(page.getByRole('list', { name: 'Daftar langkah pipeline' })).toBeVisible()
-  await page.getByRole('button', { name: 'Buka panel samping' }).click()
+  await page.getByRole('button', { name: 'Co-pilot', exact: true }).click()
   const drawer = page.getByRole('complementary', { name: 'Panel samping', exact: true })
   await expect(drawer).toBeVisible()
   await fits(page)

@@ -54,48 +54,52 @@ describe('FlowNode', () => {
     if (!selected) expect(el).not.toHaveClass('sel')
   })
 
-  it('every type shares one shell: no per-type class, no accent or header tint', () => {
-    for (const category of ['source', 'step', 'check', 'output', 'load', 'ml'] as const) {
+  it('data and operations are drawn differently: sheet, stamp + sheet, check, tag', () => {
+    for (const [category, shape] of [['source', 'k-sheet'], ['step', 'k-step'], ['check', 'k-check'], ['output', 'k-tag'], ['load', 'k-tag'], ['ml', 'k-sheet']] as const) {
       const { unmount } = renderNode({ kind: category, category, label: category })
       const el = screen.getByRole('group')
-      expect([...el.classList].sort()).toEqual(['detailed', 'fnode', 'st-idle'])
+      expect([...el.classList].sort()).toEqual(['detailed', 'fnode', shape, 'st-idle'].sort())
+      expect(!!el.querySelector('.op-mark')).toBe(category === 'step')
       unmount()
     }
   })
 
-  it('has at most three lines: name with status icon, what it does, rows dropped and duration', () => {
+  it('a step shows its operation, rule and row change beside a sheet with its first columns', () => {
     renderNode({
       kind: 'step', category: 'step', subkind: 'filter', label: 'ada', detail: 'kondisi: Qty > 0', rows: 56, status: 'ok', density: 'detailed',
       lines: [{ text: 'kondisi: Qty > 0' }], delta: { from: 60, to: 56, dropped: '−4 baris (6,7%)' }, metrics: { seconds: 0.01, columns: 4 },
+      columns: [['Item', 'VARCHAR'], ['Qty', 'BIGINT'], ['Tanggal', 'TIMESTAMP']],
     })
     const el = screen.getByRole('group')
     expect(within(el).getByText('ada')).toBeInTheDocument()
+    expect(within(el).getByText('Saring')).toBeInTheDocument()
     expect(within(el).getByText('Qty > 0')).toHaveAttribute('title', 'Qty > 0')
+    expect(within(el).getByText('−4 baris')).toBeInTheDocument()
+    expect([...el.querySelectorAll('.ncol')].map((c) => c.textContent)).toEqual(['Itemabc', 'Qty123', 'Tanggaltgl'])
     expect(within(el).getByText('56 baris')).toBeInTheDocument()
-    expect(within(el).getByText('-4')).toBeInTheDocument()
-    expect(within(el).getByText('0,01 s')).toBeInTheDocument()
-    expect(el.querySelectorAll('.nline')).toHaveLength(2)
-    expect(within(el).queryByText(/kolom/)).toBeNull()
-    expect(within(el).queryByText(/6,7%/)).toBeNull()
+    expect(within(el).getByText('4 kolom')).toBeInTheDocument()
   })
 
-  it('a successful node shows only the icon; other states say it in words', () => {
+  it('a join shows no row change: its rows in are the sum of two tables', () => {
+    renderNode({ kind: 'step', category: 'step', subkind: 'join', label: 'j', inputs: 2, rows: 4, status: 'ok', delta: { from: 7, to: 4 } })
+    expect(screen.getByRole('group').querySelector('.op-diff')).toBeNull()
+  })
+
+  it('a successful table says nothing about its state; other states say it in words', () => {
     const { unmount } = renderNode({ kind: 'step', category: 'step', label: 'a', status: 'ok', rows: 3 })
-    expect(screen.getByRole('img', { name: 'Berhasil' })).toBeInTheDocument()
     expect(screen.queryByText('Berhasil')).toBeNull()
     unmount()
     for (const [status, text] of [['failed', 'Gagal'], ['running', 'Berjalan'], ['blocked', 'Dilewati'], ['idle', 'Belum dijalankan']] as const) {
       const r = renderNode({ kind: 'step', category: 'step', label: 'a', status })
       expect(screen.getByText(text, { selector: '.nstate' })).toBeInTheDocument()
-      expect(screen.getByRole('img', { name: text })).toBeInTheDocument()
       r.unmount()
     }
   })
 
-  it('a failed check states the problem on line two', () => {
+  it('a failed check says why, right under its name', () => {
     renderNode({ kind: 'check', category: 'check', label: 'few', status: 'failed', rows: 8, lines: [{ text: 'row_count ≥ 10' }, { text: 'diharapkan ≥ 10 · aktual 2', tone: 'error' }] })
-    expect(screen.getByText('diharapkan ≥ 10 · aktual 2')).toHaveClass('t-error')
-    expect(screen.getByText('8 baris bermasalah')).toBeInTheDocument()
+    expect(screen.getByText('diharapkan ≥ 10 · aktual 2')).toHaveClass('stamp-why')
+    expect(screen.getByRole('group', { name: 'Validasi, few, Gagal, 8 baris bermasalah' })).toBeInTheDocument()
   })
 
   it('handles sit at a fixed distance from the top whatever the density', () => {

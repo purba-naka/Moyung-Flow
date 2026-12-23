@@ -21,7 +21,7 @@ export function MlPanel({ job }: JobCtx) {
         </Section>
         <Section bordered={false} className="flex flex-col gap-3">
           <Field label="Tabel" htmlFor="ml-table" hint="File CSV/Parquet/JSON, atau output eksekusi terakhir.">
-            <NativeSelect id="ml-table" className="font-mono" value={table} onChange={(e) => setTable(e.target.value)}>
+            <NativeSelect id="ml-table" className="tabular-nums" value={table} onChange={(e) => setTable(e.target.value)}>
               {tables.map(([v, l]) => <option key={v} value={v}>{v}  {l}</option>)}
             </NativeSelect>
           </Field>

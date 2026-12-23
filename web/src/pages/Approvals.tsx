@@ -22,7 +22,7 @@ export function ApprovalsPage({ job, gates, reload }: JobCtx) {
 
   return (
     <>
-      <SideBar id="approvals" label="daftar persetujuan" title="Menunggu keputusan" count={<Badge variant={items.length ? 'warning' : 'neutral'} className="font-mono">{items.length}</Badge>} railCount={items.length} icon={ShieldCheck} defaultWidth="md">
+      <SideBar id="approvals" label="daftar persetujuan" title="Menunggu keputusan" count={<Badge variant={items.length ? 'warning' : 'neutral'} className="tabular-nums">{items.length}</Badge>} railCount={items.length} icon={ShieldCheck} defaultWidth="md">
         <div className="flex flex-col gap-1 px-2 pt-2 pb-3" role="listbox" aria-label="Item yang menunggu">
           {items.length === 0 && <p className="px-2 py-3 text-xs text-t3">Tidak ada yang menunggu.</p>}
           {items.map((it) => {
@@ -41,7 +41,7 @@ export function ApprovalsPage({ job, gates, reload }: JobCtx) {
                   !on && 'hover:bg-raised/60',
                 )}
               >
-                {on && <SelHighlight id="appr-sel" />}
+                {on && <SelHighlight />}
                 <span className={cn('mt-0.5 grid size-7 flex-none place-items-center rounded-md', meta.tone)}><Icon className="size-4" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
@@ -52,7 +52,7 @@ export function ApprovalsPage({ job, gates, reload }: JobCtx) {
                     {it.type === 'gate' ? TITLE[it.gate.checkpoint] ?? it.gate.checkpoint : it.type === 'question' ? it.q.question : it.reason}
                   </span>
                   {it.type === 'gate' && (
-                    <span className="mt-1 block text-caption text-t3"><span className="font-mono">{it.gate.ref}</span> · menahan {BLOCKS_LABEL[it.gate.blocks]}</span>
+                    <span className="mt-1 block text-caption text-t3"><span className="tabular-nums">{it.gate.ref}</span> · menahan {BLOCKS_LABEL[it.gate.blocks]}</span>
                   )}
                 </span>
               </button>
@@ -69,7 +69,7 @@ export function ApprovalsPage({ job, gates, reload }: JobCtx) {
                 <CheckCircle2 className="mt-0.5 size-3.5 text-success" />
                 <span className="min-w-0">
                   <span className="block truncate text-xs text-t1" title={cp}>{TITLE[cp] ?? cp}</span>
-                  <span className="block font-mono text-caption text-t3">{a.ref ?? '-'} · {a.by} · {fmtTime(a.at)}</span>
+                  <span className="block tabular-nums text-caption text-t3">{a.ref ?? '-'} · {a.by} · {fmtTime(a.at)}</span>
                 </span>
               </li>
             ))}

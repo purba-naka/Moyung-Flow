@@ -108,7 +108,7 @@ function Metric({ label, value, tone, onClick }: { label: string; value: number;
   const body = (
     <>
       <dt className="text-caption text-t2">{label}</dt>
-      <dd className={cn('m-0 font-mono text-lg font-semibold text-t1 tabular-nums', tone === 'warning' && 'text-warning', tone === 'error' && 'text-error')}>{fmtNum(value)}</dd>
+      <dd className={cn('m-0  text-lg font-semibold text-t1 tabular-nums', tone === 'warning' && 'text-warning', tone === 'error' && 'text-error')}>{fmtNum(value)}</dd>
     </>
   )
   const cls = 'flex flex-col-reverse gap-0.5 border-r border-b px-4 py-2.5 text-left sm:px-8 lg:border-b-0'
@@ -132,7 +132,7 @@ function Files({ j }: { j: JobListItem }) {
   const files = j.files ?? []
   if (!files.length) return <span className="text-t3">belum ada file</span>
   return (
-    <div className="max-w-[260px] truncate font-mono text-xs text-t2" title={files.map((f) => f.filename).join(', ')}>
+    <div className="max-w-[260px] truncate tabular-nums text-xs text-t2" title={files.map((f) => f.filename).join(', ')}>
       {files.slice(0, 2).map((f, i) => <span key={f.id}>{i > 0 && ', '}<span>F{i + 1} {f.filename}</span></span>)}
       {files.length > 2 && <span className="text-t3"> +{files.length - 2}</span>}
     </div>
@@ -144,7 +144,7 @@ function LastRun({ j }: { j: JobListItem }) {
   return (
     <>
       {last ? <RunStatusBadge view={summaryLevel(last)} /> : <Status s="idle" />}
-      {last && <div className="font-mono text-caption text-t3 tabular-nums">{fmtTime(last.at)}  {fmtDur(last.seconds)}</div>}
+      {last && <div className=" text-caption text-t3 tabular-nums">{fmtTime(last.at)}  {fmtDur(last.seconds)}</div>}
     </>
   )
 }
@@ -159,7 +159,7 @@ function Name({ j }: { j: JobListItem }) {
     <div className="min-w-0">
       <a className="block truncate text-body font-semibold text-t1 no-underline hover:underline" href={`#/${encodeURIComponent(j.id)}/flow`}
         onPointerEnter={prefetchFlow} onFocus={prefetchFlow} onClick={(e) => e.stopPropagation()}>{j.title || j.id}</a>
-      {j.title && j.title !== j.id && <div className="truncate font-mono text-caption text-t3">{j.id}</div>}
+      {j.title && j.title !== j.id && <div className="truncate tabular-nums text-caption text-t3">{j.id}</div>}
     </div>
   )
 }
@@ -215,7 +215,7 @@ function ProjectRow({ j }: { j: JobListItem }) {
     <TableRow className={rowCls} onClick={() => go(j.id)}>
       {cell(<Name j={j} />, 'max-w-[280px] pl-4')}
       {cell(<LastRun j={j} />)}
-      {cell(j.spec_version ? <span className="font-mono text-xs text-t2 tabular-nums">v{j.spec_version}</span> : <span className="text-t3">-</span>, 'text-right')}
+      {cell(j.spec_version ? <span className=" text-xs text-t2 tabular-nums">v{j.spec_version}</span> : <span className="text-t3">-</span>, 'text-right')}
       {cell(<Files j={j} />)}
       {cell(outputsText(j), 'text-xs text-t2')}
       {cell(n ? <Badge variant="warning" dot>{n} menunggu</Badge> : <span className="text-t3">-</span>)}

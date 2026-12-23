@@ -168,7 +168,7 @@ export function RulesEditor({ value, onSave, onDirty }: EditorProps<string[]>) {
         <div className="divide-y">
           {rows.map((r, i) => (
             <div key={i} className="group grid grid-cols-[28px_1fr_36px] items-start gap-2 px-3 py-1 transition-colors hover:bg-raised/30">
-              <span className="pt-2 text-right font-mono text-caption text-t3">{i + 1}</span>
+              <span className="pt-2 text-right tabular-nums text-caption text-t3">{i + 1}</span>
               <textarea rows={1} className={cn(INLINE, 'field-sizing-content resize-none leading-relaxed')} value={r} onChange={(e) => setRows((x) => x.map((y, j) => j === i ? e.target.value : y))} aria-label={`aturan ${i + 1}`} placeholder="Tulis aturan..." />
               <Button variant="ghost" size="icon-sm" className="mt-0.5 size-7 text-t3 group-hover:text-t2 hover:bg-error/10 hover:!text-error focus-visible:text-error" aria-label={`hapus aturan ${i + 1}`} onClick={() => { setRemoved({ text: r, at: i }); setRows((x) => x.filter((_, j) => j !== i)) }}><X /></Button>
             </div>
@@ -198,7 +198,7 @@ export function ReadOnlyList({ kicker, title, rows, empty }: { kicker: string; t
               {rows.map(([a, b], i) => (
                 <tr key={i}>
                   <td className="w-[45%] px-4 py-2.5 align-top text-t1">{a}</td>
-                  <td className="px-4 py-2.5 align-top font-mono text-xs whitespace-pre-wrap text-t2">{b}</td>
+                  <td className="px-4 py-2.5 align-top tabular-nums text-xs whitespace-pre-wrap text-t2">{b}</td>
                 </tr>
               ))}
             </tbody>

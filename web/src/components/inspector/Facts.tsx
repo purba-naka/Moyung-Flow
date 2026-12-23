@@ -16,7 +16,7 @@ export function Fact({ k, children, tone, mono, stack }: { k: string; children: 
   return (
     <div className={cn('border-t border-border/60 py-1.5 text-body first:border-t-0 first:pt-0', stack ? 'flex flex-col gap-0.5' : 'flex items-baseline gap-3')}>
       <dt className="flex-none text-t2">{k}</dt>
-      <dd className={cn('m-0 min-w-0 break-words text-t1 tabular-nums', stack ? 'text-left' : 'ml-auto text-right', mono && 'font-mono', tone && TONE[tone])}>{children}</dd>
+      <dd className={cn('m-0 min-w-0 break-words text-t1 tabular-nums', stack ? 'text-left' : 'ml-auto text-right', mono && 'tabular-nums', tone && TONE[tone])}>{children}</dd>
     </div>
   )
 }

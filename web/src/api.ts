@@ -48,6 +48,9 @@ export interface OutputSample {
   output: string; format: string; columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]
   positions: number[]; matched: number; total: number; basis: string
 }
+export interface TableSample {
+  table: string; ref: string; columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]; total: number
+}
 export interface OutputTotals {
   output: string; ref: string | null; rows: number; totals: Record<string, number>; steps: string[]
   sources: { source: string; file?: string; sha256?: string; totals?: Record<string, number>; skipped?: string }[]
@@ -274,6 +277,8 @@ export const api = {
   gates: (id: string) => call<{ gates: Gate[]; errors: string[] }>('GET', `${j(id)}/gates`),
   profile: (id: string, file: string, ref = '') =>
     call<Profile>('GET', `${j(id)}/profile?file=${encodeURIComponent(file)}&ref=${encodeURIComponent(ref)}`),
+  /** Rows of a source or step, computed again from the last run; nothing in the project changes. */
+  tableSample: (id: string, name: string, n = 50) => call<TableSample>('GET', `${j(id)}/tables/${encodeURIComponent(name)}/sample?n=${n}`),
   outputSample: (id: string, name: string, q: { strategy?: string; n?: number; column?: string; where?: string } = {}) => {
     const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
     return call<OutputSample>('GET', `${j(id)}/outputs/${encodeURIComponent(name)}/sample?${p}`)

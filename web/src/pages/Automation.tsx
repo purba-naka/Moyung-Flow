@@ -50,10 +50,10 @@ function Detail({ text, runRequested }: { text: string; runRequested?: boolean }
   } else if (rest === 'no spec yet') {
     body = 'File dicatat; belum ada spec untuk dijalankan.'
   } else {
-    body = <span className="font-mono text-caption">{rest}</span>
+    body = <span className="tabular-nums text-caption">{rest}</span>
   }
   return (
-    <Tip content={<span className="font-mono text-caption">{text}</span>}>
+    <Tip content={<span className="tabular-nums text-caption">{text}</span>}>
       <span tabIndex={0} className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-relaxed text-t2">
         {body}
         {replaced && <span className="text-t3">· digantikan file berikutnya di scan ini</span>}
@@ -129,7 +129,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
               ['Selanjutnya', 'dibuat permintaan eksekusi bila strukturnya cocok. Perubahan struktur masuk Persetujuan.'],
             ].map(([k, v], i) => (
               <li key={k} className="flex gap-2.5">
-                <span className="grid size-5 flex-none place-items-center rounded-full border border-border-strong font-mono text-caption text-t2">{i + 1}</span>
+                <span className="grid size-5 flex-none place-items-center rounded-full border border-border-strong tabular-nums text-caption text-t2">{i + 1}</span>
                 <span className="text-t2"><span className="font-medium text-t1">{k}</span> {v}</span>
               </li>
             ))}
@@ -146,11 +146,11 @@ export function AutomationPage({ job, reload }: JobCtx) {
                 <datalist id="roles">{roles.map((r) => <option key={r} value={r} />)}</datalist>
               </Field>
               <Field className="flex-1" label="Interval" hint="Satu nilai untuk semua job, dari server.">
-                <div className="flex h-8 items-center gap-1.5 font-mono text-body text-t1"><Clock className="size-3.5 text-t3" />{settings.data?.workspace.watch_interval_s ? `${settings.data.workspace.watch_interval_s} detik` : 'mati'}</div>
+                <div className="flex h-8 items-center gap-1.5 tabular-nums text-body text-t1"><Clock className="size-3.5 text-t3" />{settings.data?.workspace.watch_interval_s ? `${settings.data.workspace.watch_interval_s} detik` : 'mati'}</div>
               </Field>
             </div>
             <Field
-              label={<span className="flex items-center gap-2">Ekstensi yang diterima<span className="font-mono text-caption font-normal text-t3">{checked.length}/{allowed.length}</span></span>}
+              label={<span className="flex items-center gap-2">Ekstensi yang diterima<span className="tabular-nums text-caption font-normal text-t3">{checked.length}/{allowed.length}</span></span>}
               error={noneChecked ? 'Pilih minimal satu ekstensi.' : undefined}
               hint="Semua aktif = semua format tabel moyung."
             >
@@ -164,7 +164,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
                       aria-pressed={on}
                       onClick={() => toggle(x)}
                       className={cn(
-                        'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 font-mono text-xs transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none',
+                        'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 tabular-nums text-xs transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none',
                         on ? 'border-link/40 bg-link/10 text-link hover:bg-link/15' : 'border-dashed border-input text-t3 hover:border-t3 hover:text-t2',
                       )}
                     >
@@ -251,7 +251,7 @@ export function AutomationPage({ job, reload }: JobCtx) {
                     filter === f ? 'bg-raised text-t1' : 'text-t3 hover:text-t2',
                   )}
                 >
-                  {label}<span className="font-mono text-micro text-t3 tabular-nums">{counts[f]}</span>
+                  {label}<span className=" text-micro text-t3 tabular-nums">{counts[f]}</span>
                 </button>
               ))}
             </div>
@@ -271,9 +271,9 @@ export function AutomationPage({ job, reload }: JobCtx) {
                   {visible.map((e: Entry, i) => (
                     <TableRow key={`${e.at}-${e.file}-${i}`}>
                       <TableCell className="align-top">
-                        <Tip content={fmtTime(e.at)}><span tabIndex={0} className="font-mono text-xs text-t3">{fmtRel(e.at, now)}</span></Tip>
+                        <Tip content={fmtTime(e.at)}><span tabIndex={0} className="tabular-nums text-xs text-t3">{fmtRel(e.at, now)}</span></Tip>
                       </TableCell>
-                      <TableCell className="align-top font-mono text-xs text-t1">{e.file}</TableCell>
+                      <TableCell className="align-top tabular-nums text-xs text-t1">{e.file}</TableCell>
                       <TableCell className="align-top"><Badge variant={RESULT[e.result]?.variant ?? 'neutral'} dot>{RESULT[e.result]?.label ?? e.result}</Badge></TableCell>
                       <TableCell className="whitespace-normal align-top"><Detail text={e.detail} runRequested={e.run_requested} /></TableCell>
                       <TableCell className="w-24 text-right align-top">

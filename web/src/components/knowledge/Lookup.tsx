@@ -52,13 +52,13 @@ function LookupResult({ text, query }: { text: string; query: string }) {
       <p className="m-0 text-caption text-t3">{hits} hasil diterima agent</p>
       {groups.map((g, i) => (
         <div key={i} className="flex flex-col gap-1">
-          {g.title && <div className="font-mono text-caption font-semibold text-t3">{g.title}</div>}
+          {g.title && <div className="tabular-nums text-caption font-semibold text-t3">{g.title}</div>}
           {g.items.map((it, j) => {
             const [term, ...rest] = it.split(' = ')
             return (
               <div key={j} className="rounded-md border bg-canvas px-2.5 py-1.5 text-xs leading-relaxed text-t2">
                 {rest.length ? (
-                  <><span className="font-mono text-t1"><Highlight text={term} words={words} /></span><span className="text-t3"> = </span><Highlight text={rest.join(' = ')} words={words} /></>
+                  <><span className="tabular-nums text-t1"><Highlight text={term} words={words} /></span><span className="text-t3"> = </span><Highlight text={rest.join(' = ')} words={words} /></>
                 ) : <Highlight text={it} words={words} />}
               </div>
             )
@@ -97,7 +97,7 @@ export function Lookup({ jobId, k }: { jobId: string; k: Knowledge | null }) {
                 key={e}
                 type="button"
                 onClick={() => { setQ(e); run(e) }}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full border bg-raised/50 px-2 py-0.5 font-mono text-caption text-t2 transition-colors hover:border-link/40 hover:bg-link/10 hover:text-link"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border bg-raised/50 px-2 py-0.5 tabular-nums text-caption text-t2 transition-colors hover:border-link/40 hover:bg-link/10 hover:text-link"
               >
                 <Sparkles className="size-3" />{e}
               </button>

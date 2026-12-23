@@ -70,13 +70,13 @@ export function KnowledgePage({ job, reload }: JobCtx) {
                   !on && 'hover:bg-raised/60',
                 )}
               >
-                {on && <SelHighlight id="know-sel" />}
+                {on && <SelHighlight />}
                 <span className={cn('grid size-7 flex-none place-items-center rounded-md', on ? 'bg-link/10 text-link' : 'bg-raised text-t3')}><Icon className="size-4" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-body font-medium text-t1">{label}</span>
                   <span className="block text-caption leading-snug text-t3" title={g}>{PURPOSE[g]}</span>
                 </span>
-                <span role="img" className="flex-none font-mono text-caption text-t3 tabular-nums" aria-label={`${count(k.data!, g)} entri${READ_ONLY.has(g) ? ', hanya baca' : ''}`}>{count(k.data!, g)}</span>
+                <span role="img" className="flex-none  text-caption text-t3 tabular-nums" aria-label={`${count(k.data!, g)} entri${READ_ONLY.has(g) ? ', hanya baca' : ''}`}>{count(k.data!, g)}</span>
               </button>
             )
           })}
@@ -89,7 +89,7 @@ export function KnowledgePage({ job, reload }: JobCtx) {
             <div className="flex flex-col gap-2">
               {job.pending.map((q) => (
                 <Callout key={q.id} tone="agent" icon={CircleHelp}>
-                  <div className="font-mono text-caption text-agent">{q.id}  {q.kind}</div>
+                  <div className="tabular-nums text-caption text-agent">{q.id}  {q.kind}</div>
                   <p className="m-0 mt-1 text-t1">{q.question}</p>
                   <a href={`#/${encodeURIComponent(job.id)}/approvals`} className="mt-1.5 inline-block text-xs text-link hover:underline" onClick={reload}>Jawab di Persetujuan</a>
                 </Callout>

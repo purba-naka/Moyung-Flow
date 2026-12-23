@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { goJob, jobId, jobWithSpec } from './helpers'
 
 async function openCopilot(page: Page) {
-  await page.getByRole('tab', { name: /Co-pilot/ }).click()
+  await page.getByRole('button', { name: 'Co-pilot', exact: true }).click()
   return page.getByRole('complementary', { name: 'Panel samping' })
 }
 

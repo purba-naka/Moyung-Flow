@@ -39,7 +39,7 @@ export function FileItem({ jobId, f, index, on, duplicate, onSelect }: {
   const Icon = KIND_ICON[kind] ?? FileText
   const stats = useStats(jobId, f, ref)
   return (
-    <Tip side="right" content={<span className="font-mono">{ref} · sha {f.sha256.slice(0, 16)}</span>}>
+    <Tip side="right" content={<span className="tabular-nums">{ref} · sha {f.sha256.slice(0, 16)}</span>}>
       <button
         aria-pressed={on}
         onClick={onSelect}
@@ -48,17 +48,17 @@ export function FileItem({ jobId, f, index, on, duplicate, onSelect }: {
           !on && 'hover:bg-raised/60',
         )}
       >
-        {on && <SelHighlight id="file-sel" />}
+        {on && <SelHighlight />}
         <span className={cn('grid size-8 flex-none place-items-center rounded-md', KIND_TONE[kind] ?? 'bg-raised text-t3')}><Icon className="size-4" /></span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-body font-medium text-t1">{f.filename}</span>
-            {duplicate && <span className="flex-none font-mono text-micro text-t3">{ref}</span>}
+            {duplicate && <span className="flex-none tabular-nums text-micro text-t3">{ref}</span>}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-caption text-t3">
-            <span className="font-mono">{kind}</span>
+            <span className="tabular-nums">{kind}</span>
             {stats && <><span aria-hidden>·</span><span className="tabular-nums">{fmtNum(stats.rows)} baris</span><span aria-hidden>·</span><span className="tabular-nums">{stats.columns} kolom</span></>}
-            {!stats && !duplicate && <><span aria-hidden>·</span><span className="font-mono">{ref}</span></>}
+            {!stats && !duplicate && <><span aria-hidden>·</span><span className="tabular-nums">{ref}</span></>}
           </span>
         </span>
       </button>
@@ -113,7 +113,7 @@ export function UploadDialog({ open, onOpenChange, jobId, onDone }: { open: bool
           <input ref={input} type="file" accept={ACCEPT} onChange={() => send()} disabled={busy} className="sr-only" />
           <span className="grid size-11 place-items-center rounded-full bg-link/10 text-link"><UploadIcon className="size-5" /></span>
           <span className="font-medium text-t1">{busy ? 'Mengunggah...' : 'Tarik file ke sini atau klik untuk memilih'}</span>
-          <span className="text-center font-mono text-caption text-t3">{ACCEPT.split(',').join('  ')}</span>
+          <span className="text-center tabular-nums text-caption text-t3">{ACCEPT.split(',').join('  ')}</span>
         </label>
         {error && (
           <Callout tone="error" icon={CircleAlert} role="alert">

@@ -42,8 +42,8 @@ function TopValues({ c, rows }: { c: ColumnProfile; rows: number }) {
       {c.top.slice(0, 3).map(([v, n]) => (
         <div key={`${v}:${n}`} className="flex items-center gap-2" title={`${v}: ${n} baris`}>
           <Bar pct={n / (rows || 1)} />
-          <span className="max-w-[140px] truncate font-mono text-caption text-t2">{v}</span>
-          <span className="font-mono text-caption text-t3 tabular-nums">{n}</span>
+          <span className="max-w-[140px] truncate tabular-nums text-caption text-t2">{v}</span>
+          <span className=" text-caption text-t3 tabular-nums">{n}</span>
         </div>
       ))}
     </div>
@@ -75,7 +75,7 @@ export function ProfileTable({ p }: { p: Profile }) {
         <Stat v={fmtNum(p.duplicate_rows)} l="baris duplikat" warn={p.duplicate_rows > 0} />
         <Stat v={p.key_candidates.length ? p.key_candidates.slice(0, 2).map((k) => k.join('+')).join(', ') : 'tidak ada'} l={TERM.keyCandidate} mono />
       </Metrics>
-      <div className="mt-2 mb-3 font-mono text-caption text-t3">{p.label}  |  basis semua baris  |  sha {p.sha256.slice(0, 12)}</div>
+      <div className="mt-2 mb-3 tabular-nums text-caption text-t3">{p.label}  |  basis semua baris  |  sha {p.sha256.slice(0, 12)}</div>
       <div className="overflow-hidden rounded-panel border bg-surface">
       <Table>
         <TableHeader><TableRow><TableHead>kolom</TableHead><TableHead>tipe</TableHead><TableHead>null</TableHead><TableHead className="text-right">{TERM.distinct}</TableHead><TableHead>distribusi</TableHead><TableHead>rentang</TableHead><TableHead>catatan</TableHead></TableRow></TableHeader>
@@ -84,17 +84,17 @@ export function ProfileTable({ p }: { p: Profile }) {
             const warn = pct >= 0.2
             return (
               <TableRow key={c.name}>
-                <TableCell className="font-mono text-xs">{c.name}</TableCell>
-                <TableCell><span className="font-mono text-xs text-t2">{c.type}</span></TableCell>
+                <TableCell className="tabular-nums text-xs">{c.name}</TableCell>
+                <TableCell><span className="tabular-nums text-xs text-t2">{c.type}</span></TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
                     <Bar pct={pct} warn={warn} />
-                    <span className={cn('font-mono text-caption tabular-nums', warn ? 'text-warning' : 'text-t3')}>{Math.round(pct * 100)}%</span>
+                    <span className={cn(' text-caption tabular-nums', warn ? 'text-warning' : 'text-t3')}>{Math.round(pct * 100)}%</span>
                   </div>
                 </TableCell>
-                <TableCell className="text-right font-mono text-xs tabular-nums">{fmtNum(c.distinct)}</TableCell>
+                <TableCell className="text-right  text-xs tabular-nums">{fmtNum(c.distinct)}</TableCell>
                 <TableCell className="w-[220px]">{isNum ? <BoxPlot c={c} /> : <TopValues c={c} rows={p.rows} />}</TableCell>
-                <TableCell className="font-mono text-caption text-t2 tabular-nums">
+                <TableCell className=" text-caption text-t2 tabular-nums">
                   {isNum ? `${c.min} .. ${c.max}` : c.min != null ? `${c.min} .. ${c.max}` : c.len_min != null ? `len ${c.len_min}..${c.len_max}` : ''}
                   {isNum && c.mean != null && <div>mean {Number(c.mean.toFixed(4))}</div>}
                 </TableCell>

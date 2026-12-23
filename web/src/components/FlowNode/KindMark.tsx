@@ -14,7 +14,7 @@ export function KindMark({ category, kind, className }: { category: FlowNodeCate
 /** Glyph plus the kind name: replaces coloured pills in "Jenis" columns. */
 export function KindLabel({ category, kind }: { category: FlowNodeCategory; kind: string }) {
   return (
-    <span className="inline-flex items-center gap-2 font-mono text-xs whitespace-nowrap text-t2">
+    <span className="inline-flex items-center gap-2 tabular-nums text-xs whitespace-nowrap text-t2">
       <KindMark category={category} kind={kind} />
       <span>{kind}</span>
     </span>

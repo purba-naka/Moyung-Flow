@@ -12,6 +12,7 @@ export type SideBarCtx = { close: () => void }
 const MIN_W = 240
 const MAX_W = 720
 const STEP = 20
+const NOOP = () => {}
 
 /**
  * The one side column of the app, on every page. It can be dragged to any width (or nudged with the
@@ -20,7 +21,7 @@ const STEP = 20
  */
 export function SideBar({
   id, label, side = 'left', title, subtitle, count, actions, icon: Icon, railCount, defaultWidth = 'md', defaultOpen = true,
-  ariaLabel, className, onLayout, openSignal, children,
+  ariaLabel, className, onLayout, openSignal, open: controlled, onOpenChange, children,
 }: {
   id: string
   /** Lowercase noun for buttons and the rail: "daftar file" gives "Tutup daftar file". */
@@ -41,6 +42,9 @@ export function SideBar({
   onLayout?: () => void
   /** Bump to reveal the panel (an explicit action needs it, e.g. "Konfigurasi" on a node). */
   openSignal?: number
+  /** Controlled: the page decides when it is open. Closed, it takes no room at all (no rail). */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   children: ReactNode | ((ctx: SideBarCtx) => ReactNode)
 }) {
   const narrow = useNarrow()
@@ -48,8 +52,8 @@ export function SideBar({
   // Narrow screens keep their own open state and start closed, so the workspace stays visible.
   const [storedNarrow, setStoredNarrow] = useStoredFlag(`side:${id}:m`)
   const stored = narrow ? storedNarrow : storedWide
-  const setStored = narrow ? setStoredNarrow : setStoredWide
-  const open = stored ?? (narrow ? false : defaultOpen)
+  const setStored = controlled === undefined ? (narrow ? setStoredNarrow : setStoredWide) : (onOpenChange ?? NOOP)
+  const open = controlled ?? stored ?? (narrow ? false : defaultOpen)
   const lastSignal = useRef(openSignal)
   useEffect(() => {
     if (openSignal === lastSignal.current) return
@@ -61,7 +65,8 @@ export function SideBar({
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('[role="dialog"]')) setStored(false) }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [narrow, open, setStored])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [narrow, open])
   const [storedWidth, setWidth] = useStoredNumber(`side-w:${id}`, SIDE_PX[defaultWidth])
   const [drag, setDrag] = useState<number | null>(null)
   const width = drag ?? storedWidth
@@ -99,13 +104,14 @@ export function SideBar({
     else if (e.key === 'Home') resize(SIDE_PX[defaultWidth])
   }
 
+  if (!open && controlled !== undefined) return null
   if (!open) {
     return (
       <aside className={cn('flex w-11 flex-none flex-col items-center gap-2 bg-surface py-3 max-md:w-12', side === 'left' ? 'border-r' : 'border-l', className)} aria-label={`${label} (tertutup)`}>
         <Tip content={`Buka ${label}`} side={side === 'left' ? 'right' : 'left'}>
           <Button variant="ghost" size="icon-md" className="text-t2" aria-label={`Buka ${label}`} onClick={() => toggle(true)}><Icon /></Button>
         </Tip>
-        {railCount != null && <span className="font-mono text-caption text-t3" aria-hidden>{railCount}</span>}
+        {railCount != null && <span className="tabular-nums text-caption text-t3" aria-hidden>{railCount}</span>}
       </aside>
     )
   }
@@ -122,7 +128,7 @@ export function SideBar({
   if (narrow) {
     // Drawer: a rail keeps its place in the layout; the panel floats over the workspace.
     return (
-      <div className={cn('relative flex w-11 flex-none flex-col items-center gap-2 bg-surface py-3 max-md:w-12', side === 'left' ? 'border-r' : 'border-l', className)}>
+      <div className={cn('relative flex flex-none flex-col', controlled === undefined && ['w-11 items-center gap-2 bg-surface py-3 max-md:w-12', side === 'left' ? 'border-r' : 'border-l'], className)}>
         <aside
           className={cn('absolute inset-y-0 z-30 flex w-[min(420px,calc(100vw-24px))] flex-col overflow-hidden bg-surface shadow-[var(--shadow-pop)]',
             side === 'left' ? 'left-0 border-r' : 'right-0 border-l')}

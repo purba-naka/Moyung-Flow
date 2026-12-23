@@ -24,7 +24,7 @@ function Notice({ tone, icon: Icon, title, count, children }: { tone: Tone; icon
     <section className={cn('rounded-lg border px-3 py-2.5', TONE[tone].box)}>
       <h3 className={cn(OVERLINE, 'mb-2 flex items-center gap-1.5', TONE[tone].text)}>
         <Icon className="size-3.5" aria-hidden />{title}
-        {count != null && <span className="font-mono font-normal tracking-normal">{count}</span>}
+        {count != null && <span className="tabular-nums font-normal tracking-normal">{count}</span>}
       </h3>
       {children}
     </section>
@@ -51,7 +51,7 @@ function LostColumns({ items }: { items: string[] }) {
           return (
             <li key={s} className="flex items-baseline gap-2 border-t border-border/60 py-1.5 text-body first:border-t-0 first:pt-0">
               <span className="min-w-0 flex-1 break-words text-t1" title={p.column}>{p.column}</span>
-              {p.nonZero != null && <span className="flex-none font-mono text-caption text-t3 tabular-nums">{fmtNum(p.nonZero)} nilai</span>}
+              {p.nonZero != null && <span className="flex-none  text-caption text-t3 tabular-nums">{fmtNum(p.nonZero)} nilai</span>}
             </li>
           )
         })}

@@ -53,7 +53,7 @@ export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
         <Block title="Cakupan">
           <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-body">
             <dt className="text-t3">Proyek</dt><dd className="m-0 text-t1">{job.title || job.id}</dd>
-            <dt className="text-t3">Versi</dt><dd className="m-0 font-mono text-t1">{gate.ref ?? '-'}</dd>
+            <dt className="text-t3">Versi</dt><dd className="m-0 tabular-nums text-t1">{gate.ref ?? '-'}</dd>
             <dt className="text-t3">Menahan</dt><dd className="m-0 text-t1">{gate.blocks === 'run' ? 'Eksekusi pipeline' : 'Pembuatan rencana pemuatan'}</dd>
             <dt className="text-t3">Data terdampak</dt>
             <dd className="m-0 text-t1">
@@ -71,7 +71,7 @@ export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
               {Object.entries(gate.drift).map(([src, d]) => (
                 <div key={src} className="overflow-hidden rounded-lg border border-warning/35">
                   <div className="flex items-center gap-2 border-b border-warning/25 bg-warning/[0.06] px-3 py-2">
-                    <span className="font-mono text-xs text-t1">{src}</span>
+                    <span className="tabular-nums text-xs text-t1">{src}</span>
                     <Badge variant="warning" className="ml-auto">{d.status}</Badge>
                   </div>
                   <pre className="m-0 bg-canvas px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap text-t1">{d.diff.join('\n')}</pre>
@@ -84,7 +84,7 @@ export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
 
         {gate.outputs && (
           <Block title="Output dengan muat">
-            <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1.5 p-0">{gate.outputs.map((o) => <li key={o} className="inline-flex items-center gap-2 font-mono text-xs text-t1"><KindMark category="output" />{o}</li>)}</ul>
+            <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1.5 p-0">{gate.outputs.map((o) => <li key={o} className="inline-flex items-center gap-2 tabular-nums text-xs text-t1"><KindMark category="output" />{o}</li>)}</ul>
           </Block>
         )}
 
@@ -97,7 +97,7 @@ export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
                 </thead>
                 <tbody className="divide-y">
                   {Object.entries(gate.excluded).flatMap(([src, cols]) => Object.entries(cols).map(([c, why]) => (
-                    <tr key={`${src}.${c}`}><td className="px-3 py-2 font-mono text-xs">{src}.{c}</td><td className="px-3 py-2 text-t2">{why}</td></tr>
+                    <tr key={`${src}.${c}`}><td className="px-3 py-2 tabular-nums text-xs">{src}.{c}</td><td className="px-3 py-2 text-t2">{why}</td></tr>
                   )))}
                 </tbody>
               </table>
@@ -127,7 +127,7 @@ export function GateReview({ job, reload, gate }: JobCtx & { gate: Gate }) {
 
         <details className="group px-6 py-4">
           <summary className="cursor-pointer text-body font-semibold text-t1 hover:text-t2">Detail teknis</summary>
-          <dl className="m-0 mt-2.5 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 font-mono text-caption">
+          <dl className="m-0 mt-2.5 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 tabular-nums text-caption">
             <dt className="text-t3">checkpoint</dt><dd className="m-0 text-t1">{cp}</dd>
             <dt className="text-t3">ref</dt><dd className="m-0 text-t1">{gate.ref ?? '-'}</dd>
             <dt className="text-t3">mode</dt><dd className="m-0 text-t1">{gate.mode}</dd>
@@ -163,7 +163,7 @@ export function QuestionReview({ job, reload, q }: JobCtx & { q: Pending }) {
         title="Pertanyaan agent"
         meta={<>
           <Badge variant="agent">{q.kind}</Badge>
-          {q.ref && <span className="font-mono text-caption text-t2">ref {q.ref}</span>}
+          {q.ref && <span className="tabular-nums text-caption text-t2">ref {q.ref}</span>}
         </>}
       />
       <div className="flex max-w-2xl flex-col gap-4 px-6 py-5">

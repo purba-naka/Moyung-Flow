@@ -113,9 +113,6 @@ export const SUGGESTION_LABEL = {
 }
 
 export const ROW_CHANGE = {
-  none: '—',
-  rowsDropped: (n: string) => `−${n} baris`,
-  rowsAdded: (n: string) => `+${n} baris`,
   emptyCells: (n: string) => `${n} sel kosong dibuang`,
 }
 

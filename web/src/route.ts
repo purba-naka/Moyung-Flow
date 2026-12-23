@@ -6,6 +6,11 @@ export const TABS: [Tab, string][] = [
   ['knowledge', 'Pengetahuan'], ['automation', 'Otomasi'], ['load', 'Muat & ML'],
 ]
 
+/** The same pages in the order of the work, for the rail. */
+export const TAB_GROUPS: [string, Tab[]][] = [
+  ['Data', ['discovery', 'knowledge']], ['Susun', ['flow']], ['Jalankan', ['runs', 'approvals']], ['Kirim', ['load', 'automation']],
+]
+
 export type JobCtx = { job: Job; gates: Gate[]; reload: () => void }
 
 export type Route = { page: 'projects' } | { page: 'settings' } | { page: 'job'; job: string; tab: Tab }

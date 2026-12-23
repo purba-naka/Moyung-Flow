@@ -11,7 +11,7 @@ export function Step({ n, title, state, children, meta }: { n: number; title: st
     <section className="relative flex gap-4 pb-7 last:pb-0">
       <div className="flex flex-col items-center">
         <span className={cn(
-          'grid size-7 flex-none place-items-center rounded-full border font-mono text-xs font-semibold',
+          'grid size-7 flex-none place-items-center rounded-full border tabular-nums text-xs font-semibold',
           state === 'done' && 'border-success/40 bg-success/10 text-success',
           state === 'active' && 'border-link bg-link/15 text-link shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_12%,transparent)]',
           state === 'todo' && 'border-input bg-surface text-t3',

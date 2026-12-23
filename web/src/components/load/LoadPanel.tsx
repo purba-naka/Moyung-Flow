@@ -44,13 +44,13 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
   // Mirrors moyung's plan_load preconditions so the button can say why it is locked.
   const checks: Check[] = [
     !last ? { key: 'run', ok: false, label: 'Belum ada eksekusi', detail: 'Jalankan pipeline dulu.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Buka Alur</a></Button> }
-      : last.status === 'failed' ? { key: 'run', ok: false, label: <>Eksekusi terakhir <span className="font-mono">{last.ref}</span> gagal</>, detail: 'Perbaiki lalu jalankan ulang.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/runs`}>Lihat eksekusi</a></Button> }
-      : current && last.ref !== current ? { key: 'run', ok: false, label: <>Eksekusi terakhir untuk <span className="font-mono">{last.ref}</span>, spec sekarang <span className="font-mono">{current}</span></>, detail: 'Rencana dibuat dari eksekusi versi yang sama. Jalankan ulang dulu.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Jalankan di Alur</a></Button> }
-      : { key: 'run', ok: true, label: <>Eksekusi terakhir <span className="font-mono">{last.ref}</span>: {RUN_STATUS_LABEL[last.status] ?? last.status}</>, detail: fmtTime(last.at) },
+      : last.status === 'failed' ? { key: 'run', ok: false, label: <>Eksekusi terakhir <span className="tabular-nums">{last.ref}</span> gagal</>, detail: 'Perbaiki lalu jalankan ulang.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/runs`}>Lihat eksekusi</a></Button> }
+      : current && last.ref !== current ? { key: 'run', ok: false, label: <>Eksekusi terakhir untuk <span className="tabular-nums">{last.ref}</span>, spec sekarang <span className="tabular-nums">{current}</span></>, detail: 'Rencana dibuat dari eksekusi versi yang sama. Jalankan ulang dulu.', action: <Button size="sm" variant="outline" className="h-7 text-xs" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}><Play />Jalankan di Alur</a></Button> }
+      : { key: 'run', ok: true, label: <>Eksekusi terakhir <span className="tabular-nums">{last.ref}</span>: {RUN_STATUS_LABEL[last.status] ?? last.status}</>, detail: fmtTime(last.at) },
     ...loadGates.map((g): Check => g.blocking
-      ? { key: g.checkpoint, ok: false, label: <span className="font-mono">{g.checkpoint}</span>, detail: gateReason(g.reason), title: g.reason,
+      ? { key: g.checkpoint, ok: false, label: <span className="tabular-nums">{g.checkpoint}</span>, detail: gateReason(g.reason), title: g.reason,
           action: <Button size="sm" variant="outline" className="h-7 border-warning/40 text-xs text-warning hover:bg-warning/10 hover:text-warning" asChild><a href={approvals}>Setujui<ArrowRight className="size-3" /></a></Button> }
-      : { key: g.checkpoint, ok: true, label: <span className="font-mono">{g.checkpoint}</span>, detail: `Disetujui ${g.approval?.by ?? ''}${g.approval ? ` · ${fmtTime(g.approval.at)}` : ''}` }),
+      : { key: g.checkpoint, ok: true, label: <span className="tabular-nums">{g.checkpoint}</span>, detail: `Disetujui ${g.approval?.by ?? ''}${g.approval ? ` · ${fmtTime(g.approval.at)}` : ''}` }),
   ]
   const blockers = checks.filter((c) => !c.ok)
   const ready = blockers.length === 0
@@ -106,12 +106,12 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
         </Section>
         <Section bordered={false} className="flex flex-col gap-3">
           <Field label="Output" htmlFor="load-output">
-            <NativeSelect id="load-output" className="font-mono" value={chosen} onChange={(e) => setOutput(e.target.value)}>
+            <NativeSelect id="load-output" className="tabular-nums" value={chosen} onChange={(e) => setOutput(e.target.value)}>
               {loadable.map(([n, o]) => <option key={n} value={n}>{n} -&gt; {o.load!.table} ({o.load!.mode})</option>)}
             </NativeSelect>
           </Field>
           <Field label="Platform" htmlFor="load-platform">
-            <NativeSelect id="load-platform" className="font-mono" value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })}>
+            <NativeSelect id="load-platform" className="tabular-nums" value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })}>
               {['snowflake', 'databricks', 'bigquery'].map((p) => <option key={p}>{p}</option>)}
             </NativeSelect>
           </Field>
@@ -153,7 +153,7 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
           </Step>
 
           <Step n={2} title="Rencana SQL" state={!ready ? 'locked' : active === 2 ? 'active' : plan?.text || job.planned ? 'done' : 'todo'}
-            meta={job.planned ? <span className="font-mono">terakhir: {job.planned.output} → {job.planned.table} ({job.planned.platform}, {job.planned.ref})</span> : undefined}>
+            meta={job.planned ? <span className="tabular-nums">terakhir: {job.planned.output} → {job.planned.table} ({job.planned.platform}, {job.planned.ref})</span> : undefined}>
             {plan?.error ? (
               <Callout tone="error" icon={TriangleAlert} role="alert">
                 <pre className="m-0 font-mono text-xs whitespace-pre-wrap">{plan.error}</pre>
@@ -162,7 +162,7 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
               <div className="overflow-hidden rounded-lg border bg-canvas">
                 <div className="flex items-center gap-2 border-b bg-surface px-3 py-1.5">
                   <FileCode2 className="size-3.5 text-t3" />
-                  <span className="font-mono text-caption text-t3">{chosen} → {form.platform}</span>
+                  <span className="tabular-nums text-caption text-t3">{chosen} → {form.platform}</span>
                   <Tip content="Salin SQL">
                     <Button type="button" variant="ghost" size="icon-sm" className="ml-auto size-7 text-t2" aria-label="Salin SQL" onClick={copy}><Copy /></Button>
                   </Tip>
@@ -211,13 +211,13 @@ export function LoadPanel({ job, gates, reload }: JobCtx) {
                   <TableBody>
                     {[...job.loads].reverse().map((l, i) => (
                       <TableRow key={i}>
-                        <TableCell>{l.at ? <Tip content={fmtTime(l.at)}><span tabIndex={0} className="font-mono text-xs text-t3">{fmtRel(l.at, now)}</span></Tip> : <span className="text-t3">—</span>}</TableCell>
-                        <TableCell>{l.ref ? <span className="font-mono text-xs text-t2">{l.ref}</span> : <span className="text-t3">—</span>}</TableCell>
-                        <TableCell className="font-mono text-xs">{l.output}</TableCell>
-                        <TableCell className="font-mono text-xs">{l.table}</TableCell>
-                        <TableCell className="font-mono text-caption text-t2">{l.platform}</TableCell>
+                        <TableCell>{l.at ? <Tip content={fmtTime(l.at)}><span tabIndex={0} className="tabular-nums text-xs text-t3">{fmtRel(l.at, now)}</span></Tip> : <span className="text-t3">—</span>}</TableCell>
+                        <TableCell>{l.ref ? <span className="tabular-nums text-xs text-t2">{l.ref}</span> : <span className="text-t3">—</span>}</TableCell>
+                        <TableCell className="tabular-nums text-xs">{l.output}</TableCell>
+                        <TableCell className="tabular-nums text-xs">{l.table}</TableCell>
+                        <TableCell className="tabular-nums text-caption text-t2">{l.platform}</TableCell>
                         <TableCell><Badge variant={l.status === 'ok' ? 'success' : 'error'} dot>{RUN_STATUS_LABEL[l.status] ?? l.status}</Badge></TableCell>
-                        <TableCell className="text-right font-mono tabular-nums">{fmtNum(l.rows)}</TableCell>
+                        <TableCell className="text-right  tabular-nums">{fmtNum(l.rows)}</TableCell>
                         <TableCell className="text-xs text-t2">{l.note || <span className="text-t3">—</span>}</TableCell>
                       </TableRow>
                     ))}

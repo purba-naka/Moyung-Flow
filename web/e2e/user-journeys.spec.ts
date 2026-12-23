@@ -43,7 +43,8 @@ async function approveInUi(page: Page, version: number, checkpoint = 'after_prop
 }
 
 async function chat(page: Page, text: string) {
-  await page.getByRole('tab', { name: /Co-pilot/ }).click()
+  const toggle = page.getByRole('button', { name: 'Co-pilot', exact: true })
+  if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click()
   const box = side(page).getByLabel('Pesan untuk co-pilot')
   await box.fill(text)
   await box.press('Enter')
@@ -121,7 +122,7 @@ test('careful reviewer: failing check holds the output, user relaxes it, re-appr
   await test.step('opens Eksekusi and finds which check failed and why', async () => {
     await tab(page, 'Eksekusi').click()
     await expect(page.getByRole('heading', { level: 1 })).toContainText('output dilewati')
-    const few = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'ATURAN' }) }).getByRole('row').filter({ hasText: 'few' })
+    const few = page.getByRole('table', { name: 'Buku besar eksekusi' }).locator('tr[data-check]').filter({ hasText: 'few' })
     await expect(few).toContainText('gagal')
     await expect(few).toContainText('expected at least 10')
     await expect(kpi(page, 'output ditulis')).toContainText('1 / 2')
@@ -167,8 +168,8 @@ test('delegating to the co-pilot: it can ask for a run but the user holds the bu
     const banner = page.getByRole('region', { name: 'Permintaan eksekusi' })
     await expect(banner).toBeVisible({ timeout: 15_000 })
     await expect(banner).toContainText('Agent meminta eksekusi v1')
-    await expect(banner.getByRole('button', { name: 'Jalankan' })).toBeDisabled()
-    await expect(banner).toContainText('Setujui dulu: after_propose_datasets')
+    await expect(banner.getByRole('button', { name: 'Jalankan' })).toHaveCount(0)
+    await expect(banner.getByRole('button', { name: /^Setujui dulu/ })).toBeVisible()
     expect((await getJob(request, id)).runs).toHaveLength(0)
   })
 

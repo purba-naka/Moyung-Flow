@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { NodeStat, Notice, RunReport, RunSummary } from './api'
 import { compareRuns, issueNodeId,
-  buildSuggestionPatch, describeNotice, executionRows, lostByNode, noticeNodeId, normalizeNotices, readCoverage, reportLevel, rowChange,
-  runLevel, suggestionLabel, summaryLevel, waterfall,
+  buildSuggestionPatch, describeNotice, lostByNode, noticeNodeId, normalizeNotices, readCoverage, reportLevel,
+  runLevel, suggestionLabel, summaryLevel,
 } from './runModel'
 
 const UNREAD = "sources.rkap: 243 more filled row(s) lie below the table after 2 empty row(s), such as a grand total; they are not read. A larger end (until_blank_rows(N)) reads them."
@@ -132,61 +132,6 @@ describe('KPI numbers', () => {
       { node: 'kurs', columns: [{ column: 'Rate', nonZero: 1 }] },
       { node: '—', columns: [{ column: 'plain', nonZero: undefined }] },
     ])
-  })
-})
-
-describe('row change wording', () => {
-  it('a filter says how many rows went, not a percentage', () => {
-    expect(rowChange(stat('detail', 'step', 'filter', 163, 158, 0))).toBe('−5 baris')
-  })
-  it('unpivot shows the multiplication and the empty cells dropped, when the engine says so', () => {
-    expect(rowChange(stat('long', 'step', 'unpivot', 158, 1747, 0, { nulls_dropped: 465 }))).toBe('158 → 1.747 · 465 sel kosong dibuang')
-    expect(rowChange(stat('long', 'step', 'unpivot', 158, 1747, 0))).toBe('158 → 1.747')
-    expect(rowChange(stat('long', 'step', 'unpivot', 158, 2212, 0, { nulls_dropped: 0 }))).toBe('158 → 2.212')
-  })
-  it('a source has no rows in; unchanged counts and growth read plainly', () => {
-    expect(rowChange(stat('rkap', 'source', 'excel', 0, 163, 0))).toBe('—')
-    expect(rowChange(stat('x', 'step', 'sort', 5, 5, 0))).toBe('—')
-    expect(rowChange(stat('x', 'step', 'union', 5, 12, 0))).toBe('+7 baris')
-  })
-})
-
-describe('execution table and waterfall', () => {
-  it('lists every node that ran in engine order: sources and steps, checks, outputs', () => {
-    const rows = executionRows(v1())
-    expect(rows.map((r) => [r.type, r.name])).toEqual([['source', 'rkap'], ['step', 'detail'], ['step', 'long'], ['check', 'ada_baris'], ['output', 'rkap_long']])
-    expect(rows[0].rowsIn).toBeNull()
-    expect(rows[2].change).toBe('158 → 1.747')
-    expect(rows[4]).toMatchObject({ rowsIn: null, rowsOut: 1747, seconds: null })
-  })
-  it('an output held back by a failed check is listed as skipped, without a duration', () => {
-    const r = v1({ status: 'partial', outputs: [], blocked: { rkap_long: ['ada_baris'] } })
-    expect(executionRows(r).at(-1)).toMatchObject({ name: 'rkap_long', state: 'blocked', seconds: null })
-  })
-  it('durations of checks and outputs come from the engine when it reports them', () => {
-    const r = v1()
-    r.checks[0] = { ...r.checks[0], seconds: 0.0004 }
-    r.outputs[0] = { ...r.outputs[0], seconds: 0.02 }
-    const rows = executionRows(r)
-    expect(rows.slice(3).map((x) => x.seconds)).toEqual([0.0004, 0.02])
-  })
-  it('the waterfall covers the whole run: nodes plus overhead add up to the total, 0,19 s', () => {
-    const r = v1()
-    r.checks[0] = { ...r.checks[0], seconds: 0.0004 }
-    r.outputs[0] = { ...r.outputs[0], seconds: 0.02 }
-    const w = waterfall(executionRows(r), r.seconds)
-    expect(w.sum + w.overhead).toBeCloseTo(0.19, 6)
-    expect(w.span).toBe(0.19)
-    expect(w.unmeasured).toBe(false)
-    expect(w.starts[1]).toBeCloseTo(0.01, 6)
-  })
-  it('flags unmeasured time for runs whose checks and outputs have no duration', () => {
-    const w = waterfall(executionRows(v1()), 0.19)
-    expect(w.unmeasured).toBe(true)
-    expect(w.overhead).toBeCloseTo(0.19 - 0.08, 6)
-  })
-  it('never lets the axis end before the work does', () => {
-    expect(waterfall(executionRows(v1()), 0.01).span).toBeCloseTo(0.08, 6)
   })
 })
 
