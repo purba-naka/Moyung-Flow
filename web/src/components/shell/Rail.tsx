@@ -1,5 +1,5 @@
 import {
-  BookOpen, DatabaseZap, FileSearch, FolderSync, History, Moon, PanelLeftClose, PanelLeftOpen, Settings, ShieldCheck, Sun, Table2, Workflow, type LucideIcon,
+  BookOpen, FileOutput, FileSearch, FolderSync, History, Moon, PanelLeftClose, PanelLeftOpen, Settings, ShieldCheck, Sun, Table2, Workflow, type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { Tip } from '@/components/tip'
@@ -10,7 +10,7 @@ import { useTheme } from '../../theme'
 
 const TAB_ICON: Record<Tab, LucideIcon> = {
   flow: Workflow, discovery: FileSearch, runs: History, approvals: ShieldCheck,
-  knowledge: BookOpen, automation: FolderSync, load: DatabaseZap,
+  knowledge: BookOpen, automation: FolderSync, load: FileOutput,
 }
 const LABEL = Object.fromEntries(TABS) as Record<Tab, string>
 /** Below this window width the rail starts collapsed, until the user chooses. */

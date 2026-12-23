@@ -5,7 +5,6 @@ type Panel = { name: string; tab: string; label: string; side: 'left' | 'right';
 const PANELS: Panel[] = [
   { name: 'Eksekusi', tab: 'runs', label: 'riwayat eksekusi', side: 'left', open: true },
   { name: 'Otomasi', tab: 'automation', label: 'panel konfigurasi', side: 'left' },
-  { name: 'Muat & ML', tab: 'load', label: 'panel persiapan ML', side: 'left', subtab: 'Persiapan ML' },
 ]
 
 const widthOf = async (page: Page, label: string) =>

@@ -143,7 +143,7 @@ test('first-time user: create project, explore data, build a pipeline, get block
   })
 
   await test.step('browses the remaining tabs without hitting a dead end', async () => {
-    for (const label of ['Pengetahuan', 'Otomasi', 'Muat & ML']) {
+    for (const label of ['Pengetahuan', 'Otomasi', 'Hasil']) {
       await nav(page).getByRole('link', { name: new RegExp(`^${label}`) }).click()
       await expect(nav(page).getByRole('link', { name: new RegExp(`^${label}`) })).toHaveAttribute('aria-current', 'page')
       await expect(page.getByRole('status').filter({ hasText: 'Memuat' })).toHaveCount(0, { timeout: 10_000 })

@@ -41,9 +41,9 @@ export default function App() {
       {route.page === 'job' ? <JobShell id={route.job} tab={route.tab} user={user} /> : (
         <div className="flex min-h-0 flex-1 max-md:flex-col">
           {narrow ? <HomeLine settings={route.page === 'settings'} /> : <Rail user={user} settings={route.page === 'settings'} />}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col">
             <ErrorBoundary key={route.page}><Suspense fallback={<Loading />}><FadeIn k={route.page} className="flex min-h-0 flex-1 flex-col">{route.page === 'settings' ? <SettingsPage /> : <ProjectsPage />}</FadeIn></Suspense></ErrorBoundary>
-          </div>
+          </main>
         </div>
       )}
       <Toaster />
@@ -111,7 +111,7 @@ function JobShell({ id, tab, user }: { id: string; tab: Tab; user?: string }) {
                 </div>
               </Callout>
             )}
-            <div className="flex min-h-0 flex-1">
+            <main className="flex min-h-0 flex-1">
               {data.error && !d ? <ErrorBox error={data.error} onRetry={data.reload} />
                 : !ctx ? <Loading />
                 : kept.map((t) => (
@@ -119,7 +119,7 @@ function JobShell({ id, tab, user }: { id: string; tab: Tab; user?: string }) {
                     <ErrorBoundary><Suspense fallback={<Loading />}>{renderTab(t, ctx)}</Suspense></ErrorBoundary>
                   </Activity>
                 ))}
-            </div>
+            </main>
           </div>
         </div>
       </TopActionsSlot.Provider>

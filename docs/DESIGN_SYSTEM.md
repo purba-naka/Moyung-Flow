@@ -239,7 +239,25 @@ the page shows the very text and says how many entries did not fit.
   questions stay away in this browser.
 * Examples in empty fields start with "Contoh:" and sit in a visible frame, so they are not taken for content.
 
-## 14. Interaction and keyboard
+## 14. The results (Hasil)
+
+What the last run wrote, and where it goes from there. The page was called "Muat & ML"; the address is still
+`/load`. One card per output says its size and where it stands: saved as a file, not sent yet, sent, held back
+by a check, or not made yet. The chosen one is shown below.
+
+* **Isi** is the same table as Eksplorasi (`explore/TableExplorer`): verdict, rows, column panel.
+* **Periksa angka** puts the sum of each number column next to its source, and the steps in plain words with the
+  rows they removed beside it. A difference is a fact to compare with those steps, not an error.
+* **Kirim ke database** (`load/SendPanel`, `sendModel.ts`). The app cannot reach the database: it writes SQL, the
+  person runs it and records the result. What is in the way comes first, and nothing else until it is solved.
+  Then three steps, one open at a time. The SQL and the address are kept in this browser, because the server
+  does not keep them; opening the page again continues where the work stopped.
+* The engine's plan and refusals are English text. `sendModel.ts` and `mlColumns.ts` turn the known sentences into
+  Indonesian and show an unknown one as it came, so nothing is hidden when moyung changes.
+* **Siapkan untuk ML** gives each column one advice and its reason, then writes the request for the co-pilot as a
+  draft. Nothing is sent or trained from here.
+
+## 15. Interaction and keyboard
 
 | Key | Action | Scope |
 |---|---|---|
@@ -253,7 +271,7 @@ the page shows the very text and says how many entries did not fit.
 Single-key shortcuts never fire while typing, with modifiers, or inside dialogs (`useKey`). Dirty forms
 (node configuration, JSON editor, Pengetahuan) ask before being discarded.
 
-## 15. Accessibility
+## 16. Accessibility
 
 Target WCAG 2.2 AA: landmarks, named controls, labelled fields, visible focus, `aria-current` for
 navigation, live regions, a list alternative to the canvas (**Daftar langkah**), reduced motion.
@@ -261,7 +279,7 @@ navigation, live regions, a list alternative to the canvas (**Daftar langkah**),
 and includes a self-test. Automated checks do not prove compliance; manual screen-reader passes are
 still needed.
 
-## 16. Responsive
+## 17. Responsive
 
 | Width | Behaviour |
 |---|---|

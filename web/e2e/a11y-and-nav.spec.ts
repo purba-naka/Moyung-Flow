@@ -3,7 +3,7 @@ import { PARTIAL_SPEC, approve, collectErrors, goJob, jobId, jobWithSpec, runAnd
 
 const TABS: [string, string][] = [
   ['Alur', 'flow'], ['Eksplorasi', 'discovery'], ['Eksekusi', 'runs'], ['Persetujuan', 'approvals'],
-  ['Pengetahuan', 'knowledge'], ['Otomasi', 'automation'], ['Muat & ML', 'load'],
+  ['Pengetahuan', 'knowledge'], ['Otomasi', 'automation'], ['Hasil', 'load'],
 ]
 
 test('every project tab is reachable by keyboard', async ({ page, request }, info) => {
@@ -61,8 +61,8 @@ test('no console errors or uncaught exceptions on any page', async ({ page, requ
     await expect(page.getByRole('navigation', { name: 'Halaman proyek' }).getByRole('link', { name: new RegExp(`^${label}`) })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('status').filter({ hasText: 'Memuat' })).toHaveCount(0, { timeout: 10_000 })
   }
-  await page.getByRole('tab', { name: 'Persiapan ML' }).click()
-  await expect(page.getByText('Persiapan ML', { exact: true }).last()).toBeVisible()
+  await page.getByRole('tab', { name: 'Siapkan untuk ML' }).click()
+  await expect(page.getByRole('heading', { name: 'Kolom apa yang ingin diprediksi?' })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Memuat' })).toHaveCount(0, { timeout: 10_000 })
   expect(errors).toEqual([])
 })

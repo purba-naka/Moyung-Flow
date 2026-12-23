@@ -5,7 +5,7 @@ import { approveBlocking, jobId, jobWithSpec, runAndWait } from './helpers'
 // approval decision controls are reachable, and the side panel opens and closes as a drawer.
 test.use({ viewport: { width: 390, height: 844 } })
 
-const TABS = ['Alur', 'Eksplorasi', 'Eksekusi', 'Persetujuan', 'Pengetahuan', 'Otomasi', 'Muat & ML']
+const TABS = ['Alur', 'Eksplorasi', 'Eksekusi', 'Persetujuan', 'Pengetahuan', 'Otomasi', 'Hasil']
 
 async function fits(page: import('@playwright/test').Page) {
   // Polls: enter animations may overlap the edge for a few frames; a settled layout must fit.
@@ -72,6 +72,8 @@ for (const width of [360, 390]) {
       await page.goto(`/#/${path}`)
       await page.waitForTimeout(700)
       await fits(page)
+      const tabs = page.getByRole('main').getByRole('tab')
+      for (let i = 1; i < await tabs.count(); i++) { await tabs.nth(i).click(); await page.waitForTimeout(300); await fits(page) }
       if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${width}-${path.split('/').pop() || 'projects'}.png` })
       problems.push(...await page.evaluate((where) => {
         const out: string[] = []
@@ -98,7 +100,7 @@ for (const width of [360, 390]) {
     expect(problems, problems.join('\n')).toEqual([])
     await page.goto(`/#/${id}/flow`)
     await expect(nav).toHaveAttribute('data-more-right', '')
-    await nav.getByRole('link', { name: 'Muat & ML' }).click()
+    await nav.getByRole('link', { name: 'Hasil' }).click()
     await expect(nav).toHaveAttribute('data-more-left', '')
     await expect(nav).not.toHaveAttribute('data-more-right', '')
   })

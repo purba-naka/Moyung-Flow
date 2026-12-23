@@ -45,7 +45,7 @@ export function GateReview({ job, reload, gate, sameAs, ...fold }: JobCtx & Fold
     }))) return
     act(async () => {
       await api.approve(job.id, cp, ref)
-      toast(gate.blocks === 'run' ? `${title} disetujui. Eksekusi dimulai dari Alur, tidak otomatis.` : `${title} disetujui. Rencana pemuatan dibuat di Muat & ML.`)
+      toast(gate.blocks === 'run' ? `${title} disetujui. Eksekusi dimulai dari Alur, tidak otomatis.` : `${title} disetujui. SQL-nya dibuat di Hasil.`)
       reload()
     })
   }

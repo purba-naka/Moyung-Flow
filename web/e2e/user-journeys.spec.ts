@@ -336,30 +336,34 @@ test('data engineer: output with a load target is approved, planned as SQL and r
     await expect(page.getByText('Eksekusi terakhir v1: Berhasil')).toBeVisible({ timeout: 15_000 })
   })
 
-  await test.step('opens Muat & ML and is told what is missing before planning', async () => {
-    await tab(page, 'Muat').click()
-    await expect(page.getByLabel('Output', { exact: true })).toContainText('all_out -> T_ALL (merge)')
-    await expect(page.getByRole('button', { name: 'Buat rencana' })).toBeDisabled()
+  await test.step('opens Hasil and is told what is missing before sending', async () => {
+    await tab(page, 'Hasil').click()
+    await expect(page.getByRole('button', { name: /^all_out/ })).toContainText('Belum dikirim ke T_ALL')
+    await page.getByRole('tab', { name: 'Kirim ke database' }).click()
+    await expect(page.getByRole('list', { name: 'Yang harus selesai dulu' })).toContainText('belum disetujui')
   })
 
   await test.step('approves before_load, then plans for Snowflake', async () => {
-    await page.getByText('before_load', { exact: true }).locator('xpath=ancestor::div[3]').getByRole('link', { name: 'Setujui' }).click()
+    await page.getByRole('button', { name: 'Buka Persetujuan' }).click()
     await (await openDecision(page, 'Izinkan pemuatan data')).getByRole('button', { name: 'Setujui v1' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Setujui v1' }).click()
-    await tab(page, 'Muat').click()
-    await page.getByLabel('Database').fill('DB')
+    await tab(page, 'Hasil').click()
+    await page.getByRole('tab', { name: 'Kirim ke database' }).click()
+    await page.getByLabel('Database', { exact: true }).fill('DB')
     await page.getByLabel('Schema', { exact: true }).fill('S')
-    await page.getByLabel('Stage').fill('@st')
-    await page.getByRole('button', { name: 'Buat rencana' }).click()
+    await page.getByLabel('Stage', { exact: true }).fill('@st')
+    await page.getByRole('button', { name: 'Buat SQL' }).click()
     await expect(page.getByText(/MERGE INTO "DB"\."S"\."T_ALL"/)).toBeVisible()
   })
 
   await test.step('records the manual load and sees it in the history', async () => {
-    await page.getByLabel('Jumlah baris').fill('3')
-    await page.getByRole('button', { name: 'Catat' }).click()
-    const row = page.getByRole('row').filter({ hasText: 'T_ALL' })
-    await expect(row).toContainText('Berhasil')
-    await expect(row).toContainText('3')
+    await page.getByRole('button', { name: 'Berhasil', exact: true }).click()
+    await page.getByLabel('Baris yang masuk').fill('3')
+    await page.getByRole('button', { name: 'Catat hasil' }).click()
+    const sent = page.getByRole('list', { name: 'Riwayat pengiriman' }).getByRole('listitem')
+    await expect(sent).toContainText('T_ALL')
+    await expect(sent).toContainText('Berhasil')
+    await expect(sent).toContainText('3 baris')
   })
 })
 

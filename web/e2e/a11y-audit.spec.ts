@@ -101,7 +101,15 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto(url)
       await page.getByRole('status').filter({ hasText: 'Memuat' }).first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {})
       await page.waitForTimeout(400)
+      await expect(page.getByRole('main')).toBeVisible()
       for (const f of await audit(page)) all.push(`${url} [${f.rule}] ${f.detail}`)
+      // A page with tabs hides the rest of itself: look at every one.
+      const tabs = page.getByRole('main').getByRole('tab')
+      for (let i = 1; i < await tabs.count(); i++) {
+        await tabs.nth(i).click()
+        await page.waitForTimeout(400)
+        for (const f of await audit(page)) all.push(`${url} tab ${i + 1} [${f.rule}] ${f.detail}`)
+      }
     }
     console.log(all.join('\n'))
     expect(all, all.join('\n')).toEqual([])

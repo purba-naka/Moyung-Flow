@@ -20,7 +20,7 @@ export function ColumnShape({ profile: c }: { profile?: ColumnProfile & { rows?:
             <span className="flex h-2 w-full self-center overflow-hidden bg-raised">
               {top.map(([v, n], i) => <span key={v} className={['bg-t2', 'bg-t3', 'bg-border-strong'][i]} style={{ width: `${pct(n, filled)}%` }} />)}
             </span>
-          ) : <span className="self-center text-caption font-normal text-t3">{filled > 0 ? 'semua berbeda' : ''}</span>}
+          ) : <span className="self-center text-caption font-normal text-t3">{filled > 0 && c.unique ? 'semua berbeda' : ''}</span>}
       </span>
       <span className={cn('mt-0.5 block truncate text-caption leading-4 font-normal', c.null && pct(c.null, rows) >= 50 ? 'text-warning' : 'text-t3')}>
         {c.null ? `${share(c.null, rows)} kosong` : c.bins ? 'terisi semua' : `${fmtNum(c.distinct)} nilai`}

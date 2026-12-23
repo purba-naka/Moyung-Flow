@@ -103,7 +103,7 @@ const Note = ({ children }: { children: ReactNode }) => <p className="m-0 px-4 p
 /** Which table or file holds the rows of this node, as the last run left them. */
 function rowsSource(node: ApiNode, report: RunReport | null): { from: 'table' | 'output'; name: string } | { none: string } {
   if (!report) return { none: 'Baris data tampil setelah pipeline dijalankan.' }
-  if (node.zone === 'ml') return { none: 'Hasil persiapan ML dibuka dari halaman Muat & ML.' }
+  if (node.zone === 'ml') return { none: 'Barisnya bisa dilihat di Hasil kalau tabel ini ditulis sebagai output.' }
   if (node.zone === 'output' || node.zone === 'load') {
     const name = node.zone === 'load' ? node.id.replace(/^load:/, '') : node.label
     if (report.outputs.some((o) => o.name === name)) return { from: 'output', name }

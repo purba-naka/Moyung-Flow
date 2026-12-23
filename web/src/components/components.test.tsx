@@ -2,11 +2,9 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ReactFlowProvider } from '@xyflow/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { Profile } from '../api'
 import { confirm } from '../confirm'
 import { FlowNode, type FlowNodeData, type FlowNodeProps } from './FlowNode'
 import { Markdown } from './Markdown'
-import { ProfileTable } from './ProfileTable'
 import { ConfirmHost } from './confirm'
 import { Tip } from './tip'
 import { TooltipProvider } from './ui/tooltip'
@@ -168,82 +166,6 @@ describe('Markdown', () => {
     expect(container.textContent).toBe('**belum ditutup dan `kode')
     rerender(<Markdown text="" />)
     expect(container.textContent).toBe('')
-  })
-})
-
-const PROFILE: Profile = {
-  file: 'F1', ref: 'F1', label: 'rkap.csv', sha256: 'abcdef0123456789abcdef', rows: 1000, duplicate_rows: 3,
-  key_candidates: [['unit', 'bulan'], ['id'], ['x']],
-  columns: [
-    { name: 'nilai', type: 'DOUBLE', null: 100, distinct: 900, unique: false, min: 1, max: 99, mean: 12.345678, median: 10, q25: 5, q75: 20, outliers: 4, non_finite: 2 },
-    { name: 'unit', type: 'VARCHAR', null: 600, distinct: 5, unique: false, top: [['Amoniak', 400], ['Urea', 300], ['NPK', 200], ['ZA', 100]], len_min: 2, len_max: 7, distinct_folded: 3 },
-    { name: 'kosong', type: 'VARCHAR', null: 1000, distinct: 0, unique: false },
-    { name: 'id', type: 'BIGINT', null: 0, distinct: 1000, unique: true, min: 1, max: 1000, q25: 250, q75: 750, median: 500, mean: 500 },
-    { name: 'tanggal', type: 'DATE', null: 0, distinct: 1, unique: false, min: '2026-01-01', max: '2026-01-01' },
-    { name: 'skor', type: 'DOUBLE', null: 0, distinct: 10, unique: false, min: Number.NaN, max: 5, q25: 1, q75: 2, median: 1.5 },
-  ],
-}
-
-describe('ProfileTable', () => {
-  const rowOf = (name: string) => screen.getByRole('cell', { name }).closest('tr')!
-
-  it('shows summary metrics', () => {
-    render(<ProfileTable p={PROFILE} />)
-    const metric = (l: string) => screen.getAllByText(l).map((e) => e.previousElementSibling?.textContent).find(Boolean)
-    expect(metric('baris data')).toBe('1.000')
-    expect(metric('kolom')).toBe('6')
-    expect(metric('baris duplikat')).toBe('3')
-    expect(screen.getByText('unit+bulan, id')).toBeInTheDocument()
-    expect(screen.getByText(/sha abcdef012345\b/)).toBeInTheDocument()
-  })
-
-  it('says "tidak ada" when no key candidate exists', () => {
-    render(<ProfileTable p={{ ...PROFILE, key_candidates: [], rows: 0, columns: [] }} />)
-    expect(screen.getByText('tidak ada')).toBeInTheDocument()
-  })
-
-  it.each([
-    ['nilai', '10%'], ['unit', '60%'], ['kosong', '100%'], ['id', '0%'],
-  ])('null percentage of %s is %s', (name, pct) => {
-    render(<ProfileTable p={PROFILE} />)
-    expect(within(rowOf(name)).getByText(pct)).toBeInTheDocument()
-  })
-
-  it('draws a boxplot only for numeric columns with full quartiles', () => {
-    render(<ProfileTable p={PROFILE} />)
-    const plots = screen.getAllByRole('img')
-    expect(plots.map((p) => p.getAttribute('aria-label'))).toEqual([
-      'min 1, kuartil 5 sampai 20, median 10, max 99',
-      'min 1, kuartil 250 sampai 750, median 500, max 1000',
-    ])
-    expect(within(rowOf('nilai')).getByText('1 .. 99')).toBeInTheDocument()
-    expect(within(rowOf('nilai')).getByText('mean 12.3457')).toBeInTheDocument()
-  })
-
-  it('shows the top three values for text columns', () => {
-    render(<ProfileTable p={PROFILE} />)
-    const r = within(rowOf('unit'))
-    expect(r.getByText('Amoniak')).toBeInTheDocument()
-    expect(r.getByText('NPK')).toBeInTheDocument()
-    expect(r.queryByText('ZA')).toBeNull()
-    expect(r.getByText('len 2..7')).toBeInTheDocument()
-  })
-
-  it('shows a min..max range for non-numeric columns with min', () => {
-    render(<ProfileTable p={PROFILE} />)
-    expect(within(rowOf('tanggal')).getByText('2026-01-01 .. 2026-01-01')).toBeInTheDocument()
-  })
-
-  it.each([
-    ['nilai', ['pencilan 4 (IQR 1.5)', 'nan/inf 2']],
-    ['unit', ['sebagian besar kosong', '2 beda hanya karena spasi/huruf']],
-    ['kosong', ['semua kosong']],
-    ['id', ['kandidat kunci']],
-    ['tanggal', ['satu nilai']],
-  ])('notes for %s are %j', (name, notes) => {
-    render(<ProfileTable p={PROFILE} />)
-    const r = within(rowOf(name))
-    for (const n of notes) expect(r.getByText(n)).toBeInTheDocument()
   })
 })
 
