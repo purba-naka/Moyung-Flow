@@ -331,6 +331,17 @@ def _handled(spec: dict[str, Any], role: str) -> bool:
     return source.get("header") is False or any(s["id"] in made for s in spec.get("steps", []))
 
 
+def misread(tf: TableFile, cache: LRU | None = None) -> dict[str, Any] | None:
+    """What was misread in this CSV, whether or not a pipeline already deals with it."""
+    key = ("repair", tf.sha256)
+    hit = cache.get(key) if cache is not None else None
+    if hit is None:
+        hit = {"found": single_flight(key, lambda: _analyse(tf))}
+        if cache is not None:
+            cache.put(key, hit, len(json.dumps(hit, default=str)) + 200)
+    return hit["found"]
+
+
 def find(tools: JobTools, file: str, cache: LRU | None = None) -> dict[str, Any]:
     """`{"found": null}`, or what was misread and the corrected table."""
     fid, tf = host._file(tools, file)
@@ -339,13 +350,7 @@ def find(tools: JobTools, file: str, cache: LRU | None = None) -> dict[str, Any]
         return {"found": None}
     if _handled(_spec(tools), role):
         return {"found": None}
-    key = ("repair", tf.sha256)
-    hit = cache.get(key) if cache is not None else None
-    if hit is None:
-        hit = {"found": single_flight(key, lambda: _analyse(tf))}
-        if cache is not None:
-            cache.put(key, hit, len(json.dumps(hit, default=str)) + 200)
-    return hit
+    return {"found": misread(tf, cache)}
 
 
 def _rename_table(value: Any, old: str, new: str) -> Any:
@@ -394,4 +399,4 @@ def build(tools: JobTools, file: str, cache: LRU | None = None) -> dict[str, Any
     return spec
 
 
-__all__ = ["build", "find"]
+__all__ = ["build", "find", "misread"]

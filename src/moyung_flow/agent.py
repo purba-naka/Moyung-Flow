@@ -31,6 +31,7 @@ from openai import APITimeoutError
 from moyung_flow import builder, factual, loader, mlprep, multisource, router, telemetry
 from moyung_flow.breaker import Breaker
 from moyung_flow.evidence import Evidence
+from moyung_flow.notes import for_model
 from moyung_flow.proposals import Staged
 from moyung_flow.routing import (
     BUILD_DENY,
@@ -1122,7 +1123,12 @@ class Agent:
         parse_error)` checks it against the evidence and acts: ("done", None) when `out` is
         final, ("other", None) to hand the request to the normal loop (returns None),
         ("stop", text) to fail, or ("retry", (reason, detail)) to ask for one correction."""
-        convo = [{"role": "system", "content": prompt}, {"role": "user", "content": payload}]
+        # The person's notes guide what is built. The other roles only judge evidence.
+        notes = for_model(self.tools) if role == "orchestrator" else ""
+        convo = [
+            {"role": "system", "content": prompt + notes},
+            {"role": "user", "content": payload},
+        ]
         tag = role
         for attempt in range(2):
             if self._cancelled():
@@ -2265,7 +2271,8 @@ class Agent:
         self, system: str, messages: list[dict], tools: dict[str, Callable], tag: str
     ) -> Turn:
         out = Turn()
-        convo = [{"role": "system", "content": system}, *messages]
+        notes = for_model(self.tools)
+        convo = [{"role": "system", "content": system + notes}, *messages]
         plan = self._plan if tag == "orchestrator" else self._plan.delegated(messages[0]["content"])
         if tag == "orchestrator" and plan.route == "orchestrator" and self._routes:
             routed = self._route(out, plan, tools)
@@ -2305,6 +2312,7 @@ class Agent:
             convo[0]["content"] = SUB_PROMPT.format(
                 role=plan.route, guidance=ROLE_GUIDANCE[plan.route]
             )
+            convo[0]["content"] += notes
             if plan.file_id:
                 convo[0]["content"] += (
                     f"\n{plan.file_id} is a registered file ID, not a cell address. "

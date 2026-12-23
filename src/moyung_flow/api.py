@@ -32,7 +32,17 @@ from moyung.tools import _ERRORS as MOYUNG_TOOL_ERRORS
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
-from moyung_flow import explore, host, outputs, pools, repair, tables, telemetry
+from moyung_flow import (
+    explore,
+    host,
+    notes,
+    outputs,
+    pools,
+    questions,
+    repair,
+    tables,
+    telemetry,
+)
 from moyung_flow.agent import NEVER_FOR_MODELS, SUBAGENT_TOOLS, Agent
 from moyung_flow.breaker import Breaker
 from moyung_flow.cache import _stat
@@ -616,6 +626,17 @@ def create_app(
     def knowledge(job_id: JobId) -> dict:
         tools(job_id)
         return Job.open(job_id, ws.store).state.knowledge.model_dump(mode="json")
+
+    @app.get("/api/jobs/{job_id}/knowledge/notes")
+    def knowledge_notes(job_id: JobId) -> dict:
+        """The very text the co-pilot gets with every message, and what did not fit."""
+        tools(job_id)
+        return notes.compose(Job.open(job_id, ws.store).state.knowledge)
+
+    @app.get("/api/jobs/{job_id}/knowledge/questions")
+    @pools.heavy
+    def knowledge_questions(job_id: JobId) -> list[dict]:
+        return host_call(questions.find, tools(job_id), ws.cache.profiles)
 
     @app.patch("/api/jobs/{job_id}/knowledge")
     def patch_knowledge(job_id: JobId, body: KnowledgePatch) -> dict:
