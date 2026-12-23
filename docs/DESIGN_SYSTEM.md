@@ -67,7 +67,12 @@ One family, IBM Plex, bundled locally (`fonts.css`, 80 KB of an 88 KB budget).
 | `text-body` | 14 | body, data |
 | `text-sm` | 15 | emphasis |
 | `text-title` | 17 | panel titles, figures |
-| `text-xl` / `text-2xl` | 20 / 24 | page title / leading figure |
+| `text-xl` / `text-2xl` | 20 / 24 | title of a run / page title, leading figure |
+
+Sizes are for a laptop. They are written in rem, and the size of `html` is the scale of the whole
+interface (`tokens.css`): 16px, 17px from 1800px of window width, 18.5px from 2300px. Never write a text,
+control or column size in px; a script that needs one multiplies by `uiScale()` (`uiStyle.ts`). Only the
+canvas nodes stay in px: there the zoom does it, and the opening zoom follows `uiScale()`.
 
 Nothing is smaller than 13px. Hierarchy comes from size and weight, never capitals. Copy is
 Indonesian, sentence case. Truncated values keep the full text in `title` or a detail view.
@@ -82,8 +87,8 @@ Indonesian, sentence case. Truncated values keep the full text in `title` or a d
 | Mode | `--control-h` | `--row-h` |
 |---|---|---|
 | Ringkas | 28px | 28px |
-| Standar | 30px | 32px |
-| Lega | 34px | 40px |
+| Standar | 32px | 32px |
+| Lega | 36px | 40px |
 
 Buttons with `size="md"` / `icon-md` and the data grid follow these. The canvas detail toggle is
 separate (`flow-density`).
@@ -118,7 +123,8 @@ Jalankan     |                                                             Alur 
 Kirim        | Alur: data panel under the canvas
 ```
 
-* **Rail** (`components/shell/Rail.tsx`): the seven project pages as words, grouped by stage of work.
+* **Rail** (`components/shell/Rail.tsx`): the seven project pages as words, grouped by stage of work,
+  184px wide with 36px lines of 15px text (all scaled as in section 3).
   Collapses to icons, starts collapsed under 1100px, and remembers the choice.
 * **Top line** (`TopLine.tsx`): part of the layout, never floating. A page puts its actions there with
   `<TopActions>` (`shell/slot.ts`). Eksekusi leaves the last-run text out, since the page opens with it.

@@ -330,7 +330,7 @@ function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; on
         {!s.nodes?.length && <p className="m-0 text-caption text-t3">Ringkasan eksekusi ini tidak menyimpan baris per tabel, hanya output.</p>}
         <RunLedger ledger={ledger} timed={false} />
       </div>
-      <div className="flex max-w-[720px] flex-col gap-2 px-6 py-6">
+      <div className="flex max-w-[45rem] flex-col gap-2 px-6 py-6">
         {s.files && Object.keys(s.files).length > 0 && (
           <>
             <h2 className={OVERLINE}>File input</h2>

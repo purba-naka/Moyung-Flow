@@ -72,7 +72,7 @@ export function Toaster() {
   useEffect(() => { setToastSink(setMsg); return () => setToastSink(null) }, [])
   // Live regions stay mounted so screen readers announce text inserted into them; the region
   // itself is the positioned box, so it is visible (non-zero) exactly when it holds a message.
-  const region = 'fixed bottom-4 left-1/2 z-50 w-max max-w-[min(720px,90vw)] -translate-x-1/2'
+  const region = 'fixed bottom-4 left-1/2 z-50 w-max max-w-[min(45rem,90vw)] -translate-x-1/2'
   return (
     <>
       <div role="alert" aria-atomic="true" className={region}>

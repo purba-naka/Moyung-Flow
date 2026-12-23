@@ -22,7 +22,7 @@ export function SendPanel(p: Props) {
   const [editing, setEditing] = useState(false)
   return (
     <div className="@container min-h-0 flex-1 overflow-auto">
-      <div className="page-in px-4 py-5 sm:px-6 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_340px] @min-[1000px]:items-start @min-[1000px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
+      <div className="page-in px-4 py-5 sm:px-8 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_21.25rem] @min-[1000px]:items-start @min-[1000px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_27.5rem]">
         <section aria-label={`Kirim ${out.name} ke database`} className="min-w-0">
           {!outputs[out.name] ? <p className="m-0 text-body text-t2">{out.name} sudah tidak ada di pipeline v{job.spec_version}, jadi tidak bisa dikirim. Anda tetap bisa mengunduhnya.</p>
             : !target || editing ? <TargetForm job={job} out={out} current={outputs[out.name]} onCancel={target ? () => setEditing(false) : undefined} onDone={() => { setEditing(false); p.reload() }} />

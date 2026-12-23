@@ -10,7 +10,7 @@ import { splitColumn } from '../../nodeSummary'
 import { Callout, Status } from '../../ui'
 import { Tabs } from '@/components/TabRow'
 import { useLeaving } from '@/components/useLeaving'
-import { OVERLINE } from '../../uiStyle'
+import { OVERLINE, uiScale } from '../../uiStyle'
 import { CATEGORY_LABEL, type FlowNodeCategory, type FlowNodeType } from '../FlowNode'
 import { typeMark } from '../FlowNode/typeMark'
 import { Fact, Facts } from '../inspector/Facts'
@@ -54,9 +54,9 @@ type Props = {
 }
 
 const MIN_H = 140
-const DEFAULT_H = 248
+const defaultH = () => Math.round(264 * uiScale())
 /** Its title row alone; a number, so the height can move between open and closed. */
-const HEAD_H = 40
+const headH = () => 40 * uiScale()
 const maxH = () => Math.max(MIN_H, Math.round(window.innerHeight * 0.7))
 
 /**
@@ -68,7 +68,7 @@ export function DataDock(p: Props) {
   const narrow = useNarrow()
   const [stored, setStored] = useStoredFlag(narrow ? 'flow-dock:m' : 'flow-dock')
   const open = stored ?? !narrow
-  const [height, setHeight] = useStoredNumber('flow-dock-h', DEFAULT_H)
+  const [height, setHeight] = useStoredNumber('flow-dock-h', defaultH())
   const [drag, setDrag] = useState<number | null>(null)
   const leaving = useLeaving(open)
   const [view, setView] = useState<View>('data')
@@ -91,14 +91,14 @@ export function DataDock(p: Props) {
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'ArrowUp') setHeight(clamp(h + 20))
     else if (e.key === 'ArrowDown') setHeight(clamp(h - 20))
-    else if (e.key === 'Home') setHeight(DEFAULT_H)
+    else if (e.key === 'Home') setHeight(defaultH())
   }
 
   return (
-    <section aria-label="Panel data" className={cn('paper relative mx-3 mb-3 flex flex-none flex-col', drag == null && 'transition-[height] duration-240 ease-[var(--curve)]')} style={{ height: open ? h : narrow ? 'auto' : HEAD_H }}>
+    <section aria-label="Panel data" className={cn('paper relative mx-3 mb-3 flex flex-none flex-col', drag == null && 'transition-[height] duration-240 ease-[var(--curve)]')} style={{ height: open ? h : narrow ? 'auto' : headH() }}>
       {open && !narrow && (
         <div role="separator" aria-orientation="horizontal" aria-label="Ubah tinggi panel data" aria-valuenow={h} aria-valuemin={MIN_H} aria-valuemax={maxH()} tabIndex={0}
-          onPointerDown={onPointerDown} onKeyDown={onKeyDown} onDoubleClick={() => setHeight(DEFAULT_H)} title="Seret untuk mengubah tinggi; klik dua kali untuk mengembalikan"
+          onPointerDown={onPointerDown} onKeyDown={onKeyDown} onDoubleClick={() => setHeight(defaultH())} title="Seret untuk mengubah tinggi; klik dua kali untuk mengembalikan"
           className="absolute inset-x-0 top-0 z-10 h-1.5 cursor-row-resize hover:bg-link/40 focus-visible:bg-link/60 focus-visible:outline-none" />
       )}
       <div className="flex min-h-10 flex-none items-center gap-3 pr-1.5 pl-4">
@@ -204,7 +204,7 @@ function Columns({ node, report, preview }: Props & { node: ApiNode }) {
   const shown = all ? schema : schema.slice(0, PREVIEW_COLS)
   return (
     <div className="p-4">
-      <ul aria-label="Kolom tabel" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-6 p-0">
+      <ul aria-label="Kolom tabel" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(13.75rem,1fr))] gap-x-6 p-0">
         {shown.map((s) => {
           const [n, t] = splitColumn(s)
           return (

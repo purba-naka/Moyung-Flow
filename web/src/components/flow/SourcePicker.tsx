@@ -17,7 +17,7 @@ export function SourcePicker({ job, onAdd, children }: { job: Job; onAdd: Add; c
   return (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); setBook(null) }}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align="start" collisionPadding={12} aria-label="Tambah sumber" className="max-h-[min(420px,var(--radix-popover-content-available-height))] w-[min(340px,calc(100vw-24px))] overflow-auto p-1.5">
+      <PopoverContent align="start" collisionPadding={12} aria-label="Tambah sumber" className="max-h-[min(26.25rem,var(--radix-popover-content-available-height))] w-[min(21.25rem,calc(100vw-24px))] overflow-auto p-1.5">
         {book ? <Tables jobId={job.id} {...book} onAdd={add} /> : files.length ? (
           <>
             <div className="px-2 pt-1.5 pb-1 text-caption font-medium text-t3">Mulai dari file</div>

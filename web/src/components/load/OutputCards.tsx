@@ -24,13 +24,13 @@ function stateLine(i: Item): { text: string; tone?: string; icon?: LucideIcon } 
 /** Every output with its size and where it stands; the chosen one is shown below. */
 export function OutputCards({ items, chosen, onChoose }: { items: Item[]; chosen?: string; onChoose: (name: string) => void }) {
   return (
-    <div role="group" aria-label="Pilih hasil" className="page-in mt-3 grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-2 max-md:-mx-4 max-md:flex max-md:overflow-x-auto max-md:px-4 max-md:pb-1">
+    <div role="group" aria-label="Pilih hasil" className="page-in mt-3 grid grid-cols-[repeat(auto-fit,minmax(16.25rem,1fr))] gap-2 max-md:-mx-4 max-md:flex max-md:overflow-x-auto max-md:px-4 max-md:pb-1">
       {items.map((i) => {
         const on = i.name === chosen
         const { text, tone, icon: Icon } = stateLine(i)
         return (
           <button key={i.name} type="button" aria-pressed={on} onClick={() => onChoose(i.name)}
-            className={cn('paper min-w-0 cursor-pointer border-[1.5px] px-3.5 py-2 text-left text-body transition-colors duration-200 max-md:flex-[1_0_260px]',
+            className={cn('paper min-w-0 cursor-pointer border-[1.5px] px-3.5 py-2 text-left text-body transition-colors duration-200 max-md:flex-[1_0_16.25rem]',
               on ? 'border-t3' : 'border-transparent bg-surface/55 shadow-none hover:bg-surface')}>
             <span className="flex flex-wrap items-baseline gap-x-3">
               <span className="min-w-0 flex-1 truncate font-bold text-t1" title={i.name}>{i.name}</span>

@@ -58,15 +58,16 @@
   --node-bg: #1d1d1b;
   --node-bg-hover: #242421;
 
-  /* Type scale (px): 13 caption · 14 body · 15 emphasis · 17 title · 20 page title.
-     Nothing in the interface is smaller than 13px; --fs-micro stays only as a name. */
-  --fs-micro: 13px;
-  --fs-meta: 13px;
-  --fs-body: 14px;
-  --fs-title: 17px;
+  /* Type scale on a laptop (px): 13 caption · 14 body · 15 emphasis · 17 title · 20 page title.
+     Nothing in the interface is smaller than 13px; --fs-micro stays only as a name.
+     Sizes are in rem so the whole interface grows on a wide screen (see html below). */
+  --fs-micro: 0.8125rem;
+  --fs-meta: 0.8125rem;
+  --fs-body: 0.875rem;
+  --fs-title: 1.0625rem;
 
-  --icon: 16px;
-  --icon-sm: 14px;
+  --icon: 1rem;
+  --icon-sm: 0.875rem;
 
   --sans: 'IBM Plex Sans Variable', 'IBM Plex Sans', system-ui, sans-serif;
   --narrow: 'IBM Plex Sans Condensed', 'IBM Plex Sans Variable', system-ui, sans-serif;
@@ -89,8 +90,8 @@
   --status-h: 26px;
 
   /* Density (html[data-density]) */
-  --row-h: 32px;
-  --control-h: 30px;
+  --row-h: 2rem;
+  --control-h: 2rem;
 
   /* Movement: quick for a control, slower for something that moves or unfolds. Both slow down gently. */
   --curve: cubic-bezier(0.22, 0.8, 0.3, 1);
@@ -147,21 +148,24 @@
 }
 
 :root[data-density='compact'] {
-  --row-h: 28px;
-  --control-h: 28px;
+  --row-h: 1.75rem;
+  --control-h: 1.75rem;
 }
 :root[data-density='comfortable'] {
-  --row-h: 40px;
-  --control-h: 34px;
+  --row-h: 2.5rem;
+  --control-h: 2.25rem;
 }
 
 /* Smooth theme switch without animating every hover transition on load. */
 :root.theme-anim, :root.theme-anim * { transition: background-color 250ms ease, border-color 250ms ease, color 250ms ease !important; }
 
 /* Element-level resets live in a layer so Tailwind utilities (also layered, later) can override them.
-   Font size is set on body, not :root, so Tailwind's rem scale stays at 16px. */
+   Text size is set on body; the size of html is the scale of everything: 16px on a laptop, larger on
+   a wide screen, where the same pixels would look small. uiScale() gives scripts the same number. */
 @layer base {
   * { box-sizing: border-box; }
+  @media (width >= 1800px) { html { font-size: 17px; } }
+  @media (width >= 2300px) { html { font-size: 18.5px; } }
   html, body, #root { height: 100%; margin: 0; }
   body { overflow: hidden; font-family: var(--sans); font-size: var(--fs-body); line-height: 1.45; color: var(--t1); background: var(--canvas); }
   a { color: var(--link); text-decoration: none; }

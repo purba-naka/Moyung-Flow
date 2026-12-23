@@ -33,7 +33,7 @@ import { OperationPicker, type PickAt } from '../components/flow/OperationPicker
 import { RunRequestBanner } from '../components/flow/RunRequestBanner'
 import { SourcePicker } from '../components/flow/SourcePicker'
 import { StepList } from '../components/flow/StepList'
-import { FIT_ALL, boxOfNode, openingView, panInto } from '../components/flow/fitView'
+import { fitAll, boxOfNode, openingView, panInto } from '../components/flow/fitView'
 import { useCanvasGraph, type PlacedNode } from '../components/flow/useCanvasGraph'
 import { useDraftCanvas } from '../components/flow/useDraftCanvas'
 import { TopActions } from '../components/shell/slot'
@@ -431,7 +431,7 @@ function RunButton({ job, reload, blockers: gates, shortcut }: { job: JobCtx['jo
 /** Canvas shortcuts (never while typing or in a dialog, see useKey): F fit, + / - zoom. */
 function CanvasKeys() {
   const rf = useReactFlow()
-  useKey('f', useCallback(() => { void rf.fitView({ ...FIT_ALL, duration: 200 }) }, [rf]))
+  useKey('f', useCallback(() => { void rf.fitView({ ...fitAll(), duration: 200 }) }, [rf]))
   useKey('+', useCallback(() => { void rf.zoomIn({ duration: 150 }) }, [rf]))
   useKey('=', useCallback(() => { void rf.zoomIn({ duration: 150 }) }, [rf]))
   useKey('-', useCallback(() => { void rf.zoomOut({ duration: 150 }) }, [rf]))

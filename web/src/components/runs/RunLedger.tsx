@@ -136,7 +136,7 @@ export function RunLedger({ ledger: l, onOpen, timed = true }: { ledger: Ledger;
         <Group title="Ditulis" rows={l.written} {...rest} />
         {l.loose.length > 0 && <Group title="Pemeriksaan lain" rows={[]} {...rest}>{l.loose.map((c) => <CheckLine key={c.name} c={c} onOpen={onOpen} />)}</Group>}
         <tfoot>
-          <tr className="border-t border-border-strong font-bold text-t1">
+          <tr className="border-t border-border-strong font-bold text-t1 [&>td]:py-2.5">
             <td className="py-2.5 pr-3 pl-3">Total</td>
             <td className={WIDE} />
             <td className={cn(NUM, ROOMY)}>{fmtNum(sum(l.read))}<span className="block text-caption font-normal text-t3">dibaca</span></td>

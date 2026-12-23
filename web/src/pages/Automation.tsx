@@ -35,7 +35,7 @@ export function AutomationPage({ job, gates, reload }: JobCtx) {
       <div className="page-in px-4 pt-6 pb-10 sm:px-8">
         <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight text-t1">Otomasi</h1>
         <p className="m-0 mt-0.5 mb-4 text-body text-t2">Taruh file baru di satu folder, dan proyek ini mengambilnya sendiri.</p>
-        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_340px] @min-[1200px]:items-start @min-[1200px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
+        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_21.25rem] @min-[1200px]:items-start @min-[1200px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_27.5rem]">
           <div className="min-w-0">
             {error ? <ErrorBox error={error} onRetry={() => { settings.reload(); roles.reload() }} />
               : !settings.data || !roles.data ? <Loading />

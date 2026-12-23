@@ -8,7 +8,7 @@ export const share = (n: number, of: number) => { const p = pct(n, of); return n
 
 /** Small picture under a column name: bars for numbers and dates, the biggest groups for text, and how much is empty. */
 export function ColumnShape({ profile: c }: { profile?: ColumnProfile & { rows?: number } }) {
-  if (!c) return <span className="block h-[42px]" aria-hidden />
+  if (!c) return <span className="block h-[2.625rem]" aria-hidden />
   const rows = c.rows ?? 0
   const filled = rows - c.null
   const top = c.top ?? []

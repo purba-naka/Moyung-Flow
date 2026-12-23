@@ -48,11 +48,11 @@ export function ApprovalsPage(ctx: JobCtx) {
 
   return (
     <div className="@container min-h-0 min-w-0 flex-1 overflow-auto">
-      <div className="page-in max-w-[2280px] px-4 pt-6 pb-10 sm:px-8">
+      <div className="page-in max-w-[142.5rem] px-4 pt-6 pb-10 sm:px-8">
         <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight text-t1">Persetujuan</h1>
         <p className="m-0 mt-0.5 mb-4 text-body text-t2" aria-live="polite">{n ? `${n} keputusan menunggu Anda` : 'Semua sudah diputuskan'}</p>
 
-        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_300px] @min-[1700px]:grid-cols-[minmax(0,1fr)_380px] @min-[1200px]:items-start @min-[1200px]:gap-x-8">
+        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_18.75rem] @min-[1700px]:grid-cols-[minmax(0,1fr)_23.75rem] @min-[1200px]:items-start @min-[1200px]:gap-x-8">
         <div ref={list} tabIndex={-1} className="flex min-w-0 flex-col gap-2.5 outline-none">
           {n === 0 && (
             <section className="paper px-4 py-5 sm:px-5">

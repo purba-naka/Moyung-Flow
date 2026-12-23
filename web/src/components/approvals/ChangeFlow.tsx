@@ -2,9 +2,10 @@ import dagre from '@dagrejs/dagre'
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/utils'
 import type { ChangeGraph } from '@/specChanges'
+import { uiScale } from '@/uiStyle'
 import { CHANGE, kindLabel } from './change'
 
-const MIN_W = 150, MAX_W = 300, LINE = 46, TWO_LINES = 64, PAD = 2, GAP = 28
+const PAD = 2, GAP = 28
 
 function place({ nodes, edges }: ChangeGraph, W: number, H: number) {
   const g = new dagre.graphlib.Graph()
@@ -20,6 +21,8 @@ function place({ nodes, edges }: ChangeGraph, W: number, H: number) {
 
 /** Where the changes sit in the pipeline: the changed parts and what is right next to them. */
 export default function ChangeFlow({ graph, compared }: { graph: ChangeGraph; compared: boolean }) {
+  // Box sizes follow the text, which is larger on a wide screen.
+  const k = uiScale(), MIN_W = 150 * k, MAX_W = 300 * k, LINE = 46 * k, TWO_LINES = 64 * k
   const box = useRef<HTMLDivElement>(null)
   const [room, setRoom] = useState(0)
   useLayoutEffect(() => {
@@ -30,9 +33,9 @@ export default function ChangeFlow({ graph, compared }: { graph: ChangeGraph; co
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const columns = useMemo(() => place(graph, MIN_W, LINE).columns, [graph])
+  const columns = useMemo(() => place(graph, MIN_W, LINE).columns, [graph, MIN_W, LINE])
   // Boxes grow until the longest name fits, but never past the room there is; then names take a second line.
-  const wanted = Math.min(MAX_W, Math.max(...graph.nodes.map((n) => n.name.length)) * 9 + 46)
+  const wanted = Math.min(MAX_W, Math.max(...graph.nodes.map((n) => n.name.length)) * 9 * k + LINE)
   const W = Math.max(MIN_W, Math.min(wanted, Math.floor((room - 2 * PAD - (columns - 1) * GAP) / columns) || 0))
   const H = W < wanted ? TWO_LINES : LINE
   const { at, w, h } = useMemo(() => place(graph, W, H), [graph, W, H])

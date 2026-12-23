@@ -6,7 +6,7 @@ import { cn } from '@/utils'
 import { useNarrow, useStoredFlag, useStoredNumber } from '../lib'
 import { useLeaving } from './useLeaving'
 import { PanelHeader } from '../ui'
-import { SIDE_PX } from '../uiStyle'
+import { SIDE_PX, uiScale } from '../uiStyle'
 
 export type SideBarCtx = { close: () => void }
 
@@ -70,7 +70,8 @@ export function SideBar({
     return () => window.removeEventListener('keydown', h)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [narrow, open])
-  const [storedWidth, setWidth] = useStoredNumber(`side-w:${id}`, SIDE_PX[defaultWidth])
+  const normal = Math.round(SIDE_PX[defaultWidth] * uiScale())
+  const [storedWidth, setWidth] = useStoredNumber(`side-w:${id}`, normal)
   const [drag, setDrag] = useState<number | null>(null)
   const width = drag ?? storedWidth
   const dragging = useRef(false)
@@ -104,7 +105,7 @@ export function SideBar({
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (e.key === 'ArrowLeft') resize(width - sign * STEP)
     else if (e.key === 'ArrowRight') resize(width + sign * STEP)
-    else if (e.key === 'Home') resize(SIDE_PX[defaultWidth])
+    else if (e.key === 'Home') resize(normal)
   }
 
   const leaving = useLeaving(open) && controlled !== undefined
@@ -139,7 +140,7 @@ export function SideBar({
       <div className={cn('relative flex flex-none flex-col', controlled === undefined && 'w-11 items-center gap-2 py-3 max-md:w-12', className)}>
         <aside
           inert={leaving} aria-hidden={leaving || undefined}
-          className={cn('absolute inset-y-0 z-30 flex w-[min(420px,calc(100vw-24px))] flex-col overflow-hidden bg-surface shadow-[var(--shadow-pop)]',
+          className={cn('absolute inset-y-0 z-30 flex w-[min(26.25rem,calc(100vw-24px))] flex-col overflow-hidden bg-surface shadow-[var(--shadow-pop)]',
             side === 'left' ? 'page-in left-0 rounded-r-2xl' : ['right-0 rounded-l-2xl', leaving ? 'panel-out' : 'panel-in'])}
           aria-label={ariaLabel ?? label}
         >
@@ -169,7 +170,7 @@ export function SideBar({
         title="Seret untuk mengubah lebar; klik dua kali untuk mengembalikan"
         onPointerDown={onPointerDown}
         onKeyDown={onKeyDown}
-        onDoubleClick={() => resize(SIDE_PX[defaultWidth])}
+        onDoubleClick={() => resize(normal)}
         className={cn(
           'absolute inset-y-0 z-10 w-1.5 cursor-col-resize hover:bg-link/40 focus-visible:bg-link/60 focus-visible:outline-none',
           side === 'left' ? 'right-0' : 'left-0',

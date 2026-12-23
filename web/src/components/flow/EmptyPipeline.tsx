@@ -15,7 +15,7 @@ export function EmptyPipeline({ job, onSource, onUpload, onCopilot, onJson }: { 
   const done = files > 0 ? 1 : 0
   return (
     <div className="flex h-full items-center justify-center overflow-auto p-6">
-      <section className="w-full max-w-[520px]" aria-labelledby="empty-pipeline-title">
+      <section className="w-full max-w-[32.5rem]" aria-labelledby="empty-pipeline-title">
         <h2 id="empty-pipeline-title" className="m-0 text-lg font-semibold text-t1">Bangun pipeline pertama Anda</h2>
         <p className="mt-1 mb-4 text-body text-t2">
           {files > 0 ? `${files} file sudah diunggah. Susun langkah pertama secara manual atau dengan bantuan Co-pilot.` : 'Proyek ini belum punya data. Mulai dengan mengunggah file sumber.'}

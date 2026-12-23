@@ -100,7 +100,7 @@ export function ProjectsPage() {
 
 function FirstProject({ onCreate }: { onCreate: () => void }) {
   return (
-    <section className="max-w-[560px] paper p-6" aria-labelledby="first-project">
+    <section className="max-w-[35rem] paper p-6" aria-labelledby="first-project">
       <h2 id="first-project" className="m-0 text-title font-bold text-t1">Mulai proyek data pertama Anda</h2>
       <p className="m-0 mt-1.5 text-body text-t2">Unggah file Excel atau CSV, susun langkahnya, dan periksa hasilnya dalam satu tempat.</p>
       <Button size="md" className="mt-5" onClick={onCreate}><Plus />Buat proyek</Button>
@@ -230,7 +230,7 @@ function NewProject({ onDone }: { onDone: (id?: string) => void }) {
         <Input id="np-id" value={id} placeholder="penjualan-2026" required pattern="[a-z0-9-]+" aria-invalid={!!shownIdErr || undefined}
           onChange={(e) => { idTouched.current = true; setId(e.target.value.toLowerCase()); setErr('') }} />
       </Field>
-      <div className="flex gap-2 sm:pt-[22px]">
+      <div className="flex gap-2 sm:pt-[1.375rem]">
         <Button size="md" type="submit" disabled={busy}>{busy ? 'Membuat...' : 'Buat proyek'}</Button>
         <Button size="md" variant="ghost" type="button" onClick={() => onDone()} disabled={busy}>Batal</Button>
       </div>

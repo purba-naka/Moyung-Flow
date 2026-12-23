@@ -3,16 +3,16 @@ import { LayoutGrid, Map as MapIcon, Maximize, Minus, Plus, Rows3 } from 'lucide
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/tip'
 import type { FlowNodeDensity } from '../FlowNode'
-import { FIT_ALL } from './fitView'
+import { fitAll } from './fitView'
 
 export function CanvasBar({ minimap, onMinimap, dirty, onAutoLayout, density, onDensity }: { minimap: boolean; onMinimap: () => void; dirty: boolean; onAutoLayout: () => void; density: FlowNodeDensity; onDensity: () => void }) {
   const rf = useReactFlow()
   const { zoom } = useViewport()
-  const fit = () => rf.fitView({ ...FIT_ALL, duration: 250 })
+  const fit = () => rf.fitView({ ...fitAll(), duration: 250 })
   return (
     <div className="flex items-center gap-0.5 paper p-1 max-md:flex-wrap" role="toolbar" aria-label="Kontrol kanvas">
       <Tip content="Perkecil" side="top"><Button variant="ghost" size="icon-md" className="text-t2" onClick={() => rf.zoomOut({ duration: 150 })} aria-label="Perkecil"><Minus /></Button></Tip>
-      <span className="min-w-[38px] text-center text-caption tabular-nums text-t3" aria-live="polite">{Math.round(zoom * 100)}%</span>
+      <span className="min-w-[2.375rem] text-center text-caption tabular-nums text-t3" aria-live="polite">{Math.round(zoom * 100)}%</span>
       <Tip content="Perbesar" side="top"><Button variant="ghost" size="icon-md" className="text-t2" onClick={() => rf.zoomIn({ duration: 150 })} aria-label="Perbesar"><Plus /></Button></Tip>
       <Tip content="Muat semua node di layar" side="top"><Button variant="ghost" size="icon-md" className="text-t2" onClick={fit} aria-label="Muat semua"><Maximize /></Button></Tip>
       <span className="mx-1 h-4 w-px bg-border" aria-hidden />

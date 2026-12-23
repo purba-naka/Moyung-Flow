@@ -272,8 +272,8 @@ function ProcessPanel({ trace, tokens }: { trace: TraceItem[]; tokens?: number }
           const I = toolIcon(t.tool)
           return (
             <div key={k} className="relative flex gap-2.5 pb-2 tabular-nums last:pb-0" title={t.args || undefined}>
-              {k < trace.length - 1 && <span className="absolute top-5 bottom-0 left-[9px] w-px bg-border" aria-hidden />}
-              <span className="relative grid size-[19px] flex-none place-items-center rounded-full border bg-surface text-t2" aria-hidden><I className="size-2.5" /></span>
+              {k < trace.length - 1 && <span className="absolute top-5 bottom-0 left-[0.5625rem] w-px bg-border" aria-hidden />}
+              <span className="relative grid size-[1.1875rem] flex-none place-items-center rounded-full border bg-surface text-t2" aria-hidden><I className="size-2.5" /></span>
               <div className="min-w-0 truncate pt-px"><span className={t.agent.startsWith('sub:') ? 'text-agent' : ''}>{t.agent}</span> · {t.tool} · <span className="text-t3">{t.result.split('\n')[0].slice(0, 80)}</span></div>
             </div>
           )
@@ -483,7 +483,7 @@ export function Copilot({ ctx, seed, report, onClearNode, onSelectNode }: Props)
           <ContextChips job={job} selected={selected} onClearNode={onClearNode} />
           <Textarea
             ref={input}
-            className="max-h-48 min-h-[44px] resize-none border-0 bg-transparent p-0.5 text-body shadow-none [field-sizing:content] focus-visible:ring-0 dark:bg-transparent"
+            className="max-h-48 min-h-[2.75rem] resize-none border-0 bg-transparent p-0.5 text-body shadow-none [field-sizing:content] focus-visible:ring-0 dark:bg-transparent"
             rows={2}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}

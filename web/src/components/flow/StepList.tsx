@@ -38,7 +38,7 @@ export function StepList({ nodes, edges, selected, onPick, children }: { nodes: 
           return (
             <li key={n.id} className="border-t first:border-t-0">
               <button type="button" onClick={() => onPick(n.id)} aria-current={n.id === selected ? 'true' : undefined}
-                className={cn('grid w-full cursor-pointer grid-cols-[24px_24px_minmax(0,1fr)_auto] items-center gap-x-3 border-0 bg-transparent px-3 py-2 text-left text-body hover:bg-raised md:min-h-10 md:grid-cols-[24px_24px_minmax(140px,1.2fr)_minmax(160px,2fr)_minmax(110px,1fr)_150px_180px] md:py-1',
+                className={cn('grid w-full cursor-pointer grid-cols-[1.5rem_1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 border-0 bg-transparent px-3 py-2 text-left text-body hover:bg-raised md:min-h-10 md:grid-cols-[1.5rem_1.5rem_minmax(8.75rem,1.2fr)_minmax(10rem,2fr)_minmax(6.875rem,1fr)_9.375rem_11.25rem] md:py-1',
                   bad && 'bg-error/[0.07]', n.id === selected && 'bg-link/10')}>
                 <span className="text-right text-caption text-t3 tabular-nums">{i + 1}</span>
                 <KindMark category={cat} kind={d.subkind} />

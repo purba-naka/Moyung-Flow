@@ -68,7 +68,7 @@ export function NodeSearch({ nodes, onPick }: { nodes: FlowNodeType[]; onPick: (
     else if (e.key === 'Enter' && shown[active]) { e.preventDefault(); pick(shown[active]) }
   }
   return (
-    <div className="w-[min(360px,calc(100vw-32px))] overflow-hidden paper shadow-[var(--shadow-pop)]" role="search" aria-label="Cari node">
+    <div className="w-[min(22.5rem,calc(100vw-32px))] overflow-hidden paper shadow-[var(--shadow-pop)]" role="search" aria-label="Cari node">
       <div className="flex items-center gap-2 border-b px-2.5">
         <Search className="size-4 text-t3" aria-hidden />
         <input

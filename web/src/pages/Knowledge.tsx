@@ -81,7 +81,7 @@ function Briefing({ job, loaded }: { job: JobCtx['job']; loaded: Knowledge }) {
 
   return (
     <div className="@container min-h-0 min-w-0 flex-1 overflow-auto">
-      <div className="page-in max-w-[2280px] px-4 pt-6 pb-10 sm:px-8">
+      <div className="page-in max-w-[142.5rem] px-4 pt-6 pb-10 sm:px-8">
         <header className="mb-4 flex flex-wrap items-end gap-x-6 gap-y-2">
           <div className="min-w-0 flex-1 basis-80">
             <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight text-t1">Pengetahuan</h1>
@@ -89,7 +89,7 @@ function Briefing({ job, loaded }: { job: JobCtx['job']; loaded: Knowledge }) {
           </div>
         </header>
 
-        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_340px] @min-[1200px]:items-start @min-[1200px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
+        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_21.25rem] @min-[1200px]:items-start @min-[1200px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_27.5rem]">
           <div className="min-w-0 paper">
             <Questions list={questions} onAnswer={answer} onSkip={skip} />
             <Part title="Tentang proyek" hint="Untuk apa datanya, siapa yang memakai hasilnya.">
@@ -101,7 +101,7 @@ function Briefing({ job, loaded }: { job: JobCtx['job']; loaded: Knowledge }) {
                 {find ? (
                   <Found list={glossary.filter((g) => g.join(' ').toLowerCase().includes(find))} onClear={() => setQ('')} />
                 ) : (
-                  <Rows value={glossary} width={2} noun="istilah" addLabel="Tambah istilah" className="sm:grid-cols-[minmax(110px,0.5fr)_minmax(0,1fr)]" onPending={notify.glossary}
+                  <Rows value={glossary} width={2} noun="istilah" addLabel="Tambah istilah" className="sm:grid-cols-[minmax(6.875rem,0.5fr)_minmax(0,1fr)]" onPending={notify.glossary}
                     onCommit={(next, what) => save({ glossary: Object.fromEntries(next) }, what)}
                     problem={([term, means = ''], others) => (!term.trim() ? 'Istilahnya belum diisi.' : others.some(([t]) => t.trim().toLowerCase() === term.trim().toLowerCase()) ? `“${term.trim()}” sudah ada.` : !means.trim() ? 'Artinya belum diisi.' : null)}>
                     {({ cells, set }) => (
@@ -114,7 +114,7 @@ function Briefing({ job, loaded }: { job: JobCtx['job']; loaded: Knowledge }) {
                 )}
               </Part>
               <Part title="Aturan" hint="Yang selalu harus diikuti. Satu aturan per baris, sejelas mungkin.">
-                <Rows value={rules} noun="aturan" addLabel="Tambah aturan" className="grid-cols-[20px_minmax(0,1fr)]" onPending={notify.rules}
+                <Rows value={rules} noun="aturan" addLabel="Tambah aturan" className="grid-cols-[1.25rem_minmax(0,1fr)]" onPending={notify.rules}
                   onCommit={(next, what) => save({ rules: next.map(([r]) => r) }, what)}
                   problem={([r], others) => (others.some(([o]) => o.trim().toLowerCase() === r.trim().toLowerCase()) ? 'Aturan ini sudah ada.' : null)}>
                   {({ cells, n, set }) => (
@@ -127,7 +127,7 @@ function Briefing({ job, loaded }: { job: JobCtx['job']; loaded: Knowledge }) {
               </Part>
             </div>
             <Part title="Hasil yang diharapkan" hint="Kolom yang harus ada di hasil akhir. Kosongkan kalau belum tahu.">
-              <Rows value={target} width={2} noun="kolom" addLabel="Tambah kolom" className="grid-cols-[minmax(0,1fr)_minmax(120px,180px)] @min-[1500px]:max-w-[720px]" onPending={notify.target}
+              <Rows value={target} width={2} noun="kolom" addLabel="Tambah kolom" className="grid-cols-[minmax(0,1fr)_minmax(7.5rem,11.25rem)] @min-[1500px]:max-w-[45rem]" onPending={notify.target}
                 onCommit={(next, what) => save({ target_schema: next.length ? Object.fromEntries(next) : null }, what)}
                 problem={([c, t = ''], others) => (!c.trim() ? 'Nama kolomnya belum diisi.' : others.some(([o]) => o.trim() === c.trim()) ? `Kolom “${c.trim()}” sudah ada.` : !t ? 'Pilih jenis isinya.' : null)}>
                 {({ cells, set }) => (
@@ -233,7 +233,7 @@ function Found({ list, onClear }: { list: [string, string][]; onClear: () => voi
   return (
     <div className="px-2">
       {list.length === 0 ? <p className="m-0 text-body text-t2">Tidak ada yang cocok.</p>
-        : <dl className="m-0">{list.map(([t, d]) => <div key={t} className="grid gap-x-4 border-t py-1.5 text-body first:border-t-0 sm:grid-cols-[minmax(110px,0.5fr)_minmax(0,1fr)]"><dt className="font-bold break-words text-t1">{t}</dt><dd className="m-0 break-words text-t1">{d}</dd></div>)}</dl>}
+        : <dl className="m-0">{list.map(([t, d]) => <div key={t} className="grid gap-x-4 border-t py-1.5 text-body first:border-t-0 sm:grid-cols-[minmax(6.875rem,0.5fr)_minmax(0,1fr)]"><dt className="font-bold break-words text-t1">{t}</dt><dd className="m-0 break-words text-t1">{d}</dd></div>)}</dl>}
       <Button variant="link" size="md" className="px-0" onClick={onClear}>Tampilkan semua untuk mengubah</Button>
     </div>
   )

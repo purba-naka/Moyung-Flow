@@ -12,7 +12,8 @@
 .react-flow__handle { width: 1px; height: 1px; min-width: 0; min-height: 0; border: 0; background: transparent; pointer-events: none; }
 
 /* ---------- shared ---------- */
-.fnode { --line: var(--edge); position: relative; display: flex; align-items: flex-start; box-sizing: border-box; cursor: pointer; font-family: var(--sans); color: var(--t1); }
+/* A node is drawn in canvas px (flowLayout.ts), so its text does not follow the page: the zoom of the canvas does that. */
+.fnode { --fs-meta: 13px; --fs-body: 14px; --icon: 16px; --icon-sm: 14px; --line: var(--edge); position: relative; display: flex; align-items: flex-start; box-sizing: border-box; cursor: pointer; font-family: var(--sans); color: var(--t1); }
 .react-flow__node:focus-visible { outline: none; }
 .react-flow__node:focus-visible .fnode { outline: 2px solid var(--link); outline-offset: var(--s1); }
 .fnode.st-dim { opacity: 0.6; }

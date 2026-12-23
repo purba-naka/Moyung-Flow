@@ -37,7 +37,7 @@ export function WorkflowStatus({ job, quiet }: { job: Job; quiet?: boolean }) {
               <CircleAlert className="size-3.5" aria-hidden />Ditolak
             </button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-[min(420px,calc(100vw-24px))] p-3">
+          <PopoverContent align="end" className="w-[min(26.25rem,calc(100vw-24px))] p-3">
             <div role="alert">
               <div className="flex items-center gap-2 text-body font-semibold text-error">Eksekusi terakhir ditolak moyung <span className="tabular-nums text-caption font-normal text-t3">{fmtTime(err.at)}</span></div>
               <pre className="m-0 mt-1.5 max-h-48 overflow-auto font-mono text-xs whitespace-pre-wrap text-t1">{err.text}</pre>

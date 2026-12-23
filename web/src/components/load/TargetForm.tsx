@@ -44,7 +44,7 @@ export function TargetForm({ job, out, current, onCancel, onDone }: Pick<JobCtx,
     })
   }
   return (
-    <form noValidate onSubmit={save} className="max-w-[760px]">
+    <form noValidate onSubmit={save} className="max-w-[47.5rem]">
       <h2 className="m-0 text-title font-bold text-t1">{onCancel ? `Ubah tujuan ${out.name}` : `Ke tabel mana ${out.name} dikirim?`}</h2>
       <p className="m-0 mt-1 text-body text-t2">Tujuan disimpan di pipeline sebagai versi baru, yang perlu disetujui dan dijalankan sebelum bisa dikirim.</p>
       <Field className="mt-4 max-w-sm" label="Nama tabel" htmlFor={`${id}-t`} error={tried ? noTable : undefined}>

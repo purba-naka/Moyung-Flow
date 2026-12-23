@@ -51,7 +51,7 @@ export function Inspector(p: Props) {
         extra={<div className="ml-auto flex items-center gap-0.5"><span ref={setSlot} className={tab === 'copilot' ? 'contents' : 'hidden'} />{p.extra}</div>}
         tabs={[
           ['detail', 'Detail'],
-          ['copilot', <>Co-pilot{p.requests > 0 && <Badge variant="agent" className="h-[18px] px-1.5 text-caption">{p.requests}</Badge>}</>],
+          ['copilot', <>Co-pilot{p.requests > 0 && <Badge variant="agent" className="h-[1.125rem] px-1.5 text-caption">{p.requests}</Badge>}</>],
         ]}
       />
       <div className="min-h-0 flex-1 overflow-auto">

@@ -31,7 +31,7 @@ export function SettingsPage() {
     <div className="@container min-h-0 min-w-0 flex-1 overflow-auto">
       <div className="page-in px-4 pt-6 pb-10 sm:px-8">
         <h1 className="m-0 mb-4 text-2xl leading-tight font-bold tracking-tight text-t1">Pengaturan</h1>
-        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_340px] @min-[1200px]:items-start @min-[1200px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
+        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_21.25rem] @min-[1200px]:items-start @min-[1200px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_27.5rem]">
           <div className="flex min-w-0 flex-col gap-7">
             {(d.problems ?? []).length > 0 && <Problems d={d} />}
             <Group title="Tampilan" hint="Langsung berlaku, hanya di browser ini.">

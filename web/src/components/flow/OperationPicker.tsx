@@ -20,7 +20,7 @@ export function OperationPicker({ at, readers, onPick, onClose }: { at: PickAt |
   return (
     <Popover open={!!at} onOpenChange={(o) => { if (!o) onClose() }}>
       <PopoverAnchor virtualRef={anchor as React.RefObject<Element>} />
-      <PopoverContent align="start" side={narrow ? 'bottom' : 'right'} collisionPadding={12} aria-label="Tambah langkah" className="flex max-h-[min(480px,var(--radix-popover-content-available-height))] w-[min(360px,calc(100vw-24px))] flex-col p-0">
+      <PopoverContent align="start" side={narrow ? 'bottom' : 'right'} collisionPadding={12} aria-label="Tambah langkah" className="flex max-h-[min(30rem,var(--radix-popover-content-available-height))] w-[min(22.5rem,calc(100vw-24px))] flex-col p-0">
         {at && <List key={at.table} table={at.table} readers={readers} onPick={onPick} />}
       </PopoverContent>
     </Popover>
