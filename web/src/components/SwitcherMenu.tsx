@@ -17,7 +17,7 @@ export default function SwitcherMenu({ current, open, onOpenChange, trigger }: {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align="start" sideOffset={6} className="w-80 overflow-hidden border-input p-0 shadow-[var(--shadow-pop)]">
+      <PopoverContent align="start" sideOffset={6} className="w-80 overflow-hidden p-0 shadow-[var(--shadow-pop)]">
         <Command label="Ganti proyek" className="bg-transparent">
           <CommandInput placeholder="Cari proyek..." autoFocus />
           <CommandList>
@@ -31,7 +31,7 @@ export default function SwitcherMenu({ current, open, onOpenChange, trigger }: {
               {(jobs.data ?? []).map((j) => (
                 <CommandItem key={j.id} value={`${j.id} ${j.title}`} onSelect={() => pick(j.id)}>
                   <span className="grid size-5 flex-none place-items-center rounded-control bg-success/20 text-caption font-semibold text-t1">{j.id.slice(0, 1).toUpperCase()}</span>
-                  <span className="font-mono text-xs">{j.id}</span>
+                  <span className="tabular-nums text-xs">{j.id}</span>
                   <span className="flex-1 truncate text-xs text-muted-foreground">{j.title}</span>
                   {j.id === current && <Check className="text-link" />}
                 </CommandItem>

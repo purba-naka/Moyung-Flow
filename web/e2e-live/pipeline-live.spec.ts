@@ -11,19 +11,18 @@ const tab = (page: Page, label: string) =>
 async function approveEverythingInUi(page: Page, request: APIRequestContext, job: string) {
   await tab(page, 'Persetujuan').click()
   await expect(
-    page.getByRole('listbox', { name: 'Item yang menunggu' }).or(page.getByRole('heading', { name: 'Tidak ada yang menunggu' })),
+    page.getByRole('article').first().or(page.getByRole('heading', { name: 'Tidak ada yang menunggu' })),
   ).toBeVisible()
-  const blocking = page.getByRole('option').filter({ hasText: 'menahan run' })
-  for (let i = 0; i < 8 && (await blocking.count()) > 0; i++) {
-    const before = await blocking.count()
-    await blocking.first().click()
-    await page.getByRole('button', { name: /^Setujui / }).first().click()
+  const waiting = async () => (await gates(request, job)).filter((g) => g.blocking && g.blocks === 'run').length
+  // What holds the run comes first, and the first decision is the open one.
+  for (let left = await waiting(); left > 0; left = await waiting()) {
+    await page.getByRole('button', { name: /^Setujui (v\d+|drift:)/ }).first().click()
     const confirm = page.getByRole('alertdialog')
     await confirm.waitFor({ state: 'visible', timeout: 1_500 }).then(
       () => confirm.getByRole('button', { name: /^Setujui/ }).click(),
       () => {},
     )
-    await expect(blocking).toHaveCount(before - 1, { timeout: 10_000 })
+    await expect.poll(waiting, { timeout: 10_000 }).toBe(left - 1)
   }
   await expect.poll(async () => (await gates(request, job)).filter((g) => g.blocking && g.blocks === 'run').length, {
     message: 'no gate still blocks the run after approving in the UI',
@@ -151,7 +150,7 @@ test('a run requested by the model waits for the user and the button only works 
   const t = await lastTurn(request, id)
   expectHealthy(t)
   expect(t.stopped).toBe('request_run')
-  const banner = page.getByRole('region', { name: 'Permintaan run' })
+  const banner = page.getByRole('region', { name: 'Permintaan eksekusi' })
   await expect(banner).toBeVisible()
   await expect(banner.getByRole('button', { name: 'Jalankan' })).toBeDisabled()
   expect((await getJob(request, id)).runs).toHaveLength(0)

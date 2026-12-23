@@ -94,12 +94,6 @@ export function useAction() {
   return [busy, run] as const
 }
 
-export function useDebounced<T>(value: T, ms = 350) {
-  const [v, setV] = useState(value)
-  useEffect(() => { const t = window.setTimeout(() => setV(value), ms); return () => window.clearTimeout(t) }, [value, ms])
-  return v
-}
-
 export function useKey(key: string, fn: () => void, enabled = true) {
   useEffect(() => {
     if (!enabled) return
@@ -173,7 +167,7 @@ export function useRun(job: { id: string; spec_version: number | null }, reload:
     () => act(async () => {
       mark(true)
       try { await api.run(job.id) } catch (e) { mark(false); throw e }
-      toast(text ?? `run v${job.spec_version} dimulai`)
+      toast(text ?? `eksekusi v${job.spec_version} dimulai`)
       reload()
     }),
     [act, mark, job.id, job.spec_version, reload, text],

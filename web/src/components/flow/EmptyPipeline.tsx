@@ -1,4 +1,4 @@
-import { Bot, Braces, Check, FileUp, TriangleAlert } from 'lucide-react'
+import { Braces, Check, FileUp, MessageSquareText, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils'
 import { api } from '../../api'
@@ -18,10 +18,10 @@ export function EmptyPipeline({ files, onUpload, onCopilot, onJson }: { files: n
         <p className="mt-1 mb-4 text-body text-t2">
           {files > 0 ? `${files} file sudah diunggah. Susun langkah pertama secara manual atau dengan bantuan Co-pilot.` : 'Proyek ini belum punya data. Mulai dengan mengunggah file sumber.'}
         </p>
-        <ol className="m-0 mb-5 list-none divide-y rounded-panel border bg-surface p-0">
+        <ol className="m-0 mb-5 list-none divide-y paper p-0">
           {STEPS.map((s, i) => (
             <li key={s} className={cn('flex items-center gap-3 px-3 py-2 text-body', i === done ? 'text-t1' : 'text-t2')} aria-current={i === done ? 'step' : undefined}>
-              <span className={cn('grid size-5 flex-none place-items-center rounded-full border font-mono text-caption',
+              <span className={cn('grid size-5 flex-none place-items-center rounded-full border tabular-nums text-caption',
                 i < done ? 'border-success bg-success/10 text-success' : i === done ? 'border-[var(--primary)] text-[var(--primary)]' : 'border-border-strong text-t3')}>
                 {i < done ? <Check className="size-3" aria-label="selesai" /> : i + 1}
               </span>
@@ -36,7 +36,7 @@ export function EmptyPipeline({ files, onUpload, onCopilot, onJson }: { files: n
           </div>
         ) : (
           <div className="flex flex-wrap gap-2">
-            <Button size="md" onClick={onCopilot}><Bot />Susun dengan Co-pilot</Button>
+            <Button size="md" onClick={onCopilot}><MessageSquareText />Susun dengan Co-pilot</Button>
             <Button variant="outline" size="md" onClick={onUpload}>Periksa data</Button>
             <Button variant="ghost" size="md" className="text-t2" onClick={onJson}><Braces />Tulis spec sebagai JSON</Button>
           </div>

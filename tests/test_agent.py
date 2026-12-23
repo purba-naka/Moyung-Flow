@@ -312,7 +312,7 @@ def test_a_valid_proposal_survives_the_step_limit_with_a_useful_reply(tools):
     )
     turn = Agent(tools, "m", loop, max_steps=3).turn([], "x")
     assert turn.stopped == "max_steps" and turn.proposal
-    assert "lolos validasi" in turn.reply and "Apply" in turn.reply
+    assert "lolos validasi" in turn.reply and "Terapkan atau Tolak" in turn.reply
 
 
 def test_max_steps_reports_no_reply(tools):

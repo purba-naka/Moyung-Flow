@@ -1,286 +1,287 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Gate, Job, RunSummary } from '../api'
 import { TooltipProvider } from '../components/ui/tooltip'
+import { takeFixRequest } from '../fixRequest'
 import { setToastSink } from '../lib'
 import { mockFetch, type Route } from '../test/fetchMock'
 import { LoadPage } from './Load'
 
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); location.hash = '' })
 afterEach(() => setToastSink(null))
 
-const run = (over: Partial<RunSummary> = {}): RunSummary => ({
-  at: '2026-11-30T10:00:00Z', ref: 'v3', status: 'ok', seconds: 1, rows: { hasil: 12 }, checks_failed: [], blocked: [], drift: '', ...over,
-})
+const J = '/api/jobs/rkap'
+const run = (over: Partial<RunSummary> = {}): RunSummary => ({ at: '2026-11-30T10:00:00Z', ref: 'v3', status: 'ok', seconds: 1, rows: { hasil: 12 }, checks_failed: [], blocked: [], drift: '', ...over })
 const job = (over: Partial<Job> = {}): Job => ({
   id: 'rkap', title: 'RKAP', files: [{ id: 'f1', filename: 'rkap.csv', sha256: 'a', kind: 'csv' }], spec_version: 3, pending: [], approvals: {},
-  policy: { checkpoints: {} }, runs: [run()], run_requests: [], running: false, watch: null, loads: [], planned: null, has_ml: false, editor_usage: {},
-  last_run_error: null, ...over,
+  policy: { checkpoints: {} }, runs: [run()], run_requests: [], running: false, watch: null, loads: [], planned: null, has_ml: false, editor_usage: {}, last_run_error: null, ...over,
 })
 const loadGate = (over: Partial<Gate> = {}): Gate => ({
-  checkpoint: 'before_load', mode: 'required', blocking: false, reason: "before_load needs a person's approval; none given yet", ref: 'v3', blocks: 'load',
-  approval: { by: 'budi', at: '2026-11-30T09:00:00Z', ref: 'v3' }, ...over,
+  checkpoint: 'before_load', mode: 'required', blocking: false, reason: "before_load needs a person's approval; none given yet", ref: 'v3', blocks: 'load', approval: { by: 'budi', at: '2026-11-30T09:00:00Z', ref: 'v3' }, ...over,
 })
-const SPEC = { version: 3, text: JSON.stringify({ outputs: { hasil: { input: 'x', load: { table: 'DW.HASIL', mode: 'merge', keys: ['unit'] } }, lain: { input: 'y', load: { table: 'DW.LAIN', mode: 'replace' } }, plain: { input: 'z' } } }) }
-
-async function fillTarget(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(await screen.findByLabelText('Database'), 'DB')
-  await user.type(screen.getByLabelText('Schema'), 'S')
-  await user.type(screen.getByLabelText('Stage'), '@s')
+const SPEC = {
+  steps: [{ id: 'besar', node: 'filter', inputs: ['sales'], config: { where: '"Qty" > 1' } }],
+  checks: { cukup: { kind: 'row_count', table: 'besar', min: 1000 } },
+  outputs: { hasil: { input: 'besar', format: 'parquet', load: { table: 'T_HASIL', mode: 'merge', keys: ['Item'] } }, polos: { input: 'besar', format: 'parquet' }, tahan: { input: 'besar' } },
 }
+const VERIFY = { status: 'ok', checked: 1, lost: [] as string[], excluded: [], skipped: [] }
+const REPORT = {
+  status: 'partial', issues: [], warnings: [], seconds: 1, ref: 'v3', spec_sha256: 'a', engine_version: '1', verify: VERIFY, blocked: { tahan: ['cukup'] },
+  checks: [{ name: 'cukup', kind: 'row_count', severity: 'error', passed: false, bad_rows: 1, message: '' }],
+  nodes: [
+    { id: 'sales', kind: 'source', node: 'csv', rows_in: 0, rows_out: 3, columns: 2, seconds: 0, note: '', schema_out: [] },
+    { id: 'besar', kind: 'step', node: 'filter', rows_in: 3, rows_out: 2, columns: 2, seconds: 0, note: '', schema_out: [] },
+  ],
+  outputs: [{ name: 'hasil', path: 'hasil.parquet', format: 'parquet', rows: 1200, columns: 2 }, { name: 'polos', path: 'polos.parquet', format: 'parquet', rows: 2, columns: 2 }],
+}
+const SAMPLE = { output: 'hasil', format: 'parquet', columns: [{ name: 'Item', type: 'VARCHAR' }, { name: 'Qty', type: 'BIGINT' }], rows: [['pen', 2], ['pad', null]], positions: [1, 2], matched: 1200, total: 1200, basis: 'head' }
+const PROFILE = {
+  file: 'hasil', ref: 'hasil', label: '', sha256: 'b', rows: 1200, duplicate_rows: 0, key_candidates: [],
+  columns: [{ name: 'Item', type: 'VARCHAR', null: 0, distinct: 2, unique: false, len_min: 3, len_max: 3, top: [['pen', 700], ['pad', 500]] }, { name: 'Qty', type: 'BIGINT', null: 900, distinct: 9, unique: false, min: 1, max: 9, bins: [1, 2] }],
+}
+const PLAN = 'load hasil to snowflake table T_HASIL (merge)\n  1. upload: send the parquet file to the stage\n       PUT x @s\n  2. merge: update rows with the same keys, add the others\n       MERGE INTO "T_HASIL"\nThe host runs these steps, then calls record_load.'
 
-function setup(j = job(), gates: Gate[] = [loadGate()], extra: Route[] = []) {
-  const m = mockFetch([...extra, { path: '/api/jobs/rkap/spec', body: SPEC }])
+function setup(j = job(), { gates = [loadGate()], extra = [], report = REPORT as unknown }: { gates?: Gate[]; extra?: Route[]; report?: unknown } = {}) {
+  const m = mockFetch([
+    ...extra,
+    { path: `${J}/spec`, body: { version: 3, text: JSON.stringify(SPEC) } },
+    { path: `${J}/runs/last`, body: { text: '', report } },
+    { path: /\/outputs\/\w+\/sample/, body: SAMPLE },
+    { path: /\/outputs\/\w+\/profile/, body: PROFILE },
+    { path: `${J}/outputs/hasil/totals`, body: { output: 'hasil', ref: 'v3', rows: 1200, totals: { Qty: 5, Baru: 1 }, steps: ['besar'], sources: [{ source: 'sales', file: 's.csv', totals: { Qty: 6 } }], verify: VERIFY } },
+  ])
   const reload = vi.fn()
   const user = userEvent.setup()
-  render(<TooltipProvider><LoadPage job={j} gates={gates} reload={reload} /></TooltipProvider>)
-  return { user, reload, ...m }
+  const view = (x: Job) => <TooltipProvider><LoadPage job={x} gates={gates} reload={reload} /></TooltipProvider>
+  const r = render(view(j))
+  return { user, reload, again: (x: Job) => r.rerender(view(x)), ...m }
 }
+const card = (name: string) => screen.findByRole('button', { name: new RegExp(`^${name}`) })
+const tab = (name: string) => screen.findByRole('tab', { name })
+const posts = (calls: { method: string; url: string; body: unknown }[], end: string) => calls.filter((c) => c.method !== 'GET' && c.url.endsWith(end)).map((c) => c.body)
 
-describe('LoadPage - warehouse', () => {
-  it('shows tabs, loading, then the plan form with loadable outputs only', async () => {
+describe('Hasil', () => {
+  it('shows every output with its size and where it stands, and the rows of the first one', async () => {
     setup()
-    expect(screen.getByRole('tab', { name: 'Muat ke warehouse' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('heading', { level: 1, name: 'Muat & ML' })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Memuat')
-    const out = await screen.findByLabelText('Output')
-    expect([...(out as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['hasil -> DW.HASIL (merge)', 'lain -> DW.LAIN (replace)'])
-    expect(screen.getByText('2/2 terpenuhi')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Buat rencana' })).toBeEnabled()
+    expect(await card('hasil')).toHaveTextContent('1.200 baris, 2 kolomBelum dikirim ke T_HASIL')
+    expect(await card('hasil')).toHaveAttribute('aria-pressed', 'true')
+    expect(await card('polos')).toHaveTextContent('Tersimpan sebagai file')
+    expect(await card('tahan')).toHaveTextContent('Ditahan, pemeriksaan gagal')
+    const grid = await screen.findByRole('table', { name: 'Baris hasil' })
+    expect(within(grid).getByRole('cell', { name: 'pen' })).toBeInTheDocument()
+    expect(within(grid).getByText('kosong')).toBeInTheDocument()
+    expect(await screen.findByText('1 hal perlu dicek:')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Qty: 75% kosong' })).toBeInTheDocument()
   })
 
-  it('plan sends the form fields and shows the SQL', async () => {
-    const { user, calls, reload } = setup(job(), [loadGate()], [{ method: 'POST', path: '/api/jobs/rkap/load/plan', body: { text: 'COPY INTO DW.LAIN ...' } }])
-    await user.selectOptions(await screen.findByLabelText('Output'), 'lain')
-    await user.selectOptions(screen.getByLabelText('Platform'), 'bigquery')
-    await user.type(screen.getByLabelText('Database'), 'ANALYTICS')
-    await user.type(screen.getByLabelText('Schema'), 'PUBLIC')
-    await user.type(screen.getByLabelText('Stage'), '@stg')
-    await user.type(screen.getByLabelText('Kolom tabel target (opsional)'), 'unit VARCHAR{Enter}{Enter}  qty DOUBLE  ')
-    await user.click(screen.getByRole('button', { name: 'Buat rencana' }))
-    expect(await screen.findByText('COPY INTO DW.LAIN ...')).toBeInTheDocument()
-    expect(screen.getByText('lain → bigquery')).toBeInTheDocument()
-    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
-      platform: 'bigquery', output: 'lain', database: 'ANALYTICS', schema: 'PUBLIC', stage: '@stg', existing_columns: ['unit VARCHAR', 'qty DOUBLE'],
-    })
-    expect(reload).toHaveBeenCalled()
+  it('says why an output was held back, in words and with the real count', async () => {
+    const { user } = setup()
+    await user.click(await card('tahan'))
+    const list = await screen.findByRole('list', { name: 'Pemeriksaan yang gagal' })
+    await waitFor(() => expect(list).toHaveTextContent('Memastikan besar punya minimal 1000 baris'))
+    expect(list).toHaveTextContent('isinya 2 baris')
+    expect(screen.queryByRole('button', { name: /^Unduh/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Lihat di Eksekusi' }))
+    expect(location.hash).toBe('#/rkap/runs')
   })
 
-  it('a plan error is shown as an alert', async () => {
-    const { user } = setup(job(), [loadGate()], [{ method: 'POST', path: '/api/jobs/rkap/load/plan', status: 400, body: { detail: 'kolom qty tidak ada di target' } }])
-    await fillTarget(user)
-    await user.click(await screen.findByRole('button', { name: 'Buat rencana' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('kolom qty tidak ada di target')
+  it('an output that is new in the pipeline has not been made yet', async () => {
+    const { user } = setup(job({ spec_version: 4 }), { report: { ...REPORT, blocked: {} } })
+    expect(await screen.findByText(/Pipeline sudah v4 sejak itu/)).toBeInTheDocument()
+    expect(await card('tahan')).toHaveTextContent('Belum dibuat')
+    await user.click(await card('tahan'))
+    expect(screen.getByRole('heading', { name: 'tahan belum dibuat' })).toBeInTheDocument()
   })
 
-  it('copy SQL uses the clipboard', async () => {
-    const { user } = setup(job(), [loadGate()], [{ method: 'POST', path: '/api/jobs/rkap/load/plan', body: { text: 'SQL' } }])
-    const writeText = vi.fn(() => Promise.resolve())
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
-    await fillTarget(user)
-    await user.click(await screen.findByRole('button', { name: 'Buat rencana' }))
-    await user.click(await screen.findByRole('button', { name: 'Salin SQL' }))
-    expect(writeText).toHaveBeenCalledWith('SQL')
+  it('without a run, and after a failed one, it says what to do', async () => {
+    const { again } = setup(job({ runs: [] }), { report: null })
+    expect(await screen.findByText('Belum ada hasil')).toBeInTheDocument()
+    mockFetch([{ path: `${J}/spec`, body: { version: 3, text: JSON.stringify(SPEC) } }, { path: `${J}/runs/last`, body: { text: '', report: { ...REPORT, status: 'failed', outputs: [], blocked: {} } } }])
+    again(job({ runs: [run({ status: 'failed' })] }))
+    expect(await screen.findByText('Eksekusi terakhir gagal')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lihat penyebabnya' })).toBeInTheDocument()
   })
 
-  it.each([
-    ['no run', job({ runs: [] }), [loadGate()], 'Belum ada run'],
-    ['failed run', job({ runs: [run({ status: 'failed' })] }), [loadGate()], /gagal/],
-    ['stale run', job({ runs: [run({ ref: 'v2' })] }), [loadGate()], /spec sekarang/],
-    ['blocking gate', job(), [loadGate({ blocking: true, approval: null })], 'Belum disetujui.'],
-  ] as const)('%s locks the plan button', async (_n, j, gates, text) => {
-    const { calls } = setup(j, [...gates])
-    expect(await screen.findByText(text)).toBeInTheDocument()
-    const btn = screen.getByRole('button', { name: 'Buat rencana' })
-    expect(btn).toHaveAttribute('aria-disabled', 'true')
-    expect(btn).toBeEnabled()
-    btn.focus()
-    expect(btn).toHaveFocus()
-    expect(btn).toHaveAccessibleDescription(/prasyarat di langkah 1/)
-    expect(screen.getByText('Terkunci sampai prasyarat terpenuhi.')).toBeInTheDocument()
-    expect(calls.every((c) => c.method === 'GET')).toBe(true)
-  })
-
-  it('database, schema and stage are required before posting', async () => {
-    const { user, calls } = setup()
-    const db = await screen.findByLabelText('Database')
-    expect(db).toBeRequired()
-    await user.click(db)
-    await user.tab()
-    expect(db).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getAllByText('Wajib diisi')).toHaveLength(1)
-    await user.click(screen.getByRole('button', { name: 'Buat rencana' }))
-    expect(screen.getAllByText('Wajib diisi')).toHaveLength(3)
-    expect(calls.every((c) => c.method === 'GET')).toBe(true)
-  })
-
-  it('without loadable outputs shows an empty state', async () => {
-    mockFetch([{ path: '/api/jobs/rkap/spec', body: { version: 0, text: '' } }])
-    render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
-    await userEvent.click(screen.getByRole('tab', { name: 'Muat ke warehouse' }))
-    expect(await screen.findByText('Belum ada output dengan load')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Buka Alur untuk Edit JSON' })).toHaveAttribute('href', '#/rkap/flow')
-  })
-
-  it('a spec error shows an alert', async () => {
-    mockFetch([{ path: '/api/jobs/rkap/spec', status: 500, body: { detail: 'spec hilang' } }])
-    render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
-    await userEvent.click(screen.getByRole('tab', { name: 'Muat ke warehouse' }))
+  it('a server error is shown with retry', async () => {
+    setup(job(), { extra: [{ path: `${J}/spec`, status: 500, body: { detail: 'spec hilang' } }] })
     expect(await screen.findByRole('alert')).toHaveTextContent('spec hilang')
   })
 
-  it('without load work the page opens on Hasil data: written and skipped outputs of the last run', async () => {
-    mockFetch([{ path: '/api/jobs/rkap/runs/last', body: { text: '', report: {
-      status: 'partial', issues: [], warnings: [], seconds: 1, ref: 'v3', spec_sha256: 'a', engine_version: '1', verify: null, nodes: [], checks: [],
-      blocked: { extra: ['positif'] }, outputs: [{ name: 'hasil', path: 'out/hasil.parquet', format: 'parquet', rows: 1200, columns: 4 }],
-    } } }])
-    render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
-    expect(screen.getByRole('tab', { name: 'Hasil data' })).toHaveAttribute('aria-selected', 'true')
-    const written = (await screen.findByText('out/hasil.parquet')).closest('tr')!
-    expect(written).toHaveTextContent('1.200')
-    expect(written).toHaveTextContent('Ditulis')
-    expect(screen.getByText('extra').closest('tr')).toHaveTextContent('Dilewati')
-  })
-
-  const REPORT = {
-    status: 'ok', issues: [], warnings: [], seconds: 1, ref: 'v3', spec_sha256: 'a', engine_version: '1', checks: [], blocked: {},
-    verify: { status: 'ok', checked: 1, lost: [], excluded: [], values: [], skipped: [] },
-    nodes: [
-      { id: 'sales', kind: 'source', node: 'csv', rows_in: 0, rows_out: 3, columns: 2, seconds: 0, note: '', schema_out: [] },
-      { id: 'big', kind: 'step', node: 'filter', rows_in: 3, rows_out: 2, columns: 2, seconds: 0, note: '', schema_out: [] },
-    ],
-    outputs: [{ name: 'big_out', path: 'big_out.parquet', format: 'parquet', rows: 2, columns: 2 }],
-  }
-  const OUT = '/api/jobs/rkap/outputs/big_out'
-  const viewer = (extra: Route[] = []) => mockFetch([
-    ...extra,
-    { path: '/api/jobs/rkap/runs/last', body: { text: '', report: REPORT } },
-    { path: `${OUT}/sample`, body: { output: 'big_out', format: 'parquet', columns: [{ name: 'Item', type: 'VARCHAR' }, { name: 'Qty', type: 'BIGINT' }], rows: [['pen', 2], ['pad', null]], positions: [1, 2], matched: 2, total: 2, basis: 'head' } },
-    { path: `${OUT}/totals`, body: { output: 'big_out', ref: 'v3', rows: 2, totals: { Qty: 5 }, steps: ['big'], sources: [{ source: 'sales', file: 's.csv', totals: { Qty: 6 } }], verify: REPORT.verify } },
-  ])
-
-  it('an output opens like a dataset: its rows, a NULL shown as kosong, and the scope', async () => {
-    const { calls } = viewer()
-    const user = userEvent.setup()
-    render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
-    await user.click(await screen.findByRole('button', { name: 'Lihat data big_out' }))
-    expect(screen.getByRole('heading', { name: 'big_out' })).toBeInTheDocument()
-    const grid = await screen.findByRole('table')
-    expect(within(grid).getByRole('cell', { name: 'pen' })).toBeInTheDocument()
-    expect(within(grid).getByText('kosong')).toBeInTheDocument()
-    expect(screen.getByText(/seluruh 2 baris output/)).toBeInTheDocument()
-    expect(calls.some((c) => c.url === `${OUT}/sample?strategy=head&n=50`)).toBe(true)
-    await user.click(screen.getByRole('button', { name: /Semua output/ }))
-    expect(await screen.findByText('big_out.parquet')).toBeInTheDocument()
-  })
-
-  it('Unduh offers the original file, CSV and Excel as plain download links', async () => {
-    viewer()
-    const user = userEvent.setup()
-    render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
-    await user.click(await screen.findByRole('button', { name: 'Lihat data big_out' }))
-    await user.click(screen.getByRole('button', { name: 'Unduh' }))
+  it('downloads as Excel, CSV or the file itself, through plain links', async () => {
+    const { user } = setup()
+    await user.click(await screen.findByRole('button', { name: 'Unduh hasil' }))
     const list = screen.getByRole('list', { name: 'Format unduhan' })
-    expect(within(list).getByRole('link', { name: /File asli/ })).toHaveAttribute('href', `${OUT}/download?format=original`)
-    expect(within(list).getByRole('link', { name: /CSV/ })).toHaveAttribute('href', `${OUT}/download?format=csv`)
-    expect(within(list).getByRole('link', { name: /Excel/ })).toHaveAttribute('href', `${OUT}/download?format=xlsx`)
-    await user.click(within(list).getByRole('link', { name: /CSV/ }))
+    for (const [name, f] of [[/^Excel/, 'xlsx'], [/^CSV/, 'csv'], [/^File asli/, 'original']] as const) {
+      expect(within(list).getByRole('link', { name })).toHaveAttribute('href', `${J}/outputs/hasil/download?format=${f}`)
+    }
+    await user.click(within(list).getByRole('link', { name: /^CSV/ }))
     await waitFor(() => expect(screen.queryByRole('list', { name: 'Format unduhan' })).toBeNull())
-  })
-
-  it('Rekonsiliasi shows moyung verification and output vs source totals with the difference', async () => {
-    viewer()
-    const user = userEvent.setup()
-    render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
-    await user.click(await screen.findByRole('button', { name: 'Lihat data big_out' }))
-    await user.click(screen.getByRole('tab', { name: 'Rekonsiliasi' }))
-    expect(await screen.findByText(/semua kolom angka sumber terlacak ke output/)).toBeInTheDocument()
-    const row = screen.getByRole('cell', { name: 'Qty' }).closest('tr')!
-    expect(row).toHaveTextContent('5')
-    expect(row).toHaveTextContent('6')
-    expect(row).toHaveTextContent('−1')
-  })
-
-  it('Lineage lists the source and steps that built the output with rows in and out', async () => {
-    viewer()
-    const user = userEvent.setup()
-    render(<TooltipProvider><LoadPage job={job()} gates={[]} reload={vi.fn()} /></TooltipProvider>)
-    await user.click(await screen.findByRole('button', { name: 'Lihat data big_out' }))
-    await user.click(screen.getByRole('tab', { name: 'Lineage' }))
-    const steps = within(await screen.findByRole('list', { name: 'Lineage output' })).getAllByRole('listitem')
-    expect(steps.map((s) => s.textContent)).toEqual([
-      expect.stringContaining('sales'), expect.stringContaining('big'), expect.stringContaining('2 baris ditulis'),
-    ])
-    expect(steps[1]).toHaveTextContent('(−1)')
-  })
-
-  it('record result: rows required for ok, then posts the record', async () => {
-    const planned = { output: 'hasil', platform: 'snowflake', table: 'DW.HASIL', ref: 'v3' }
-    const { user, calls, reload } = setup(job({ planned }), [loadGate()], [{ method: 'POST', path: '/api/jobs/rkap/load/record', body: {} }])
-    const catat = await screen.findByRole('button', { name: 'Catat' })
-    await user.click(catat)
-    expect(screen.getByRole('spinbutton', { name: 'Jumlah baris' })).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByText('Wajib diisi')).toBeInTheDocument()
-    expect(calls.some((c) => c.method === 'POST')).toBe(false)
-    await user.type(screen.getByRole('spinbutton', { name: 'Jumlah baris' }), '12')
-    await user.type(screen.getByRole('textbox', { name: 'Catatan' }), 'lancar')
-    await user.click(catat)
-    await waitFor(() => expect(reload).toHaveBeenCalled())
-    expect(calls.find((c) => c.url.endsWith('/load/record'))!.body).toEqual({ output: 'hasil', status: 'ok', rows: 12, note: 'lancar' })
-  })
-
-  it('a failed load can be recorded without rows', async () => {
-    const planned = { output: 'hasil', platform: 'snowflake', table: 'DW.HASIL', ref: 'v3' }
-    const { user, calls } = setup(job({ planned }), [loadGate()], [{ method: 'POST', path: '/api/jobs/rkap/load/record', body: {} }])
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Hasil' }), 'failed')
-    expect(screen.getByRole('textbox', { name: 'Catatan' })).toHaveAttribute('placeholder', 'Pesan error dari warehouse')
-    await user.click(screen.getByRole('button', { name: 'Catat' }))
-    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/load/record'))?.body).toEqual({ output: 'hasil', status: 'failed', rows: 0, note: '' }))
-  })
-
-  it('load history lists newest first', async () => {
-    setup(job({ loads: [
-      { output: 'hasil', platform: 'snowflake', table: 'DW.HASIL', status: 'ok', rows: 1200, note: '', at: '2026-11-01T00:00:00Z', ref: 'v2' },
-      { output: 'hasil', platform: 'snowflake', table: 'DW.HASIL', status: 'failed', rows: 0, note: 'timeout' },
-    ] }))
-    expect(await screen.findByText('2 catatan')).toBeInTheDocument()
-    const rows = screen.getAllByRole('row')
-    expect(rows[1]).toHaveTextContent('timeout')
-    expect(rows[2]).toHaveTextContent('1.200')
   })
 })
 
-describe('LoadPage - ML', () => {
-  it('lists files and outputs and queries ml_candidates with a debounced target', async () => {
-    const { user, calls } = setup(job(), [], [{ method: 'POST', path: '/api/jobs/rkap/tools/ml_candidates', body: { text: 'kandidat: qty' } }])
-    await user.click(screen.getByRole('tab', { name: 'Persiapan ML' }))
-    expect(await screen.findByText('kandidat: qty')).toBeInTheDocument()
-    const table = screen.getByLabelText('Tabel') as HTMLSelectElement
-    expect([...table.options].map((o) => o.value)).toEqual(['F1', 'hasil'])
-    expect(screen.getByText('spec belum punya bagian ml')).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Target (opsional)'), 'qty')
-    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('ml_candidates')).map((c) => c.body)).toContainEqual({ table: 'F1', target: 'qty' }))
-    await user.selectOptions(table, 'hasil')
-    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('ml_candidates')).at(-1)!.body).toMatchObject({ table: 'hasil' }))
+describe('Periksa angka', () => {
+  it('compares each number column with the source and tells the steps in words', async () => {
+    const { user } = setup()
+    await user.click(await tab('Periksa angka'))
+    expect(await screen.findByText(/Qty berbeda dari sumbernya/)).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /^Qty/ })).toHaveTextContent('Qty65−1 (16,7%)')
+    expect(screen.getByRole('row', { name: /^Baru/ })).toHaveTextContent('kolom baru')
+    expect(screen.getByText('Semuanya (1) masuk ke hasil.')).toBeInTheDocument()
+    const steps = within(screen.getByRole('list', { name: 'Langkah pembuatan' }))
+    await waitFor(() => expect(steps.getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Membaca s.csv3 baris', 'Hanya menyimpan baris dengan Qty > 12 baris (−1)', 'Ditulis ke hasil.parquet1.200 baris']))
   })
 
-  it('shows a tool error as an alert and an empty state without tables', async () => {
-    const { user } = setup(job({ has_ml: true }), [], [{ method: 'POST', path: '/api/jobs/rkap/tools/ml_candidates', body: { error: 'tabel kosong' } }])
-    await user.click(screen.getByRole('tab', { name: 'Persiapan ML' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('tabel kosong')
-    expect(screen.getByText('spec punya bagian ml')).toBeInTheDocument()
+  it('a source column that got lost is said at the top, one click from the details', async () => {
+    const { user } = setup(job(), { report: { ...REPORT, verify: { ...VERIFY, status: 'unexplained', lost: ['sales.Diskon'] } } })
+    expect(await screen.findByText(/1 kolom angka sumber tidak masuk ke hasil mana pun/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Lihat' }))
+    expect(await tab('Periksa angka')).toHaveAttribute('aria-selected', 'true')
+  })
+})
+
+describe('Kirim ke database', () => {
+  const fill = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.type(await screen.findByLabelText('Database'), 'DB')
+    await user.type(screen.getByLabelText('Schema'), 'S')
+    await user.type(screen.getByLabelText('Stage'), '@s')
+  }
+  const planned = { output: 'hasil', platform: 'snowflake', table: 'T_HASIL', ref: 'v3' }
+
+  it('lists only what is in the way, and shows no form until it is solved', async () => {
+    const { user, calls } = setup(job(), { gates: [loadGate({ blocking: true, approval: null })] })
+    await user.click(await tab('Kirim ke database'))
+    expect(within(screen.getByRole('list', { name: 'Yang harus selesai dulu' })).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Pengiriman ke database belum disetujui.'])
+    expect(screen.queryByRole('button', { name: 'Buat SQL' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Buka Persetujuan' }))
+    expect(location.hash).toBe('#/rkap/approvals')
+    expect(calls.every((c) => c.method === 'GET')).toBe(true)
   })
 
-  it('a failed request shows an error box with retry', async () => {
-    const { user } = setup(job(), [], [{ method: 'POST', path: '/api/jobs/rkap/tools/ml_candidates', status: 500, body: { detail: 'server mati' } }])
-    await user.click(screen.getByRole('tab', { name: 'Persiapan ML' }))
+  it('address, then SQL in steps, then the result', async () => {
+    const { user, calls, reload, again } = setup(job(), { extra: [{ method: 'POST', path: `${J}/load/plan`, body: { text: PLAN } }, { method: 'POST', path: `${J}/load/record`, body: {} }] })
+    await user.click(await tab('Kirim ke database'))
+    expect(screen.getByRole('heading', { name: /dengan Item yang sama diperbarui/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Buat SQL' }))
+    expect(screen.getAllByText('Belum diisi')).toHaveLength(3)
+    expect(posts(calls, '/load/plan')).toEqual([])
+    await fill(user)
+    await user.type(screen.getByLabelText('Kolom tabel tujuan'), 'Item VARCHAR{Enter}{Enter}  Qty DOUBLE  ')
+    await user.click(screen.getByRole('button', { name: 'Buat SQL' }))
+    await waitFor(() => expect(reload).toHaveBeenCalled())
+    expect(posts(calls, '/load/plan')).toEqual([{ platform: 'snowflake', output: 'hasil', database: 'DB', schema: 'S', stage: '@s', existing_columns: ['Item VARCHAR', 'Qty DOUBLE'] }])
+
+    again(job({ planned }))
+    expect(await card('hasil')).toHaveTextContent('Hasil pengiriman belum dicatat')
+    expect(screen.getByText('Snowflake, DB.S lewat @s')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Perintah SQL' })).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Kirim file ke stagePUT x @s', 'Perbarui baris yang kuncinya sama, tambahkan sisanyaMERGE INTO "T_HASIL"'])
+    const writeText = vi.fn(() => Promise.resolve())
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    await user.click(screen.getByRole('button', { name: 'Salin semua SQL' }))
+    expect(writeText).toHaveBeenCalledWith('PUT x @s;\n\nMERGE INTO "T_HASIL";')
+
+    await user.click(screen.getByRole('button', { name: 'Berhasil' }))
+    await user.click(screen.getByRole('button', { name: 'Catat hasil' }))
+    expect(screen.getByLabelText('Baris yang masuk')).toHaveAttribute('aria-invalid', 'true')
+    expect(posts(calls, '/load/record')).toEqual([])
+    await user.type(screen.getByLabelText('Baris yang masuk'), '1198')
+    expect(screen.getByText('Kurang 2 dari isi file (1.200 baris)')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Catatan (boleh kosong)'), 'lancar')
+    await user.click(screen.getByRole('button', { name: 'Catat hasil' }))
+    await waitFor(() => expect(posts(calls, '/load/record')).toEqual([{ output: 'hasil', status: 'ok', rows: 1198, note: 'lancar' }]))
+
+    again(job({ planned, loads: [{ ...planned, status: 'ok', rows: 1198, note: 'lancar', at: '2026-11-30T11:00:00Z' }] }))
+    expect(await card('hasil')).toHaveTextContent('Sudah masuk T_HASIL')
+    expect(screen.getByText('Sudah masuk, 1.198 baris tercatat.')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Riwayat pengiriman' })).toHaveTextContent('lancar')
+    await user.click(screen.getByRole('button', { name: 'Kirim sekali lagi' }))
+    expect(screen.getByLabelText('Database')).toHaveValue('DB')
+  })
+
+  it('work left halfway opens again with its SQL, also after a reload', async () => {
+    localStorage.setItem('mf-plan:rkap', JSON.stringify({ output: 'hasil', ref: 'v3', table: 'T_HASIL', platform: 'snowflake', text: PLAN, address: 'Snowflake, DB.S lewat @s', run: '2026-11-30T10:00:00Z', sent: 0 }))
+    setup(job({ planned }))
+    expect(await tab('Kirim ke database')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('list', { name: 'Perintah SQL' })).toHaveTextContent('MERGE INTO')
+  })
+
+  it('SQL made elsewhere can still be recorded, and a failure needs no rows', async () => {
+    const { user, calls } = setup(job({ planned }), { extra: [{ method: 'POST', path: `${J}/load/record`, body: {} }] })
+    expect(await screen.findByText(/dibuat di browser lain/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Gagal' }))
+    await user.type(screen.getByLabelText('Pesan kesalahannya'), 'stage hilang')
+    await user.click(screen.getByRole('button', { name: 'Catat hasil' }))
+    await waitFor(() => expect(posts(calls, '/load/record')).toEqual([{ output: 'hasil', status: 'failed', rows: 0, note: 'stage hilang' }]))
+  })
+
+  it('a refused plan says which columns do not fit', async () => {
+    const { user } = setup(job(), { extra: [{ method: 'POST', path: `${J}/load/plan`, status: 422, body: { detail: "the snowflake table 'T_HASIL' does not fit the file, so merge would fail or lose data:\nnew column 'Qty' (NUMBER(19,0)) is not in the table" } }] })
+    await user.click(await tab('Kirim ke database'))
+    await fill(user)
+    await user.click(screen.getByRole('button', { name: 'Buat SQL' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('SQL tidak dibuat. Kolom tabel T_HASIL tidak cocok dengan file ini:Qty (NUMBER(19,0)) belum ada di tabel tujuan')
+  })
+
+  it('the words of the address follow the platform', async () => {
+    const { user } = setup()
+    await user.click(await tab('Kirim ke database'))
+    await user.selectOptions(screen.getByLabelText('Jenis database'), 'bigquery')
+    expect(screen.getByLabelText('Project')).toBeInTheDocument()
+    expect(screen.getByLabelText('Folder Cloud Storage')).toBeInTheDocument()
+  })
+
+  it('an output without a table gets one here, saved as a new version of the pipeline', async () => {
+    const { user, calls, reload } = setup(job(), { extra: [{ method: 'PATCH', path: `${J}/spec`, body: { saved: true, version: 4 } }] })
+    await user.click(await card('polos'))
+    await user.click(await tab('Kirim ke database'))
+    await user.type(screen.getByLabelText('Nama tabel'), '1 salah')
+    await user.click(screen.getByRole('radio', { name: /Perbarui/ }))
+    await user.click(screen.getByRole('button', { name: 'Simpan tujuan' }))
+    expect(screen.getByText(/Hanya huruf, angka/)).toBeInTheDocument()
+    expect(screen.getByText('Pilih minimal satu kolom')).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Nama tabel'))
+    await user.type(screen.getByLabelText('Nama tabel'), 'T_POLOS')
+    await user.click(await screen.findByRole('checkbox', { name: 'Item' }))
+    await user.click(screen.getByRole('button', { name: 'Simpan tujuan' }))
+    await waitFor(() => expect(reload).toHaveBeenCalled())
+    expect(posts(calls, '/spec')).toEqual([{ patch: { outputs: { polos: { input: 'besar', format: 'parquet', load: { table: 'T_POLOS', mode: 'merge', keys: ['Item'] } } } }, note: 'kirim polos ke tabel T_POLOS' }])
+  })
+
+  it('the history is newest first and folds when long', async () => {
+    const rec = (n: number) => ({ output: 'hasil', platform: 'snowflake', table: 'T_HASIL', status: 'ok' as const, rows: n, note: '', at: '2026-11-01T00:00:00Z', ref: 'v2' })
+    const { user } = setup(job({ loads: [1, 2, 3, 4, 5, 6, 7].map(rec) }))
+    expect(await card('hasil')).toHaveTextContent('Yang ada di T_HASIL masih hasil lama')
+    await user.click(await tab('Kirim ke database'))
+    const list = screen.getByRole('list', { name: 'Riwayat pengiriman' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(6)
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('7 baris')
+    await user.click(screen.getByRole('button', { name: 'Tampilkan semua (7)' }))
+    expect(within(list).getAllByRole('listitem')).toHaveLength(7)
+  })
+})
+
+describe('Siapkan untuk ML', () => {
+  const TEXT = '1200 rows|2 columns|columns 1-2\ncolumn|type|empty|distinct|notes\nItem|VARCHAR|0|1200|almost every value differs: an id? list it under ids\nQty|BIGINT|900|9|75% empty'
+  const tool = (body: unknown, status = 200): Route => ({ method: 'POST', path: `${J}/tools/ml_candidates`, body, status })
+
+  it('gives each column one advice, and writes the request for the co-pilot without sending it', async () => {
+    const { user, calls } = setup(job(), { extra: [tool({ text: TEXT })] })
+    await user.click(await tab('Siapkan untuk ML'))
+    expect(await screen.findByRole('row', { name: /Item/ })).toHaveTextContent('Hanya untuk ID')
+    expect(screen.getByRole('row', { name: /Qty/ })).toHaveTextContent('Jangan dipakai75% kosong')
+    expect(screen.getByRole('button', { name: 'Minta Co-pilot menyiapkan' })).toBeDisabled()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Kolom apa yang ingin diprediksi?' }), 'Qty')
+    await waitFor(() => expect(posts(calls, 'ml_candidates')).toContainEqual({ table: 'hasil', target: 'Qty', limit: 500 }))
+    await user.click(await screen.findByRole('button', { name: 'Minta Co-pilot menyiapkan' }))
+    expect(location.hash).toBe('#/rkap/flow')
+    expect(takeFixRequest('rkap')).toContain('Siapkan data untuk ML dari tabel besar.\nYang ingin diprediksi: Qty.')
+    expect(calls.some((c) => c.url.includes('/chat'))).toBe(false)
+  })
+
+  it('a failed request shows the reason with retry', async () => {
+    const { user } = setup(job(), { extra: [tool({ detail: 'server mati' }, 500)] })
+    await user.click(await tab('Siapkan untuk ML'))
     expect(await screen.findByRole('alert')).toHaveTextContent('server mati')
     expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeInTheDocument()
-  })
-
-  it('empty state without files or runs', async () => {
-    const { user } = setup(job({ files: [], runs: [] }), [])
-    await user.click(screen.getByRole('tab', { name: 'Persiapan ML' }))
-    expect(screen.getByText('Belum ada tabel')).toBeInTheDocument()
   })
 })

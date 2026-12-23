@@ -62,7 +62,7 @@ export function JsonEditor({ job, onClose }: { job: Job; onClose: (saved: boolea
           <DialogHeader className="flex-row items-center gap-2 space-y-0 border-b px-4 py-2.5 text-left">
             <Braces className="size-4 text-t3" />
             <DialogTitle className="text-sm font-semibold">Editor JSON spec</DialogTitle>
-            <Badge variant="neutral" className="font-mono">v{spec.data?.version ?? 0}</Badge>
+            <span className="tabular-nums text-xs text-t2">v{spec.data?.version ?? 0}</span>
             {dirty && <Badge variant="warning" dot>belum disimpan</Badge>}
             {parseError ? <Badge variant="error"><CircleAlert />JSON tidak valid</Badge> : value.trim() ? <Badge variant="success"><CheckCircle2 />JSON valid</Badge> : null}
             <DialogDescription className="ml-auto text-xs text-t3">Untuk bagian spec yang belum punya form</DialogDescription>
@@ -86,7 +86,7 @@ export function JsonEditor({ job, onClose }: { job: Job; onClose: (saved: boolea
               className="h-[30px] w-80 rounded-control border border-input bg-canvas px-2.5 text-xs text-t1 outline-none placeholder:text-t3 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
               value={note} onChange={(e) => setNote(e.target.value)} placeholder="Catatan versi: apa yang diubah dan kenapa" aria-label="Catatan versi"
             />
-            <span className="ml-auto font-mono text-caption whitespace-nowrap text-t3">{lines} baris</span>
+            <span className="ml-auto tabular-nums text-caption whitespace-nowrap text-t3">{lines} baris</span>
             <Button variant="ghost" size="md" className="text-t2" onClick={close}>Tutup <Kbd>Esc</Kbd></Button>
             <Button size="md" onClick={save} disabled={busy || !!parseError}>
               {busy ? 'Menyimpan...' : `Simpan sebagai v${(spec.data?.version ?? 0) + 1}`} <Kbd>Ctrl S</Kbd>

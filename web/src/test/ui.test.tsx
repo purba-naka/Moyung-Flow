@@ -3,12 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { Boxes, History } from 'lucide-react'
 import { describe, expect, it, vi } from 'vitest'
 import { toast } from '../lib'
-import {
-  Callout, Empty, ErrorBoundary, ErrorBox, Field, Kpi, KpiStrip, Loading, Meta, Metric, Metrics, NativeSelect, PageHeader, PanelHeader, Section,
-  SidePanel, Status, Tabs, Toaster,
-} from '../ui'
+import { Callout, Empty, ErrorBoundary, ErrorBox, Field, Loading, MetaLine, NativeSelect, PanelHeader, Status, Toaster } from '../ui'
+import { PageHeader } from '@/components/PageHeader'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { SideBar } from '../components/SideBar'
+import { Tabs } from '../components/TabRow'
 
 function Boom(): never {
   throw new Error('meledak')
@@ -92,27 +91,15 @@ describe('ui building blocks', () => {
   it('layout pieces render their content', () => {
     render(<TooltipProvider>
       <PageHeader title="Judul" kicker="kick" description="desk" actions={<button>aksi</button>}>anak</PageHeader>
-      <Section title="Bagian" actions={<button>aksi2</button>}>isi</Section>
-      <Section bordered={false}>tanpa judul</Section>
-      <SidePanel side="right" width="sm" aria-label="panel">p</SidePanel>
       <Empty title="Kosong" icon={Boxes} center action={<button>buat</button>}>penjelasan</Empty>
       <Empty title="Kosong2" />
-      <Meta rows={[['k', 'v']]} />
-      <Metrics><Metric v="1" l="m" warn /><Metric v="2" l="n" err mono /></Metrics>
       <Callout tone="info" icon={Boxes}>c</Callout>
       <Callout>c2</Callout>
       <NativeSelect aria-label="pilih"><option>a</option></NativeSelect>
-      <KpiStrip cols={3}><Kpi icon={Boxes} value="5" label="kpi" hint="tip" tone="warning" /><Kpi icon={Boxes} value="6" label="kpi2" /></KpiStrip>
     </TooltipProvider>)
     expect(screen.getByRole('heading', { level: 1, name: 'Judul' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 2, name: 'Bagian' })).toBeInTheDocument()
-    expect(screen.getByRole('complementary', { name: 'panel' })).toHaveClass('border-l')
     expect(screen.getByText('Kosong')).toBeInTheDocument()
-    expect(screen.getByRole('term')).toHaveTextContent('k')
     expect(screen.getByRole('combobox', { name: 'pilih' })).toBeInTheDocument()
-    expect(screen.getByText('5')).toHaveClass('text-warning')
-    expect(screen.getByText('1')).toHaveClass('text-warning')
-    expect(screen.getByText('2')).toHaveClass('text-error')
   })
 })
 
@@ -186,5 +173,12 @@ describe('side panels look and behave the same on every page', () => {
     render(<TooltipProvider><SideBar id="bare" label="panel bebas" icon={History}>{({ close }) => <button onClick={close}>tutup sendiri</button>}</SideBar></TooltipProvider>)
     await user.click(screen.getByRole('button', { name: 'tutup sendiri' }))
     expect(screen.getByRole('button', { name: 'Buka panel bebas' })).toBeInTheDocument()
+  })
+})
+
+describe('MetaLine', () => {
+  it('skips missing metadata', () => {
+    const { container } = render(<MetaLine items={['a', '', false, undefined, 'b']} />)
+    expect(container).toHaveTextContent(/^a·b$/)
   })
 })

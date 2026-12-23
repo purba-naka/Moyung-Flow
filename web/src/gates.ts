@@ -17,3 +17,6 @@ export function gateReason(reason: string | undefined | null): string {
   }
   return reason
 }
+
+/** Why a run was asked for. The watched folder writes its reason in English (watch.py). */
+export const requestReason = (reason: string) => reason.replace(/^new file (.+) in the watch folder$/, 'File baru: $1')

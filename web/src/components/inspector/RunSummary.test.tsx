@@ -24,22 +24,22 @@ describe('parsers', () => {
 })
 
 describe('RunPanel', () => {
-  it('leads with the outcome, then the facts the report holds', () => {
-    render(<RunPanel report={report({ nodes: [{ id: 'a' } as never, { id: 'b' } as never], outputs: [{} as never] })} lastRun={{ at: '2026-12-01T03:15:00Z' } as never} />)
-    expect(screen.getByText('Berhasil')).toBeInTheDocument()
-    expect(screen.getByText('v1')).toBeInTheDocument()
-    expect(screen.getByText(/0,19 s/)).toBeInTheDocument()
-    const tile = (l: string) => screen.getByText(l).nextElementSibling?.textContent
-    expect(tile('node diproses')).toBe('2')
-    expect(tile('output')).toBe('1')
-    expect(tile('mesin')).toBe('0.1.0')
+  const fact = (k: string) => screen.getByText(k).nextElementSibling?.textContent
+
+  it('lists the facts the report holds and never repeats the outcome (the toolbar owns it)', () => {
+    render(<RunPanel report={report({ nodes: [{ id: 'a' } as never, { id: 'b' } as never], outputs: [{} as never], status: 'partial' })} />)
+    expect(fact('Tabel diproses')).toBe('2')
+    expect(fact('Output')).toBe('1')
+    expect(fact('Mesin')).toBe('0.1.0')
+    for (const text of ['Berhasil', 'Berhasil sebagian', 'Gagal', 'v1']) expect(screen.queryByText(text)).toBeNull()
     expect(screen.queryByText('Peringatan')).toBeNull()
     expect(screen.queryByText('Verifikasi angka')).toBeNull()
   })
 
-  it.each([['partial', 'Berhasil sebagian'], ['failed', 'Gagal']] as const)('status %s reads %s', (s, text) => {
-    render(<RunPanel report={report({ status: s })} />)
-    expect(screen.getByText(text)).toBeInTheDocument()
+  it('no label is cut short: the facts are a list, not narrow tiles', () => {
+    render(<RunPanel report={report()} />)
+    expect(screen.getByText('Tabel diproses').closest('dl')).toBeInTheDocument()
+    expect(screen.getByText('Tabel diproses').className).not.toMatch(/truncate/)
   })
 
   it('warnings and issues show their location as a chip and the message as text', () => {
@@ -56,7 +56,7 @@ describe('RunPanel', () => {
     expect(within(issue).getByText('no column to unpivot')).toBeInTheDocument()
   })
 
-  it('verification says in words what "unexplained" means and lists the columns, 4 first', async () => {
+  it('a verification that found something is a card: says in words what "unexplained" means and lists the columns, 4 first', async () => {
     const lost = ['rkap.Desain Harian (81 non-zero)', 'rkap.Desain Tahunan (86 non-zero)', 'rkap.C (1 non-zero)', 'rkap.D (2 non-zero)', 'rkap.E (3 non-zero)']
     render(<RunPanel report={report({ verify: { status: 'unexplained', checked: 19, lost, excluded: [], skipped: [] } })} />)
     const box = screen.getByText('Verifikasi angka').closest('section')!
@@ -70,11 +70,11 @@ describe('RunPanel', () => {
     expect(within(box).getByText('E')).toBeInTheDocument()
   })
 
-  it('a clean verification shows no column list and no warning about loading', () => {
+  it('a clean verification is one quiet line: no card, no column list, no warning about loading', () => {
     render(<RunPanel report={report({ verify: { status: 'ok', checked: 7, lost: [], excluded: [], skipped: [] } })} />)
-    const box = screen.getByText('Verifikasi angka').closest('section')!
-    expect(within(box).getByText('Semua kolom angka sumber terlacak ke output')).toBeInTheDocument()
-    expect(within(box).queryByText(/Tidak ada di output/)).toBeNull()
-    expect(within(box).queryByText(/Load ke database/)).toBeNull()
+    expect(fact('Verifikasi angka')).toBe('terlacak ke output · 7 kolom')
+    expect(screen.getByText('Verifikasi angka').closest('section')).toBeNull()
+    expect(screen.queryByText(/Tidak ada di output/)).toBeNull()
+    expect(screen.queryByText(/Load ke database/)).toBeNull()
   })
 })

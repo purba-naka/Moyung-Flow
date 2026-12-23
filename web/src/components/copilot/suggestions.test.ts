@@ -21,7 +21,7 @@ const titles = (i: SuggestionInput) => pickSuggestions(i).map((s) => s.title)
 describe('pickSuggestions: warnings in the last run', () => {
   it('leads with fixing them all, then one card per warning that has a fix, then the lost columns, and always explaining the pipeline', () => {
     expect(titles(input())).toEqual([
-      'Perbaiki 2 peringatan di run terakhir',
+      'Perbaiki 2 peringatan di eksekusi terakhir',
       'Baca 243 baris di bawah tabel rkap',
       'Buang 70 baris total dari rkap_long',
       'Kenapa 5 kolom hilang?',
@@ -31,7 +31,7 @@ describe('pickSuggestions: warnings in the last run', () => {
 
   it('the fix-all prompt lists each warning in Indonesian and forbids running', () => {
     const [fix] = pickSuggestions(input())
-    expect(fix.prompt).toContain('Perbaiki 2 peringatan di run terakhir')
+    expect(fix.prompt).toContain('Perbaiki 2 peringatan di eksekusi terakhir')
     expect(fix.prompt).toContain('- 243 baris di bawah tabel tidak terbaca')
     expect(fix.prompt).toContain('- 70 baris total ikut masuk output')
     expect(fix.prompt).toContain('Jangan menjalankan pipeline')
@@ -40,7 +40,7 @@ describe('pickSuggestions: warnings in the last run', () => {
   it('a warning without a known fix only counts toward the fix-all card', () => {
     const r = report({ warnings: ['no files given'] })
     const t = titles(input({ report: r, notices: normalizeNotices(r), lost: [] }))
-    expect(t).toEqual(['Perbaiki 1 peringatan di run terakhir', 'Jelaskan pipeline ini'])
+    expect(t).toEqual(['Perbaiki 1 peringatan di eksekusi terakhir', 'Jelaskan pipeline ini'])
   })
 })
 
@@ -74,7 +74,7 @@ describe('pickSuggestions: an empty or unrun project', () => {
 
   it('warnings of a run that does not exist cannot leak in', () => {
     const r = report()
-    expect(titles(input({ report: null, notices: normalizeNotices(r) }))).not.toContain('Perbaiki 2 peringatan di run terakhir')
+    expect(titles(input({ report: null, notices: normalizeNotices(r) }))).not.toContain('Perbaiki 2 peringatan di eksekusi terakhir')
   })
 })
 

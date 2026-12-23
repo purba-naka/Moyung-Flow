@@ -1,94 +1,96 @@
-import { SelHighlight } from '@/components/fx'
-import { CheckCircle2, Inbox, ShieldCheck } from 'lucide-react'
-import { SideBar } from '@/components/SideBar'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fmtTime } from '../lib'
-import type { JobCtx } from '../route'
-import { Badge } from '@/components/ui/badge'
-import { cn } from '@/utils'
-import { PageHeader } from '../ui'
-import { BLOCKS_LABEL, RISK_LABEL, RISK_VARIANT, TITLE, TYPE_META, riskOfItem, type Item } from '@/components/approvals/model'
-import { GateReview, QuestionReview, RunReview } from '@/components/approvals/reviews'
+import { countDecisions, type JobCtx } from '../route'
+import { TASK, TITLE } from '@/components/approvals/model'
+import { GateReview, QuestionReview, RunReview, isAboutSpec } from '@/components/approvals/reviews'
 
-export function ApprovalsPage({ job, gates, reload }: JobCtx) {
-  const items: Item[] = [
-    ...gates.filter((g) => g.blocking).map((g) => ({ type: 'gate' as const, key: `g:${g.checkpoint}`, gate: g })),
-    ...job.pending.map((q) => ({ type: 'question' as const, key: `q:${q.id}`, q })),
-    ...job.run_requests.map((r, i) => ({ type: 'run' as const, key: `r:${i}`, reason: r.reason, by: r.by })),
+/**
+ * Everything that waits for a person, in the order it is dealt with: what holds the run, questions, the run,
+ * the load. One decision is open at a time, the first unless another is picked; answering it opens the next.
+ */
+export function ApprovalsPage(ctx: JobCtx) {
+  const { job, gates } = ctx
+  const blocking = gates.filter((g) => g.blocking)
+  const runGates = blocking.filter((g) => g.blocks === 'run'), loadGates = blocking.filter((g) => g.blocks === 'load')
+  const n = countDecisions(job, gates)
+  const gateKey = (checkpoint: string, ref: string | null) => `g:${checkpoint}:${ref}`
+  const keys = [
+    ...runGates.map((g) => gateKey(g.checkpoint, g.ref)), ...job.pending.map((q) => `q:${q.id}`),
+    ...(job.run_requests.length ? ['run'] : []), ...loadGates.map((g) => gateKey(g.checkpoint, g.ref)),
   ]
-  const [sel, setSel] = useState<string | null>(null)
-  const current = items.find((i) => i.key === sel) ?? items[0]
+  /** `null`: the person folded everything. */
+  const [picked, setPicked] = useState<string | null | undefined>(undefined)
+  const current = picked === null ? null : picked && keys.includes(picked) ? picked : keys[0]
+  const fold = (key: string) => ({ open: key === current, onOpenChange: (open: boolean) => setPicked(open ? key : null) })
+
+  const list = useRef<HTMLDivElement>(null)
+  const before = useRef(n)
+  useEffect(() => {
+    // The answered card is gone, and the button that had the focus with it: go on at the one that opened.
+    if (n < before.current && document.activeElement === document.body) {
+      (list.current?.querySelector<HTMLElement>('h2 > button[aria-expanded="true"]') ?? list.current)?.focus()
+    }
+    before.current = n
+  }, [n])
+
+  const shownIn = new Map<string, string>()
+  const sameAs = new Map<string, string>()
+  for (const g of [...runGates, ...loadGates].filter(isAboutSpec)) {
+    const k = `${g.approval?.ref ?? ''}>${g.ref}`
+    if (shownIn.has(k)) sameAs.set(g.checkpoint, shownIn.get(k)!)
+    else shownIn.set(k, TASK[g.checkpoint]?.(g.ref ?? '').replace('?', '') ?? g.checkpoint)
+  }
+  const review = (list: typeof gates) => list.map((g) => {
+    const key = gateKey(g.checkpoint, g.ref)
+    return <GateReview key={key} {...ctx} {...fold(key)} gate={g} sameAs={sameAs.get(g.checkpoint)} />
+  })
   const history = Object.entries(job.approvals).sort((a, b) => b[1].at.localeCompare(a[1].at))
 
   return (
-    <>
-      <SideBar id="approvals" label="daftar persetujuan" title="Menunggu keputusan" count={<Badge variant={items.length ? 'warning' : 'neutral'} className="font-mono">{items.length}</Badge>} railCount={items.length} icon={ShieldCheck} defaultWidth="md">
-        <div className="flex flex-col gap-1 px-2 pt-2 pb-3" role="listbox" aria-label="Item yang menunggu">
-          {items.length === 0 && <p className="px-2 py-3 text-xs text-t3">Tidak ada yang menunggu.</p>}
-          {items.map((it) => {
-            const meta = TYPE_META[it.type]
-            const risk = riskOfItem(it)
-            const on = current?.key === it.key
-            const Icon = meta.icon
-            return (
-              <button
-                key={it.key}
-                role="option"
-                aria-selected={on}
-                onClick={() => setSel(it.key)}
-                className={cn(
-                  'group relative isolate flex w-full cursor-pointer gap-3 rounded-lg p-2.5 text-left transition-colors',
-                  !on && 'hover:bg-raised/60',
-                )}
-              >
-                {on && <SelHighlight id="appr-sel" />}
-                <span className={cn('mt-0.5 grid size-7 flex-none place-items-center rounded-md', meta.tone)}><Icon className="size-4" /></span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2">
-                    <span className="truncate text-caption font-medium text-t2">{meta.label}</span>
-                    <Badge variant={RISK_VARIANT[risk]} className="ml-auto h-[18px] px-1.5 text-micro">{RISK_LABEL[risk]}</Badge>
-                  </span>
-                  <span className="mt-0.5 line-clamp-2 block text-body leading-snug font-medium text-t1">
-                    {it.type === 'gate' ? TITLE[it.gate.checkpoint] ?? it.gate.checkpoint : it.type === 'question' ? it.q.question : it.reason}
-                  </span>
-                  {it.type === 'gate' && (
-                    <span className="mt-1 block text-caption text-t3"><span className="font-mono">{it.gate.ref}</span> · menahan {BLOCKS_LABEL[it.gate.blocks]}</span>
-                  )}
-                </span>
-              </button>
-            )
-          })}
+    <div className="@container min-h-0 min-w-0 flex-1 overflow-auto">
+      <div className="page-in max-w-[2280px] px-4 pt-6 pb-10 sm:px-8">
+        <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight text-t1">Persetujuan</h1>
+        <p className="m-0 mt-0.5 mb-4 text-body text-t2" aria-live="polite">{n ? `${n} keputusan menunggu Anda` : 'Semua sudah diputuskan'}</p>
+
+        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_300px] @min-[1700px]:grid-cols-[minmax(0,1fr)_380px] @min-[1200px]:items-start @min-[1200px]:gap-x-8">
+        <div ref={list} tabIndex={-1} className="flex min-w-0 flex-col gap-2.5 outline-none">
+          {n === 0 && (
+            <section className="paper px-4 py-5 sm:px-5">
+              <h2 className="m-0 text-title font-bold text-t1">Tidak ada yang menunggu</h2>
+              <p className="m-0 mt-1 text-body text-t2">Versi baru yang perlu disetujui, pertanyaan agent, dan permintaan eksekusi akan muncul di sini.</p>
+            </section>
+          )}
+          {review(runGates)}
+          {job.pending.map((q) => <QuestionReview key={q.id} {...ctx} {...fold(`q:${q.id}`)} q={q} />)}
+          {job.run_requests.length > 0 && <RunReview {...ctx} {...fold('run')} />}
+          {review(loadGates)}
         </div>
 
-        <div className="mt-auto border-t px-4 py-3">
-          <h3 className="mb-2 text-caption font-semibold tracking-wider text-t3 uppercase">Keputusan sebelumnya</h3>
-          {history.length === 0 && <p className="text-xs text-t3">Belum ada.</p>}
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {history.map(([cp, a]) => (
-              <li key={cp} className="flex gap-2">
-                <CheckCircle2 className="mt-0.5 size-3.5 text-success" />
-                <span className="min-w-0">
-                  <span className="block truncate text-xs text-t1" title={cp}>{TITLE[cp] ?? cp}</span>
-                  <span className="block font-mono text-caption text-t3">{a.ref ?? '-'} · {a.by} · {fmtTime(a.at)}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
+        <section className="mt-8 @min-[1200px]:sticky @min-[1200px]:top-6 @min-[1200px]:mt-0" aria-labelledby="past-decisions">
+          <h2 id="past-decisions" className="m-0 mb-2 text-title font-bold text-t1">Keputusan sebelumnya</h2>
+          {history.length === 0 ? <p className="m-0 text-body text-t2">Belum ada.</p> : (
+            <>
+              <table aria-labelledby="past-decisions" className="w-full border-collapse text-left text-body">
+                <thead className="text-caption text-t2">
+                  <tr className="border-b border-border-strong [&>th]:py-1.5 [&>th]:pr-4 [&>th]:font-medium"><th scope="col">Keputusan</th><th scope="col">Versi</th><th scope="col">Oleh</th><th scope="col">Waktu</th></tr>
+                </thead>
+                <tbody>
+                  {history.map(([cp, a]) => (
+                    <tr key={cp} className="border-b align-top [&>td]:py-2 [&>td]:pr-4">
+                      <td className="text-t1" title={cp}>{TITLE[cp] ?? cp}</td>
+                      <td className="break-all text-t1 tabular-nums">{a.ref ?? '-'}</td>
+                      <td className="break-words text-t2">{a.by}</td>
+                      <td className="whitespace-nowrap text-t2 tabular-nums">{fmtTime(a.at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="m-0 mt-2 text-caption text-t3">Hanya persetujuan terakhir dari setiap jenis yang disimpan.</p>
+            </>
+          )}
+        </section>
         </div>
-      </SideBar>
-
-      <section className="flex min-w-0 flex-1 flex-col">
-        {!current ? (
-          <>
-            <PageHeader title="Tidak ada yang menunggu" description="Persetujuan yang diminta moyung, pertanyaan agent, dan permintaan eksekusi akan muncul di sini." />
-            <div className="grid flex-1 place-items-center p-8">
-              <span className="grid size-11 place-items-center rounded-xl border bg-raised text-t3"><Inbox className="size-5" /></span>
-            </div>
-          </>
-        ) : current.type === 'gate' ? <GateReview key={current.key} job={job} gates={gates} reload={reload} gate={current.gate} />
-          : current.type === 'question' ? <QuestionReview key={current.key} job={job} gates={gates} reload={reload} q={current.q} />
-          : <RunReview key={current.key} job={job} gates={gates} reload={reload} reason={current.reason} by={current.by} />}
-      </section>
-    </>
+      </div>
+    </div>
   )
 }

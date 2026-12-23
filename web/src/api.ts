@@ -17,6 +17,8 @@ export interface RunSummary {
 }
 export interface Job {
   id: string; title: string; files: FileRef[]; spec_version: number | null
+  /** Which file stands for each source name right now (file id by role). */
+  roles?: Record<string, string>
   pending: Pending[]; approvals: Record<string, Approval>
   policy: { checkpoints: Record<string, string> }
   runs: RunSummary[]; run_requests: RunRequest[]; running: boolean
@@ -43,10 +45,30 @@ export interface ColumnProfile {
   min?: number | string; max?: number | string; mean?: number; median?: number; std?: number
   q25?: number; q75?: number; outliers?: number; top?: [string, number][]; len_min?: number; len_max?: number
   non_finite?: number; distinct_folded?: number
+  /** Rows in equal steps from min to max; numbers and dates only. */
+  bins?: number[]
+}
+export interface FileRows {
+  columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]
+  /** Place of each row in the table, from 1. */
+  positions: number[]; matched: number; total: number
+}
+export interface FileTables {
+  sheets: { id: string; name: string; hidden: boolean }[]; sheet: string | null
+  tables: { ref: string; range: string; rows: number; columns: number }[]
+}
+/** A CSV that was misread, and the table after the fix, computed by the engine. */
+export interface Repair {
+  read_as: string[]; header: string[] | null; dropped: string[]; decimal: ',' | '.' | null
+  numbers: { name: string; lost: [string, number][]; lost_total: number }[]
+  columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]; total: number
 }
 export interface OutputSample {
   output: string; format: string; columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]
   positions: number[]; matched: number; total: number; basis: string
+}
+export interface TableSample {
+  table: string; ref: string; columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]; total: number
 }
 export interface OutputTotals {
   output: string; ref: string | null; rows: number; totals: Record<string, number>; steps: string[]
@@ -69,10 +91,20 @@ export interface Knowledge {
   brief: string; glossary: Record<string, string>; rules: string[]; target_schema: Record<string, string> | null
   examples: { title: string; spec: string }[]; qa_log: { question: string; answer: string; ref: string | null }[]
 }
+/** What the co-pilot gets with every message, and how many entries of each part did not fit. */
+export interface KnowledgeNotes { text: string; used: number; limit: number; left_out: Record<string, number> }
+/** Something in the project's files only a person can explain. `sign` is answered with a rule, the others with a term. */
+export interface DataQuestion {
+  key: string; kind: 'code' | 'name' | 'vague' | 'sign'; file: string; column: string
+  term?: string; rule?: string; sign?: string; rows?: number; seen?: string[]
+}
 export interface Settings {
   model: { MOYUNG_FLOW_MODEL: string; OPENAI_API_BASE: string; api_key_set: boolean }
   agent: { max_steps: number; max_parallel: number; token_budget: number }
   problems: string[]
+  /** The .env lines that would solve the problems, as far as the server can tell. A key has no value. */
+  fix?: string[]
+  env_file?: string | null
   workspace: Record<string, string | number | null>
   never_for_models: string[]; subagents: Record<string, string[]>; watch_extensions: string[]
 }
@@ -237,7 +269,6 @@ export const api = {
   health: () => call<{ ok: boolean; user: string; model: string; llm?: Omit<LlmHealth, 'retryAfter'> }>('GET', '/health').then((h) => { setLlm(h.llm); return h }),
   jobs: () => call<JobListItem[]>('GET', '/jobs'),
   createJob: (id: string, title: string) => call('POST', '/jobs', { id, title }),
-  job: (id: string) => call<Job>('GET', j(id)),
   upload: (id: string, file: File, role: string) => {
     const fd = new FormData()
     fd.append('file', file)
@@ -258,7 +289,6 @@ export const api = {
     call<ChatPage>('GET', `${j(id)}/chat/page?limit=${limit}${before == null ? '' : `&before=${before}`}`),
   runsPage: (id: string, limit = 50, before?: number) =>
     call<RunsPage>('GET', `${j(id)}/runs?limit=${limit}${before == null ? '' : `&before=${before}`}`),
-  chatLog: (id: string) => call<ChatMsg[]>('GET', `${j(id)}/chat`),
   chat: (id: string, message: string, context?: ChatContext, planFirst?: boolean) =>
     call<{ reply: string; stopped: string; trace: TraceItem[]; run_request: RunRequest | null; tokens: number; proposal: Proposal | null }>('POST', `${j(id)}/chat`, { message, context, ...(planFirst === undefined ? {} : { plan_first: planFirst }) }),
   stopChat: (id: string) => call<{ stopped: boolean }>('POST', `${j(id)}/chat/stop`),
@@ -267,13 +297,20 @@ export const api = {
   conversations: (id: string) => call<ConversationInfo[]>('GET', `${j(id)}/chat/conversations`),
   newConversation: (id: string) => call<{ archived: string | null }>('POST', `${j(id)}/chat/new`),
   openConversation: (id: string, cid: string) => call<{ opened: string }>('POST', `${j(id)}/chat/conversations/${cid}/open`),
-  setWatch: (id: string, folder: string, role: string) => call('PUT', `${j(id)}/watch`, { folder, role }),
   scan: (id: string) => call<{ picked: { file: string; add: ToolResult; rebind: ToolResult }[] }>('POST', `${j(id)}/watch/scan`),
   events: (id: string) => new EventSource(`/api${j(id)}/events`),
   view: (id: string) => call<{ job: Job; gates: Gate[]; errors: string[]; vtoken: string }>('GET', `${j(id)}/view`),
-  gates: (id: string) => call<{ gates: Gate[]; errors: string[] }>('GET', `${j(id)}/gates`),
   profile: (id: string, file: string, ref = '') =>
     call<Profile>('GET', `${j(id)}/profile?file=${encodeURIComponent(file)}&ref=${encodeURIComponent(ref)}`),
+  fileTables: (id: string, file: string, sheet = '') => call<FileTables>('GET', `${j(id)}/files/${file}/tables${sheet ? `?sheet=${encodeURIComponent(sheet)}` : ''}`),
+  fileRows: (id: string, file: string, q: { ref: string; strategy: string; n: number; column?: string; where?: string }) => {
+    const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
+    return call<FileRows>('GET', `${j(id)}/files/${file}/rows?${p}`)
+  },
+  fileRepair: (id: string, file: string) => call<{ found: Repair | null }>('GET', `${j(id)}/files/${file}/repair`),
+  applyRepair: (id: string, file: string) => call<ToolResult>('POST', `${j(id)}/files/${file}/repair`),
+  /** Rows of a source or step, computed again from the last run; nothing in the project changes. */
+  tableSample: (id: string, name: string, n = 50) => call<TableSample>('GET', `${j(id)}/tables/${encodeURIComponent(name)}/sample?n=${n}`),
   outputSample: (id: string, name: string, q: { strategy?: string; n?: number; column?: string; where?: string } = {}) => {
     const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
     return call<OutputSample>('GET', `${j(id)}/outputs/${encodeURIComponent(name)}/sample?${p}`)
@@ -285,6 +322,8 @@ export const api = {
   nodes: () => call<NodeInfo[]>('GET', '/nodes'),
   settings: () => call<Settings>('GET', '/settings'),
   patchSpec: (id: string, patch: Record<string, unknown>, note: string) => call<ToolResult>('PATCH', `${j(id)}/spec`, { patch, note }),
+  knowledgeNotes: (id: string) => call<KnowledgeNotes>('GET', `${j(id)}/knowledge/notes`),
+  knowledgeQuestions: (id: string) => call<DataQuestion[]>('GET', `${j(id)}/knowledge/questions`),
   knowledge: (id: string) => call<Knowledge>('GET', `${j(id)}/knowledge`),
   patchKnowledge: (id: string, patch: Partial<Pick<Knowledge, 'brief' | 'glossary' | 'rules' | 'target_schema'>>) =>
     call<Knowledge>('PATCH', `${j(id)}/knowledge`, patch),
@@ -294,5 +333,7 @@ export const api = {
     call<ToolResult>('POST', `${j(id)}/load/record`, body),
   scanLog: (id: string) => call<ScanEntry[]>('GET', `${j(id)}/scan-log`),
   setWatchFull: (id: string, folder: string, role: string, extensions: string[]) => call('PUT', `${j(id)}/watch`, { folder, role, extensions }),
+  /** Whether the watched folder can still be read, and how many of its files are of an accepted kind. */
+  watchFolder: (id: string) => call<{ found: boolean; files: number }>('GET', `${j(id)}/watch/folder`),
   stopWatch: (id: string) => call('DELETE', `${j(id)}/watch`),
 }

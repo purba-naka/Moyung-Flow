@@ -3,76 +3,74 @@
  * Tailwind cannot express well: React Flow internals and the pipeline node card.
  * Everything else is Tailwind/shadcn (see index.css for the theme mapping).
  */
-/* Dark theme (default). Layers: canvas < surface < raised < overlay. */
+/* Dark theme. Layers: canvas (desk) < surface (paper) < raised < overlay. Light is the default for
+   new users (theme.ts); both use neutral greys with only a slight warmth. */
 :root {
-  --canvas: #10151b;
-  --canvas-deep: #0c1116;
-  --surface: #171e26;
-  --raised: #202a34;
-  --sidebar: #141b22;
-  --overlay: #202a34;
-  --border: #303b47;
-  --border-strong: #455463;
-  --control-border: #6c7a87;
-  --edge: #728190;
-  --edge-strong: #93a0ad;
-  --grid-dot: #26303a;
+  --canvas: #141413;
+  --canvas-deep: #0f0f0e;
+  --surface: #1d1d1b;
+  --raised: #292926;
+  --sidebar: #141413;
+  --overlay: #292926;
+  --border: #2e2e2b;
+  --border-strong: #45453f;
+  --control-border: #7d7d74;
+  --edge: #8a8a80;
+  --edge-strong: #ababa0;
+  --grid-dot: #2a2a27;
 
-  --t1: #e8edf2;
-  --t2: #b7c2ce;
-  --t3: #929fac;
+  --t1: #ecebe6;
+  --t2: #c0bfb8;
+  --t3: #9f9e95;
 
-  /* Action: teal. --primary = text/icon/ring tone, --primary-fill = solid button background. */
-  --primary: #4bc6b1;
-  --primary-fill: #087565;
-  --primary-hover: #0a8573;
-  --on-primary: #ffffff;
-  --teal: var(--primary);
-  /* Links and informational accents. */
-  --link: #7aa7ff;
+  /* --primary is ballpoint blue: selection, links and focus only. --primary-fill is ink: the main
+     button is solid ink, never blue. */
+  --primary: #8ca6ff;
+  --primary-fill: #ecebe6;
+  --primary-hover: #ffffff;
+  --on-primary: #141413;
+  --link: var(--primary);
+  /* Data-type colour for numeric columns; not an accent. */
+  --teal: #5dbfc4;
 
-  --success: #41c68c;
-  --warning: #e5b454;
-  --error: #f17b82;
-  --agent: #ae95f2;
+  --success: #6cc08b;
+  --warning: #e0ae54;
+  --error: #f2837a;
+  --agent: #5dbfc4;
 
   /* Node categories: identity only, never execution state. Each also has its own icon + shape. */
-  --cat-source: #6ea2f5;
-  --cat-step: #a48ff0;
-  --cat-check: #5fb8c9;
-  --cat-output: #4bc6b1;
-  --cat-load: #8fb0c9;
-  --cat-ml: #d6a35c;
+  --cat-source: #8fb4d9;
+  --cat-step: #c0bfb8;
+  --cat-check: #5dbfc4;
+  --cat-output: #ecebe6;
+  --cat-load: #9f9e95;
+  --cat-ml: #e0ae54;
 
   /* Execution states. Always paired with an icon and a label. */
   --state-ok: var(--success);
   --state-failed: var(--error);
-  --state-blocked: var(--error);
+  --state-blocked: var(--t2);
   --state-waiting: var(--warning);
   --state-idle: var(--t3);
   --state-running: var(--link);
 
-  /* Lineage highlight (independent from status). */
-  --lineage-up: #7aa7ff;
-  --lineage-down: #4bc6b1;
-  --edge-failed: var(--error);
 
-  --node-bg: #171e26;
-  --node-bg-hover: #1b232c;
+  --node-bg: #1d1d1b;
+  --node-bg-hover: #242421;
 
-  /* Type scale (px): 12 caption · 13 body · 14 emphasis · 16 title · 20 page title.
-     11px exists only for uppercase overline labels. */
-  --fs-micro: 11px;
-  --fs-meta: 12px;
-  --fs-body: 13px;
-  --fs-title: 16px;
-  --track-label: 0.06em;
+  /* Type scale (px): 13 caption · 14 body · 15 emphasis · 17 title · 20 page title.
+     Nothing in the interface is smaller than 13px; --fs-micro stays only as a name. */
+  --fs-micro: 13px;
+  --fs-meta: 13px;
+  --fs-body: 14px;
+  --fs-title: 17px;
 
-  --node-w: 208px;
-  --r-node: 6px;
+  --icon: 16px;
+  --icon-sm: 14px;
 
-  --sans: 'Inter Variable', Inter, system-ui, sans-serif;
-  --mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+  --sans: 'IBM Plex Sans Variable', 'IBM Plex Sans', system-ui, sans-serif;
+  --narrow: 'IBM Plex Sans Condensed', 'IBM Plex Sans Variable', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
 
   /* 4px spacing scale */
   --s1: 4px;
@@ -81,12 +79,12 @@
   --s4: 16px;
   --s5: 24px;
   --s6: 32px;
-  /* Radius: 4 small, 6 controls, 8 panels, 10 dialogs. */
-  --r-sm: 4px;
-  --r-control: 6px;
-  --r-panel: 8px;
-  --r-dialog: 10px;
-  --nav-h: 48px;
+  /* Radius grows with the size of the thing: small marks, controls, sheets, dialogs. */
+  --r-sm: 5px;
+  --r-control: 8px;
+  --r-panel: 12px;
+  --r-dialog: 16px;
+  --nav-h: 44px;
   --toolbar-h: 44px;
   --status-h: 26px;
 
@@ -94,57 +92,57 @@
   --row-h: 32px;
   --control-h: 30px;
 
-  --ease: 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  --shadow-card: none;
+  /* Movement: quick for a control, slower for something that moves or unfolds. Both slow down gently. */
+  --curve: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --ease: 160ms var(--curve);
+  --move: 240ms var(--curve);
+  /* A sheet is held by light, not by a drawn line. In the dark that is a faint edge. */
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.045), 0 2px 10px -3px rgb(0 0 0 / 0.5);
   --shadow-pop: 0 10px 28px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.05);
-  --glow-1: transparent;
-  --glow-2: transparent;
-  --glow-3: transparent;
 
   color-scheme: dark;
 }
 
 :root[data-theme='light'] {
-  --canvas: #f3f5f7;
-  --canvas-deep: #eceff2;
-  --surface: #ffffff;
-  --raised: #f7f9fa;
-  --sidebar: #f8fafb;
-  --overlay: #ffffff;
-  --border: #dce2e7;
-  --border-strong: #bcc7d0;
-  --control-border: #7f8b96;
-  --edge: #77838e;
-  --edge-strong: #5f6d7a;
-  --grid-dot: #d3d9df;
+  --canvas: #efefeb;
+  --canvas-deep: #efefeb;
+  --surface: #fcfcfa;
+  --raised: #f0f0ec;
+  --sidebar: #efefeb;
+  --overlay: #fcfcfa;
+  --border: #e6e6e0;
+  --border-strong: #cfcfc7;
+  --control-border: #85857c;
+  --edge: #6e6e66;
+  --edge-strong: #4a4a44;
+  --grid-dot: #dadad3;
 
-  --t1: #17212b;
-  --t2: #435263;
-  --t3: #5c6b7a;
+  --t1: #1a1a18;
+  --t2: #45453f;
+  --t3: #61615a;
 
-  --primary: #00796b;
-  --primary-fill: #00796b;
-  --primary-hover: #006457;
-  --link: #1d5bd8;
+  --primary: #2438c9;
+  --primary-fill: #1a1a18;
+  --primary-hover: #3a3a35;
+  --on-primary: #fcfcfa;
+  --teal: #0b6670;
 
-  --success: #087a50;
-  --warning: #8f5a00;
-  --error: #c93642;
-  --agent: #7048b5;
+  --success: #1f6b3a;
+  --warning: #855000;
+  --error: #b3261e;
+  --agent: #0b6670;
 
-  --cat-source: #2f6fd6;
-  --cat-step: #7048b5;
-  --cat-check: #137a8f;
-  --cat-output: #00796b;
-  --cat-load: #4b6a85;
-  --cat-ml: #9a5d0f;
+  --cat-source: #2f5d8a;
+  --cat-step: #45453f;
+  --cat-check: #0b6670;
+  --cat-output: #1a1a18;
+  --cat-load: #61615a;
+  --cat-ml: #855000;
 
-  --lineage-up: #1d5bd8;
-  --lineage-down: #00796b;
-
-  --node-bg: #ffffff;
-  --node-bg-hover: #fbfcfd;
-  --shadow-pop: 0 10px 28px -8px rgb(23 33 43 / 0.2), 0 0 0 1px rgb(23 33 43 / 0.06);
+  --node-bg: #fcfcfa;
+  --node-bg-hover: #ffffff;
+  --shadow-card: 0 0 0 1px rgb(26 26 24 / 0.035), 0 1px 2px rgb(26 26 24 / 0.04), 0 4px 14px -4px rgb(26 26 24 / 0.08);
+  --shadow-pop: 0 0 0 1px rgb(26 26 24 / 0.05), 0 16px 40px -12px rgb(26 26 24 / 0.24);
   color-scheme: light;
 }
 

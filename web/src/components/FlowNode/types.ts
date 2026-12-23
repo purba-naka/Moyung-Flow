@@ -1,7 +1,7 @@
 import type { Node, NodeProps } from '@xyflow/react'
 import type { NodeDelta, SummaryLine } from '../../nodeSummary'
 
-export type FlowNodeStatus = 'ok' | 'blocked' | 'waiting' | 'failed' | 'idle'
+export type FlowNodeStatus = 'ok' | 'blocked' | 'waiting' | 'failed' | 'running' | 'idle'
 
 export type FlowNodeCategory = 'source' | 'step' | 'check' | 'output' | 'load' | 'ml'
 
@@ -37,6 +37,12 @@ export type FlowNodeData = {
   /** Writes somewhere (output): rows are "written", not "out". */
   sink?: boolean
   density?: FlowNodeDensity
+  /** First columns of the table as the last run produced it: [name, type]. */
+  columns?: [string, string][]
+  /** Drawn size; the layout and the CSS both take it from here. */
+  size?: { w: number; h: number }
+  /** For a check: the node of the table it is attached to. */
+  attachedTo?: string
   /** Not on the path of the selected node: drawn dimmed. */
   dim?: boolean
   /** Relation to the selected node: feeds it (up) or is fed by it (down). Independent of status. */

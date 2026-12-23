@@ -5,7 +5,7 @@ test('reply text streams in before the turn ends, then the stored message replac
   const id = jobId(info)
   await jobWithSpec(request, id)
   await goJob(page, id)
-  await page.getByRole('tab', { name: /Co-pilot/ }).click()
+  await page.getByRole('button', { name: 'Co-pilot', exact: true }).click()
   const side = page.getByRole('complementary', { name: 'Panel samping' })
   await side.getByLabel('Pesan untuk co-pilot').fill('alirkan jawaban')
   await side.getByRole('button', { name: 'Kirim' }).click()

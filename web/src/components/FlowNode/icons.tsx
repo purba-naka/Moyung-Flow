@@ -1,10 +1,10 @@
 import {
-  ArrowDownUp, ArrowUpRight, Ban, Brain, CheckCircle2, Circle, CircleX, Clock, Columns3, Combine, Database, DatabaseZap,
+  ArrowDownUp, ArrowUpRight, Ban, Brain, CheckCircle2, Circle, CircleX, Clock, Loader, Columns3, Combine, Database, DatabaseZap,
   FileJson, FileSpreadsheet, Filter, Group, Merge, Rows3, ShieldCheck, Shuffle, Sigma, type LucideIcon,
 } from 'lucide-react'
 import type { FlowNodeCategory, FlowNodeStatus } from './types'
 
-const STATUS_ICON: Record<FlowNodeStatus, LucideIcon> = { ok: CheckCircle2, failed: CircleX, blocked: Ban, waiting: Clock, idle: Circle }
+const STATUS_ICON: Record<FlowNodeStatus, LucideIcon> = { ok: CheckCircle2, failed: CircleX, blocked: Ban, waiting: Clock, running: Loader, idle: Circle }
 
 const CATEGORY_ICON: Record<FlowNodeCategory, LucideIcon> = {
   source: Database, step: Shuffle, check: ShieldCheck, output: ArrowUpRight, load: DatabaseZap, ml: Brain,

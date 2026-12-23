@@ -7,7 +7,7 @@ const listeners = new Set<() => void>()
 function read(): Theme {
   const v = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null
   if (v === 'light' || v === 'dark') return v
-  return typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+  return 'light'
 }
 
 export function applyTheme(t: Theme = read()) {
@@ -50,7 +50,7 @@ export function useDensity(): [Density, (d: Density) => void] {
 }
 
 export function useTheme(): [Theme, () => void] {
-  const theme = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, read, () => 'dark' as Theme)
+  const theme = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, read, () => 'light' as Theme)
   const toggle = useCallback(() => setTheme(read() === 'dark' ? 'light' : 'dark'), [])
   return [theme, toggle]
 }

@@ -1,102 +1,96 @@
 import { prefetchFlow } from '../prefetch'
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { api, type JobListItem } from '../api'
 import { go } from '../route'
-import { ArrowRight, FolderPlus, Plus, Search, X } from 'lucide-react'
+import { ArrowRight, CircleX, Clock, Plus, Search, TriangleAlert, X, type LucideIcon } from 'lucide-react'
 import { cn } from '@/utils'
-import { ErrorBox, Field, Loading, NativeSelect, Status } from '../ui'
-import { Badge } from '@/components/ui/badge'
+import { ErrorBox, Field, Loading, NativeSelect } from '../ui'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { fmtDur, fmtNum, fmtTime, suggestId, toast, useAction, useAsync, useNarrow } from '../lib'
+import { fmtNum, fmtTime, suggestId, toast, useAction, useAsync } from '../lib'
 import { summaryLevel } from '../runModel'
 import { RunStatusBadge } from '@/components/runs/RunStatus'
 
-type Filter = 'all' | 'decisions' | 'problems' | 'never'
 type Sort = 'recent' | 'name' | 'id'
-const FILTERS: [Filter, string][] = [['all', 'Semua'], ['decisions', 'Perlu keputusan'], ['problems', 'Gagal / sebagian'], ['never', 'Belum dijalankan']]
 
-const hasProblem = (j: JobListItem) => j.last_run?.status === 'failed' || j.last_run?.status === 'partial'
+/** What a project needs from a person, each with the page where it is dealt with. */
+type Need = { key: string; icon: LucideIcon; tone: 'text-error' | 'text-warning'; text: string; tab: 'approvals' | 'runs'; action: string }
 
+function needsOf(j: JobListItem): Need[] {
+  const out: Need[] = []
+  const last = j.last_run
+  if (last?.status === 'failed') out.push({ key: 'run', icon: CircleX, tone: 'text-error', text: 'Eksekusi terakhir gagal', tab: 'runs', action: 'Lihat sebabnya' })
+  else if (last && (last.blocked.length || last.checks_failed.length)) {
+    const parts = [
+      last.checks_failed.length > 0 && `pemeriksaan ${last.checks_failed.join(', ')} gagal`,
+      last.blocked.length > 0 && `${last.blocked.join(', ')} tidak ditulis`,
+    ].filter(Boolean).join('; ')
+    out.push({ key: 'run', icon: TriangleAlert, tone: 'text-warning', text: parts.charAt(0).toUpperCase() + parts.slice(1), tab: 'runs', action: 'Lihat sebabnya' })
+  }
+  if (j.decisions) out.push({ key: 'decide', icon: Clock, tone: 'text-warning', text: `${j.decisions} keputusan menunggu`, tab: 'approvals', action: 'Putuskan' })
+  return out
+}
+
+type GroupKey = 'needs' | 'done' | 'never'
+const GROUPS: [GroupKey, string][] = [['needs', 'Perlu Anda'], ['done', 'Beres'], ['never', 'Belum dijalankan']]
+const groupOf = (j: JobListItem): GroupKey => (j.error || needsOf(j).length ? 'needs' : j.last_run ? 'done' : 'never')
+
+const BY: Record<Sort, (a: JobListItem, b: JobListItem) => number> = {
+  recent: (a, b) => (b.last_run?.at ?? '').localeCompare(a.last_run?.at ?? '') || a.id.localeCompare(b.id),
+  name: (a, b) => (a.title || a.id).localeCompare(b.title || b.id, 'id'),
+  id: (a, b) => a.id.localeCompare(b.id),
+}
+
+/** The index of the workspace: every project once, under what it needs from you. */
 export function ProjectsPage() {
   const list = useAsync(() => api.jobs(), [])
   const [creating, setCreating] = useState(false)
   const [q, setQ] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
   const [sort, setSort] = useState<Sort>('recent')
   const jobs = useMemo(() => list.data ?? [], [list.data])
-  const pending = jobs.reduce((s, j) => s + (j.decisions ?? 0), 0)
-  const files = jobs.reduce((s, j) => s + (j.files?.length ?? 0), 0)
-  const ran = jobs.filter((j) => j.last_run).length
-  const problems = jobs.filter(hasProblem).length
-
-  const shown = useMemo(() => {
+  const groups = useMemo(() => {
     const t = q.trim().toLowerCase()
-    let out = jobs.filter((j) => !t || [j.id, j.title, ...(j.files ?? []).map((f) => f.filename)].some((s) => (s ?? '').toLowerCase().includes(t)))
-    if (filter === 'decisions') out = out.filter((j) => (j.decisions ?? 0) > 0)
-    if (filter === 'problems') out = out.filter(hasProblem)
-    if (filter === 'never') out = out.filter((j) => !j.last_run)
-    const by: Record<Sort, (a: JobListItem, b: JobListItem) => number> = {
-      recent: (a, b) => (b.last_run?.at ?? '').localeCompare(a.last_run?.at ?? '') || a.id.localeCompare(b.id),
-      name: (a, b) => (a.title || a.id).localeCompare(b.title || b.id, 'id'),
-      id: (a, b) => a.id.localeCompare(b.id),
-    }
-    return [...out].sort(by[sort])
-  }, [jobs, q, filter, sort])
-  const narrowed = !!q.trim() || filter !== 'all'
+    const hit = jobs.filter((j) => !t || [j.id, j.title, ...(j.files ?? []).map((f) => f.filename), ...Object.keys(j.last_run?.rows ?? {})].some((s) => (s ?? '').toLowerCase().includes(t)))
+    return GROUPS.map(([key, title]) => ({ key, title, jobs: hit.filter((j) => groupOf(j) === key).sort(BY[sort]) })).filter((g) => g.jobs.length)
+  }, [jobs, q, sort])
+  const shown = groups.reduce((n, g) => n + g.jobs.length, 0)
   const empty = !!list.data && jobs.length === 0
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-      <header className="flex flex-none flex-wrap items-center gap-x-4 gap-y-2 border-b bg-surface px-4 py-4 sm:px-8">
+      <header className="flex flex-none flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-6 pb-4 sm:px-8">
         <div className="min-w-0 flex-1">
-          <h1 className="m-0 text-xl leading-tight font-semibold tracking-tight text-t1">Proyek</h1>
+          <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight text-t1">Proyek</h1>
           <p className="m-0 mt-0.5 text-body text-t2">{list.data ? `${list.data.length} proyek di workspace` : '\u00a0'}</p>
         </div>
         {!empty && !creating && <Button size="md" onClick={() => setCreating(true)}><Plus />Proyek baru</Button>}
       </header>
-      {jobs.length > 0 && (
-        <dl className="m-0 grid flex-none grid-cols-2 border-b bg-surface sm:grid-cols-3 lg:grid-cols-5" aria-label="Ringkasan workspace">
-          <Metric label="Proyek" value={jobs.length} />
-          <Metric label="Pernah dijalankan" value={ran} />
-          <Metric label="File sumber" value={files} />
-          <Metric label="Perlu keputusan" value={pending} tone={pending ? 'warning' : undefined} onClick={pending ? () => setFilter('decisions') : undefined} />
-          <Metric label="Gagal / sebagian" value={problems} tone={problems ? 'error' : undefined} onClick={problems ? () => setFilter('problems') : undefined} />
-        </dl>
-      )}
       {creating && <NewProject onDone={(id) => { setCreating(false); if (id) go(id) }} />}
-      <div className="flex-1 px-4 py-5 sm:px-8">
+      <div className="flex-1 px-4 pb-8 sm:px-8">
         {list.loading && !list.data ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} />
           : empty ? (!creating && <FirstProject onCreate={() => setCreating(true)} />)
           : (
             <>
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <div className="relative w-full sm:w-72">
+                <div className="relative w-full sm:w-80">
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-t3" aria-hidden />
-                  <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama, ID, atau file sumber" aria-label="Cari proyek" className="h-[var(--control-h)] pr-8 pl-8 text-body" />
-                  {q && <button type="button" className="absolute top-1/2 right-2 -translate-y-1/2 text-t3 hover:text-t1" aria-label="Hapus pencarian" onClick={() => setQ('')}><X className="size-4" /></button>}
+                  <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari proyek, file sumber, atau output" aria-label="Cari proyek" className="h-[var(--control-h)] bg-surface pr-8 pl-8 text-body" />
+                  {q && <button type="button" className="tap-inset absolute top-1/2 right-2 -translate-y-1/2 text-t3 hover:text-t1" aria-label="Hapus pencarian" onClick={() => setQ('')}><X className="size-4" /></button>}
                 </div>
-                <div role="radiogroup" aria-label="Saring proyek" className="inline-flex flex-wrap rounded-control border border-border-strong bg-surface p-0.5">
-                  {FILTERS.map(([k, l]) => (
-                    <button key={k} type="button" role="radio" aria-checked={filter === k} onClick={() => setFilter(k)}
-                      className={cn('h-7 rounded-sm px-2.5 text-body transition-colors', filter === k ? 'bg-raised font-medium text-t1' : 'text-t2 hover:text-t1')}>{l}</button>
-                  ))}
-                </div>
+                {q.trim() && <span className="text-caption text-t3" aria-live="polite">{shown} dari {jobs.length} proyek</span>}
                 <label className="ml-auto flex items-center gap-2 text-caption text-t2">
                   Urutkan
-                  <NativeSelect aria-label="Urutkan proyek" className="h-[var(--control-h)] w-44" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                  <NativeSelect aria-label="Urutkan proyek" className="h-[var(--control-h)] w-44 bg-surface" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
                     <option value="recent">Eksekusi terbaru</option><option value="name">Nama</option><option value="id">ID</option>
                   </NativeSelect>
                 </label>
               </div>
-              {narrowed && <p className="m-0 mb-2 text-caption text-t3" aria-live="polite">{shown.length} dari {jobs.length} proyek</p>}
-              {shown.length === 0 ? (
-                <div className="rounded-panel border border-dashed px-4 py-8 text-center">
-                  <p className="m-0 text-body text-t1">Tidak ada proyek yang cocok.</p>
-                  <Button variant="outline" size="md" className="mt-3" onClick={() => { setQ(''); setFilter('all') }}>Hapus pencarian dan filter</Button>
+              {shown === 0 ? (
+                <div className="paper px-4 py-6">
+                  <p className="m-0 text-body text-t1">Tidak ada proyek yang cocok dengan “{q.trim()}”.</p>
+                  <Button variant="outline" size="md" className="mt-3" onClick={() => setQ('')}>Tampilkan semua proyek</Button>
                 </div>
-              ) : <ProjectTable jobs={shown} />}
+              ) : <Index groups={groups} />}
             </>
           )}
       </div>
@@ -104,123 +98,100 @@ export function ProjectsPage() {
   )
 }
 
-function Metric({ label, value, tone, onClick }: { label: string; value: number; tone?: 'warning' | 'error'; onClick?: () => void }) {
-  const body = (
-    <>
-      <dt className="text-caption text-t2">{label}</dt>
-      <dd className={cn('m-0 font-mono text-lg font-semibold text-t1 tabular-nums', tone === 'warning' && 'text-warning', tone === 'error' && 'text-error')}>{fmtNum(value)}</dd>
-    </>
-  )
-  const cls = 'flex flex-col-reverse gap-0.5 border-r border-b px-4 py-2.5 text-left sm:px-8 lg:border-b-0'
-  return onClick
-    ? <button type="button" className={cn(cls, 'cursor-pointer hover:bg-raised')} onClick={onClick} title={`Saring: ${label}`}>{body}</button>
-    : <div className={cls}>{body}</div>
-}
-
 function FirstProject({ onCreate }: { onCreate: () => void }) {
   return (
-    <section className="mx-auto mt-10 max-w-[520px] text-center" aria-labelledby="first-project">
-      <span className="mx-auto grid size-10 place-items-center rounded-panel border bg-surface text-t2"><FolderPlus className="size-5" aria-hidden /></span>
-      <h2 id="first-project" className="m-0 mt-4 text-lg font-semibold text-t1">Mulai proyek data pertama Anda</h2>
-      <p className="m-0 mt-1.5 text-body text-t2">Unggah data, susun pipeline, dan periksa hasilnya dalam satu tempat.</p>
+    <section className="max-w-[560px] paper p-6" aria-labelledby="first-project">
+      <h2 id="first-project" className="m-0 text-title font-bold text-t1">Mulai proyek data pertama Anda</h2>
+      <p className="m-0 mt-1.5 text-body text-t2">Unggah file Excel atau CSV, susun langkahnya, dan periksa hasilnya dalam satu tempat.</p>
       <Button size="md" className="mt-5" onClick={onCreate}><Plus />Buat proyek</Button>
     </section>
   )
 }
 
-function Files({ j }: { j: JobListItem }) {
+const WIDE = '@max-3xl:hidden'
+const CELL = 'px-3 py-2.5 align-top'
+
+function Index({ groups }: { groups: { key: GroupKey; title: string; jobs: JobListItem[] }[] }) {
+  return (
+    <div className="@container paper">
+      <table aria-label="Daftar proyek" className="w-full table-fixed border-collapse text-body @max-3xl:table-auto">
+        <thead>
+          <tr className="text-left text-caption text-t2 [&>th]:h-9 [&>th]:px-3 [&>th]:font-medium">
+            <th scope="col" className="w-[28%] @max-3xl:w-auto">Proyek</th>
+            <th scope="col" className={cn('w-[22%]', WIDE)}>Sumber</th>
+            <th scope="col" className={WIDE}>Hasil</th>
+            <th scope="col" className="w-[22%] @max-3xl:w-px @max-3xl:whitespace-nowrap">Eksekusi terakhir</th>
+          </tr>
+        </thead>
+        {groups.map((g) => [
+          <tbody key={g.key}>
+            <tr className="border-t"><th scope="rowgroup" colSpan={4} className="px-3 pt-4 pb-1.5 text-left font-bold text-t1">{g.title} <span className="ml-1 font-normal text-t3 tabular-nums">{g.jobs.length}</span></th></tr>
+          </tbody>,
+          ...g.jobs.map((j, i) => <Entry key={j.id} j={j} first={!i} />),
+        ])}
+      </table>
+    </div>
+  )
+}
+
+function Entry({ j, first }: { j: JobListItem; first: boolean }) {
+  const last = j.last_run
   const files = j.files ?? []
-  if (!files.length) return <span className="text-t3">belum ada file</span>
+  const rows = Object.entries(last?.rows ?? {})
+  const behind = last?.ref && j.spec_version && last.ref !== `v${j.spec_version}`
+  const needs = j.error ? [] : needsOf(j)
   return (
-    <div className="flex flex-wrap gap-1" title={files.map((f) => f.filename).join(', ')}>
-      {files.slice(0, 2).map((f, i) => <Badge key={f.id} variant="neutral" className="max-w-[180px] truncate font-mono">F{i + 1} {f.filename}</Badge>)}
-      {files.length > 2 && <Badge variant="neutral">+{files.length - 2}</Badge>}
-    </div>
-  )
-}
-
-function LastRun({ j }: { j: JobListItem }) {
-  const last = j.last_run
-  return (
-    <>
-      {last ? <RunStatusBadge view={summaryLevel(last)} /> : <Status s="idle" />}
-      {last && <div className="font-mono text-caption text-t3 tabular-nums">{fmtTime(last.at)}  {fmtDur(last.seconds)}</div>}
-    </>
-  )
-}
-
-function outputsText(j: JobListItem) {
-  const last = j.last_run
-  return last ? `${Object.keys(last.rows).length} ditulis${last.blocked.length ? `, ${last.blocked.length} dilewati` : ''}` : '-'
-}
-
-function Name({ j }: { j: JobListItem }) {
-  return (
-    <div className="min-w-0">
-      <a className="block truncate text-body font-semibold text-t1 no-underline hover:underline" href={`#/${encodeURIComponent(j.id)}/flow`}
-        onPointerEnter={prefetchFlow} onFocus={prefetchFlow} onClick={(e) => e.stopPropagation()}>{j.title || j.id}</a>
-      {j.title && j.title !== j.id && <div className="truncate font-mono text-caption text-t3">{j.id}</div>}
-    </div>
-  )
-}
-
-function ProjectTable({ jobs }: { jobs: JobListItem[] }) {
-  const narrow = useNarrow()
-  if (!narrow) return (
-      <div className="overflow-x-auto rounded-panel border bg-surface">
-        <Table>
-          <TableHeader className="bg-raised/50">
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="pl-4">Proyek</TableHead><TableHead>Eksekusi terakhir</TableHead><TableHead className="text-right">Spec</TableHead>
-              <TableHead>Sumber</TableHead><TableHead>Output</TableHead><TableHead>Perlu keputusan</TableHead><TableHead className="w-8"><span className="sr-only">Buka</span></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>{jobs.map((j) => <ProjectRow key={j.id} j={j} />)}</TableBody>
-        </Table>
-      </div>
-  )
-  return (
-      <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Daftar proyek">
-        {jobs.map((j) => (
-          <li key={j.id} className="rounded-panel border bg-surface px-3 py-2.5" onClick={() => go(j.id)}>
-            <div className="flex items-start gap-2">
-              <Name j={j} />
-              {(j.decisions ?? 0) > 0 && <Badge variant="warning" dot className="ml-auto flex-none">{j.decisions} menunggu</Badge>}
-            </div>
-            {j.error ? <ErrorBox error={j.error} /> : (
-              <div className="mt-2 grid grid-cols-2 gap-2 text-caption">
-                <div><LastRun j={j} /></div>
-                <div className="text-t2">Spec {j.spec_version ? `v${j.spec_version}` : '-'} · {j.files?.length ?? 0} file · {outputsText(j)}</div>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-  )
-}
-
-function ProjectRow({ j }: { j: JobListItem }) {
-  const rowCls = 'group cursor-pointer border-b text-body transition-colors hover:bg-raised/60 focus-within:bg-raised/60'
-  const cell = (c: ReactNode, cls = '') => <TableCell className={cn('py-2.5 align-top', cls)}>{c}</TableCell>
-  if (j.error) {
-    return (
-      <TableRow className={rowCls} onClick={() => go(j.id)}>
-        {cell(<Name j={j} />, 'pl-4')}
-        <TableCell colSpan={6} className="p-0 whitespace-normal"><ErrorBox error={j.error} /></TableCell>
-      </TableRow>
-    )
-  }
-  const n = j.decisions ?? 0
-  return (
-    <TableRow className={rowCls} onClick={() => go(j.id)}>
-      {cell(<Name j={j} />, 'max-w-[280px] pl-4')}
-      {cell(<LastRun j={j} />)}
-      {cell(j.spec_version ? <Badge variant="neutral" className="font-mono tabular-nums">v{j.spec_version}</Badge> : <span className="text-t3">-</span>, 'text-right')}
-      {cell(<Files j={j} />)}
-      {cell(outputsText(j), 'text-xs text-t2')}
-      {cell(n ? <Badge variant="warning" dot>{n} menunggu</Badge> : <span className="text-t3">-</span>)}
-      <TableCell className="py-2.5 pr-4 align-middle"><ArrowRight className="size-4 text-t3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" aria-hidden /></TableCell>
-    </TableRow>
+    <tbody aria-label={j.title || j.id} className={cn('cursor-pointer transition-colors hover:bg-raised/60', !first && 'border-t')} onClick={() => go(j.id)}>
+      <tr>
+        <td className={CELL}>
+          <a className="block font-bold break-words text-t1 no-underline underline-offset-4 hover:underline" href={`#/${encodeURIComponent(j.id)}/flow`}
+            onPointerEnter={prefetchFlow} onFocus={prefetchFlow} onClick={(e) => e.stopPropagation()}>{j.title || j.id}</a>
+          {j.title && j.title !== j.id && <span className="block truncate text-caption text-t3">{j.id}</span>}
+        </td>
+        {j.error ? <td colSpan={3} className="p-0"><ErrorBox error={j.error} /></td> : (
+          <>
+            <td className={cn(CELL, 'text-t2', WIDE)} title={files.map((f) => f.filename).join(', ') || undefined}>
+              {files.length ? files.slice(0, 2).map((f) => <span key={f.id} className="block truncate">{f.filename}</span>) : <span className="text-t3">belum ada file</span>}
+              {files.length > 2 && <span className="text-caption text-t3">dan {files.length - 2} lagi</span>}
+            </td>
+            <td className={cn(CELL, WIDE)}>
+              {rows.length ? (
+                <ul aria-label="Output" className="m-0 list-none p-0">
+                  {rows.slice(0, 2).map(([name, n]) => (
+                    <li key={name} className="flex items-baseline gap-2">
+                      <ArrowRight className="size-3.5 flex-none translate-y-0.5 text-t3" aria-hidden />
+                      <span className="min-w-0 truncate text-t1" title={name}>{name}</span>
+                      <span className="ml-auto flex-none text-t2 tabular-nums">{fmtNum(n)} baris</span>
+                    </li>
+                  ))}
+                  {rows.length > 2 && <li className="pl-5.5 text-caption text-t3">dan {rows.length - 2} lagi</li>}
+                </ul>
+              ) : <span className="text-t3">{last ? 'tidak ada yang ditulis' : 'belum ada'}</span>}
+            </td>
+            <td className={CELL}>
+              {last ? (
+                <>
+                  <RunStatusBadge view={summaryLevel(last)} className="text-body" />
+                  <span className="block text-caption whitespace-nowrap text-t3 tabular-nums">{last.ref ? `${last.ref} · ` : ''}{fmtTime(last.at)}</span>
+                  {behind && <span className="block text-caption text-t2">spec v{j.spec_version} belum dijalankan</span>}
+                </>
+              ) : <span className="text-t2">{j.spec_version ? `spec v${j.spec_version} siap` : 'belum ada pipeline'}</span>}
+            </td>
+          </>
+        )}
+      </tr>
+      {needs.map((n) => (
+        <tr key={n.key}>
+          <td colSpan={4} className="px-3 pb-2.5">
+            <span className="flex items-baseline gap-2">
+              <n.icon className={cn('size-3.5 flex-none translate-y-0.5', n.tone)} aria-hidden />
+              <span className="min-w-0 text-t1">{n.text}{' '}
+              <a href={`#/${encodeURIComponent(j.id)}/${n.tab}`} onClick={(e) => e.stopPropagation()} className="tap ml-1 inline-flex items-center font-medium" aria-label={`${n.action}: ${j.title || j.id}`}>{n.action}</a></span>
+            </span>
+          </td>
+        </tr>
+      ))}
+    </tbody>
   )
 }
 
@@ -249,14 +220,14 @@ function NewProject({ onDone }: { onDone: (id?: string) => void }) {
     })
   }
   return (
-    <form noValidate className="flex flex-none flex-wrap items-start gap-4 border-b bg-surface px-4 py-4 sm:px-8" onSubmit={submit}
+    <form noValidate className="mx-4 mb-5 flex flex-none flex-wrap items-start gap-4 paper p-4 sm:mx-8" onSubmit={submit}
       onKeyDown={(e) => { if (e.key === 'Escape' && !busy) onDone() }} aria-label="Proyek baru">
       <Field label="Judul" htmlFor="np-title" className="w-full sm:w-80" hint="Nama yang tampil di daftar proyek">
         <Input id="np-title" autoFocus value={title} placeholder="Penjualan bulanan 2026"
           onChange={(e) => { setTitle(e.target.value); if (!idTouched.current) { setId(suggestId(e.target.value)); setErr('') } }} />
       </Field>
       <Field label="ID" htmlFor="np-id" className="w-full sm:w-60" error={shownIdErr || undefined} hint="huruf kecil, angka, -; dipakai di alamat dan folder">
-        <Input id="np-id" className="font-mono text-xs" value={id} placeholder="penjualan-2026" required pattern="[a-z0-9-]+" aria-invalid={!!shownIdErr || undefined}
+        <Input id="np-id" value={id} placeholder="penjualan-2026" required pattern="[a-z0-9-]+" aria-invalid={!!shownIdErr || undefined}
           onChange={(e) => { idTouched.current = true; setId(e.target.value.toLowerCase()); setErr('') }} />
       </Field>
       <div className="flex gap-2 sm:pt-[22px]">

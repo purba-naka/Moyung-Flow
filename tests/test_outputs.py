@@ -48,6 +48,7 @@ def test_sample_where_and_bounds(ran):
 
 def test_profile_of_an_output(ran):
     p = ran.get("/api/jobs/j1/outputs/big_out/profile").json()
+    assert sum(next(c for c in p["columns"] if c["name"] == "Qty")["bins"]) == p["rows"]
     assert p["rows"] == 2 and [c["name"] for c in p["columns"]] == ["Item", "Qty"]
 
 

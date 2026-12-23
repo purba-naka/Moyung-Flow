@@ -1,5 +1,5 @@
-import type { CheckResult, Notice, NodeStat, RunReport, RunStatus, RunSummary } from './api'
-import { NOTICE_TEXT, ROW_CHANGE, RUN_LEVEL_LABEL, SUGGESTION_LABEL } from './labels'
+import type { Notice, RunReport, RunStatus, RunSummary } from './api'
+import { NOTICE_TEXT, RUN_LEVEL_LABEL, SUGGESTION_LABEL } from './labels'
 import { fmtNum } from './lib'
 
 /* ---------------- status: three levels ---------------- */
@@ -143,75 +143,6 @@ export function lostByNode(lost: string[]): LostGroup[] {
     groups.set(node, g)
   }
   return [...groups.values()]
-}
-
-/* ---------------- execution table ---------------- */
-
-export type ExecRow = {
-  key: string
-  name: string
-  type: 'source' | 'step' | 'ml' | 'check' | 'output'
-  detail: string
-  rowsIn: number | null
-  rowsOut: number | null
-  change: string
-  seconds: number | null
-  state: 'ok' | 'failed' | 'warned' | 'blocked'
-}
-
-/** What a node did to the row count, in words (no percentages: they hide the size of a change). */
-export function rowChange(n: NodeStat): string {
-  if (n.kind === 'source') return ROW_CHANGE.none
-  if (n.rows_in === n.rows_out) return ROW_CHANGE.none
-  if (n.node === 'unpivot') {
-    const dropped = n.facts?.nulls_dropped
-    return `${fmtNum(n.rows_in)} → ${fmtNum(n.rows_out)}${dropped ? ` · ${ROW_CHANGE.emptyCells(fmtNum(dropped))}` : ''}`
-  }
-  const d = n.rows_out - n.rows_in
-  return d < 0 ? ROW_CHANGE.rowsDropped(fmtNum(-d)) : ROW_CHANGE.rowsAdded(fmtNum(d))
-}
-
-function checkState(c: CheckResult): ExecRow['state'] {
-  return c.passed ? 'ok' : c.severity === 'warn' ? 'warned' : 'failed'
-}
-
-/** Everything that ran, in the order the engine runs it: sources and steps, checks, then outputs. */
-export function executionRows(r: RunReport): ExecRow[] {
-  const rows: ExecRow[] = r.nodes.map((n) => ({
-    key: `n:${n.id}`, name: n.id, type: n.kind as ExecRow['type'], detail: n.node,
-    rowsIn: n.kind === 'source' ? null : n.rows_in, rowsOut: n.rows_out, change: rowChange(n), seconds: n.seconds, state: 'ok',
-  }))
-  for (const c of r.checks) {
-    rows.push({ key: `c:${c.name}`, name: c.name, type: 'check', detail: c.kind, rowsIn: null, rowsOut: null, change: c.passed ? 'lolos' : c.severity === 'warn' ? 'peringatan' : 'gagal', seconds: c.seconds ?? null, state: checkState(c) })
-  }
-  for (const o of r.outputs) {
-    rows.push({ key: `o:${o.name}`, name: o.name, type: 'output', detail: o.format, rowsIn: null, rowsOut: o.rows, change: ROW_CHANGE.none, seconds: o.seconds ?? null, state: 'ok' })
-  }
-  for (const name of Object.keys(r.blocked ?? {})) {
-    if (!r.outputs.some((o) => o.name === name)) {
-      rows.push({ key: `o:${name}`, name, type: 'output', detail: 'dilewati', rowsIn: null, rowsOut: null, change: ROW_CHANGE.none, seconds: null, state: 'blocked' })
-    }
-  }
-  return rows
-}
-
-/** Start offsets (sequential), total span, and the time no node accounts for. */
-export function waterfall(rows: ExecRow[], total: number) {
-  let t = 0
-  const starts = rows.map((r) => { const at = t; t += r.seconds ?? 0; return at })
-  const sum = t
-  const overhead = Math.max(0, total - sum)
-  return { starts, sum, overhead, span: Math.max(total, sum, 0.001), unmeasured: rows.some((r) => r.seconds == null && r.state !== 'blocked') }
-}
-
-/** 3-6 "nice" ticks covering [0, span]. */
-export function ticks(span: number): number[] {
-  const raw = span / 4
-  const mag = 10 ** Math.floor(Math.log10(raw))
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= 5) ?? mag * 10
-  const out: number[] = []
-  for (let t = 0; t <= span + 1e-9; t += step) out.push(Number(t.toFixed(6)))
-  return out
 }
 
 const WHERE_PREFIX: Record<string, string> = { step: 'step', steps: 'step', source: 'src', sources: 'src', output: 'out', outputs: 'out', check: 'check', checks: 'check' }

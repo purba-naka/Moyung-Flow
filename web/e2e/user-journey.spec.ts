@@ -54,18 +54,15 @@ test('first-time user: create project, explore data, build a pipeline, get block
 
   await test.step('inspects the file: map, profile, sample rows', async () => {
     await expect(page.getByText('Qty', { exact: true }).first()).toBeVisible()
-    await page.getByRole('tab', { name: 'Profil' }).click()
-    const qty = page.getByRole('row').filter({ hasText: 'Qty' })
-    await expect(qty.getByText('BIGINT')).toBeVisible()
-    await expect(qty.getByText('0%')).toBeVisible()
-    await page.getByRole('tab', { name: 'Data', exact: true }).click()
+    await page.getByRole('button', { name: 'Kolom Qty' }).click()
+    await expect(page.getByRole('complementary', { name: 'Ringkasan kolom' })).toContainText('Kosong0 baris')
     await expect(page.getByText('pen', { exact: true }).first()).toBeVisible()
     await expect(page.getByText('pad', { exact: true }).first()).toBeVisible()
   })
 
   await test.step('asks the co-pilot what this project is and reads the answer', async () => {
     await nav(page).getByRole('link', { name: /^Alur/ }).click()
-    await page.getByRole('tab', { name: /Co-pilot/ }).click()
+    await page.getByRole('button', { name: 'Co-pilot', exact: true }).click()
     const box = side(page).getByLabel('Pesan untuk co-pilot')
     await box.fill('ada apa di proyek ini?')
     await box.press('Enter')
@@ -146,7 +143,7 @@ test('first-time user: create project, explore data, build a pipeline, get block
   })
 
   await test.step('browses the remaining tabs without hitting a dead end', async () => {
-    for (const label of ['Pengetahuan', 'Otomasi', 'Muat & ML']) {
+    for (const label of ['Pengetahuan', 'Otomasi', 'Hasil']) {
       await nav(page).getByRole('link', { name: new RegExp(`^${label}`) }).click()
       await expect(nav(page).getByRole('link', { name: new RegExp(`^${label}`) })).toHaveAttribute('aria-current', 'page')
       await expect(page.getByRole('status').filter({ hasText: 'Memuat' })).toHaveCount(0, { timeout: 10_000 })
@@ -157,7 +154,7 @@ test('first-time user: create project, explore data, build a pipeline, get block
     await page.goto('/')
     const row = page.getByRole('row').filter({ hasText: id })
     await expect(row.getByText('Berhasil', { exact: true })).toBeVisible()
-    await expect(row.getByText('v2')).toBeVisible()
+    await expect(row.getByText(/^v2 · /)).toBeVisible()
     await row.getByRole('link').first().click()
     await expect(page.getByText('Eksekusi terakhir v2: Berhasil')).toBeVisible()
   })

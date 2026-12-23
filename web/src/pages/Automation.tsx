@@ -1,298 +1,220 @@
-import {
-  ArrowRight, Check, CircleAlert, Clock, FileCheck2, FolderSync, GitCompareArrows, Play, Power, RefreshCw, ShieldCheck,
-  Settings2,
-} from 'lucide-react'
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { api } from '../api'
-import { fmtRel, fmtTime, toast, useAction, useAsync, useNow } from '../lib'
+import { Check, CircleAlert, CircleMinus, FolderOpen, Pencil, Power, RefreshCw, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
+import { api, type ScanEntry } from '../api'
+import { fmtNum, fmtRel, fmtTime, toast, useAction, useAsync, useNow } from '../lib'
+import { words } from '../plainSpec'
 import type { JobCtx } from '../route'
-import { Callout, Empty, ErrorBox, Field, Kpi, KpiStrip, Loading, PageHeader, Section } from '../ui'
-import { SideBar } from '@/components/SideBar'
+import { ErrorBox, Field, Loading, NativeSelect } from '../ui'
+import { cleanPath, every, fileKinds, story, type FileKind, type Story } from '../watchModel'
 import { confirm } from '@/confirm'
-import { Tip } from '@/components/tip'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { cn } from '@/utils'
-import { TERM } from '../labels'
 import { useRowCap } from '@/components/discovery/cap'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/utils'
 
-const RULES: [string, string][] = [
-  ['File baru', 'add_file dengan role di atas'],
-  ['Hash sama', 'dilewati'],
-  ['Ekstensi lain', 'ditolak dan dicatat'],
-  ['Rebind exact / shifted', 'buat permintaan eksekusi'],
-  ['Rebind drift', 'masuk Persetujuan, eksekusi ditahan'],
-]
+type Watch = NonNullable<JobCtx['job']['watch']>
 
-type Filter = 'all' | 'drift' | 'refused'
-type Entry = Awaited<ReturnType<typeof api.scanLog>>[number]
-
-const code = (s: string) => <code className="rounded-sm bg-raised px-1 py-px font-mono text-caption text-t1">{s}</code>
-
-/**
- * moyung/watch messages are English and technical. Known shapes get an Indonesian sentence with the
- * technical part as inline code; anything else is shown as-is. The original is always in the tooltip.
- */
-function Detail({ text, runRequested }: { text: string; runRequested?: boolean }) {
-  let rest = text
-  let replaced = false
-  if (rest.endsWith('; replaced by a later file in this scan')) { replaced = true; rest = rest.slice(0, -'; replaced by a later file in this scan'.length) }
-  let body: ReactNode
-  let m: RegExpExecArray | null
-  if ((m = /^extension not in (.+)$/.exec(rest))) {
-    body = <span className="inline-flex flex-wrap items-center gap-1">Ekstensi tidak diterima. Yang diterima: {m[1].split(/,\s*/).map((x) => <span key={x}>{code(x)}</span>)}</span>
-  } else if (/^rebind: needs repair/.test(rest)) {
-    body = <>Bentuk file berubah (drift); perlu ditinjau sebelum run. {code('rebind: needs repair')}</>
-  } else if ((m = /^rebind: (exact|shifted)\b(.*)$/.exec(rest))) {
-    body = <>{m[1] === 'exact' ? 'Bentuk sama persis dengan file sebelumnya' : 'Bentuk sama, posisi tabel bergeser'} {code(`rebind: ${m[1]}`)}{m[2] && <span className="text-t3">{m[2]}</span>}</>
-  } else if (rest === 'no spec yet') {
-    body = 'File dicatat; belum ada spec untuk dijalankan.'
-  } else {
-    body = <span className="font-mono text-caption">{rest}</span>
-  }
+/** One folder is watched for new files. A file that fits asks for a run; only a person starts one. */
+export function AutomationPage({ job, gates, reload }: JobCtx) {
+  const w = job.watch
+  const settings = useAsync(() => api.settings(), [])
+  const log = useAsync(() => api.scanLog(job.id), [job.id, w?.last_scan])
+  const roles = useAsync(async () => {
+    const s = await api.spec(job.id)
+    const sources = (s.text ? JSON.parse(s.text).sources ?? {} : {}) as Record<string, { file_role?: string }>
+    return [...new Set(Object.values(sources).flatMap((x) => (x.file_role ? [x.file_role] : [])))]
+  }, [job.id, job.spec_version])
+  const [editing, setEditing] = useState(false)
+  const kinds = useMemo(() => fileKinds(settings.data?.watch_extensions ?? []), [settings.data])
+  const interval = Number(settings.data?.workspace.watch_interval_s ?? 0)
+  const using = (role: string) => job.files.find((f) => f.id === job.roles?.[role])?.filename
+  const error = settings.error ?? roles.error
   return (
-    <Tip content={<span className="font-mono text-caption">{text}</span>}>
-      <span tabIndex={0} className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-relaxed text-t2">
-        {body}
-        {replaced && <span className="text-t3">· digantikan file berikutnya di scan ini</span>}
-        {runRequested && <Badge variant="agent" className="h-[18px] px-1.5 text-micro"><Play />eksekusi diminta</Badge>}
-      </span>
-    </Tip>
+    <div className="@container min-h-0 min-w-0 flex-1 overflow-auto">
+      <div className="page-in px-4 pt-6 pb-10 sm:px-8">
+        <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight text-t1">Otomasi</h1>
+        <p className="m-0 mt-0.5 mb-4 text-body text-t2">Taruh file baru di satu folder, dan proyek ini mengambilnya sendiri.</p>
+        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_340px] @min-[1200px]:items-start @min-[1200px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
+          <div className="min-w-0">
+            {error ? <ErrorBox error={error} onRetry={() => { settings.reload(); roles.reload() }} />
+              : !settings.data || !roles.data ? <Loading />
+              : w && !editing ? <Watching key={`${w.folder}:${w.role}`} jobId={job.id} w={w} kinds={kinds} interval={interval} using={using(w.role)} onEdit={() => setEditing(true)} onChange={() => { reload(); log.reload() }} />
+              : <WatchForm jobId={job.id} w={w} kinds={kinds} roles={roles.data} using={using} onCancel={w ? () => setEditing(false) : undefined} onSaved={() => { setEditing(false); reload() }} />}
+            <Arrivals job={job} gates={gates} log={log} watching={!!w} />
+          </div>
+          <aside aria-labelledby="how" className="mt-8 min-w-0 @min-[1200px]:mt-0">
+            <h2 id="how" className="m-0 mb-1.5 text-title font-bold text-t1">Yang terjadi pada file baru</h2>
+            <ul className="m-0 list-none p-0 text-body text-t1">
+              {[
+                'Kalau susunannya sama dengan file sebelumnya, muncul permintaan menjalankan pipeline. Anda yang menekan Jalankan.',
+                'Kalau kolomnya berubah, pipeline ditahan sampai Anda meninjaunya.',
+                'File dengan isi yang sudah pernah masuk dilewati.',
+                'Kalau beberapa file masuk bersamaan, yang dipakai adalah yang terakhir menurut nama.',
+                'File yang sudah ada di folder ikut diambil pada pemeriksaan pertama.',
+                'Folder hanya dibaca. Tidak ada file yang diubah atau dihapus.',
+              ].map((t) => <li key={t} className="border-t py-2 first:border-t-0 first:pt-0">{t}</li>)}
+            </ul>
+          </aside>
+        </div>
+      </div>
+    </div>
   )
 }
 
-const RESULT: Record<string, { label: string; variant: 'success' | 'warning' | 'error' }> = {
-  ok: { label: 'ok', variant: 'success' }, drift: { label: 'drift', variant: 'warning' }, refused: { label: 'ditolak', variant: 'error' },
-}
-
-export function AutomationPage({ job, reload }: JobCtx) {
-  const log = useAsync(async () => ({ entries: await api.scanLog(job.id), now: Date.now() }), [job.id, job.watch?.last_scan])
-  const settings = useAsync(() => api.settings(), [])
-  const allowed = settings.data?.watch_extensions ?? []
-  const w = job.watch
-  const now = useNow()
-  const [folder, setFolder] = useState(w?.folder ?? '')
-  const [role, setRole] = useState(w?.role ?? '')
-  // null = every allowed extension (saved as []); otherwise the explicit selection.
-  const [picked, setPicked] = useState<string[] | null>(w?.extensions?.length ? w.extensions : null)
-  const [err, setErr] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
+function Watching({ jobId, w, kinds, interval, using, onEdit, onChange }: { jobId: string; w: Watch; kinds: FileKind[]; interval: number; using?: string; onEdit: () => void; onChange: () => void }) {
+  const folder = useAsync(() => api.watchFolder(jobId), [jobId, w.folder, w.last_scan, w.extensions])
   const [busy, act] = useAction()
-  const [scanning, actScan] = useAction()
-  const checked = picked ?? allowed
-  const noneChecked = allowed.length > 0 && checked.length === 0
-  const toggle = (x: string) => setPicked(checked.includes(x) ? checked.filter((y) => y !== x) : [...checked, x])
-
-  const save = (e: FormEvent) => {
-    e.preventDefault()
-    setErr('')
-    if (noneChecked) { setErr('Pilih minimal satu ekstensi.'); return }
-    const exts = picked && picked.length < allowed.length ? picked : []
-    act(async () => {
-      try { await api.setWatchFull(job.id, folder.trim(), role.trim(), exts); toast(`${TERM.watchFolder} disimpan`); reload() } catch (x) { setErr((x as Error).message) }
-    })
-  }
-  const scan = () => actScan(async () => {
-    const r = await api.scan(job.id)
-    toast(r.picked.length ? `${r.picked.length} file dipungut` : 'tidak ada file baru')
-    reload(); log.reload()
+  const gone = folder.data?.found === false
+  const accepted = w.extensions?.length ? kinds.filter((k) => k.ext.some((e) => w.extensions!.includes(e))) : kinds
+  const scan = () => act(async () => {
+    const r = await api.scan(jobId)
+    toast(r.picked.length ? `${r.picked.length} file baru masuk` : 'Tidak ada file baru')
+    folder.reload()
+    onChange()
   })
   const stop = async () => {
-    if (!(await confirm({
-      title: 'Hentikan pemantauan folder ini?',
-      description: 'File baru di folder tidak akan dipungut lagi sampai Anda menyimpan konfigurasi lagi.',
-      confirmLabel: 'Hentikan',
-      tone: 'danger',
-    }))) return
-    act(async () => { await api.stopWatch(job.id); toast('berhenti memantau'); reload() })
+    if (!(await confirm({ title: 'Berhenti memantau folder ini?', description: 'File baru tidak diambil lagi. File yang sudah masuk tetap ada di proyek.', confirmLabel: 'Berhenti memantau', tone: 'danger' }))) return
+    void act(async () => { await api.stopWatch(jobId); toast('Folder tidak dipantau lagi'); onChange() })
   }
-  const roles = [...new Set(job.files.map((f) => f.filename))]
-  const entries = useMemo(() => log.data?.entries ?? [], [log.data])
-  const { week, counts } = useMemo(() => ({
-    week: entries.filter((e) => (log.data?.now ?? 0) - new Date(e.at).getTime() < 7 * 864e5),
-    counts: { all: entries.length, drift: entries.filter((e) => e.result === 'drift').length, refused: entries.filter((e) => e.result === 'refused').length } as Record<Filter, number>,
-  }), [entries, log.data?.now])
-  const shown = useMemo(() => filter === 'all' ? entries : entries.filter((e) => e.result === filter), [entries, filter])
-  const { visible, more } = useRowCap(shown)
-
   return (
-    <>
-      <SideBar id="automation" label="panel konfigurasi" title="Konfigurasi" icon={Settings2} defaultWidth="lg"
-        actions={<Badge variant={w ? 'success' : 'neutral'} dot>{w ? 'memantau' : 'tidak memantau'}</Badge>}>
-        <Section title="Cara kerja">
-          <ol className="m-0 flex list-none flex-col gap-2 p-0 text-body">
-            {[
-              ['Ketika', 'file baru ditemukan di folder yang dipantau,'],
-              ['Kemudian', 'file itu ditambahkan sebagai sumber proyek dengan role di bawah,'],
-              ['Selanjutnya', 'dibuat permintaan eksekusi bila strukturnya cocok. Perubahan struktur masuk Persetujuan.'],
-            ].map(([k, v], i) => (
-              <li key={k} className="flex gap-2.5">
-                <span className="grid size-5 flex-none place-items-center rounded-full border border-border-strong font-mono text-caption text-t2">{i + 1}</span>
-                <span className="text-t2"><span className="font-medium text-t1">{k}</span> {v}</span>
-              </li>
-            ))}
-          </ol>
-        </Section>
-        <Section title={TERM.trigger}>
-          <form className="flex flex-col gap-4" onSubmit={save}>
-            <Field label="Folder dipantau" htmlFor="watch-folder" hint="Hanya dibaca. File di folder ini tidak pernah diubah atau dihapus.">
-              <Input id="watch-folder" className="font-mono" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="D:\laporan\masuk" required />
-            </Field>
-            <div className="flex items-start gap-3">
-              <Field className="flex-1" label="Role file" htmlFor="watch-role" hint="File baru menggantikan file dengan role ini.">
-                <Input id="watch-role" className="font-mono" value={role} onChange={(e) => setRole(e.target.value)} required list="roles" />
-                <datalist id="roles">{roles.map((r) => <option key={r} value={r} />)}</datalist>
-              </Field>
-              <Field className="flex-1" label="Interval" hint="Satu nilai untuk semua job, dari server.">
-                <div className="flex h-8 items-center gap-1.5 font-mono text-body text-t1"><Clock className="size-3.5 text-t3" />{settings.data?.workspace.watch_interval_s ? `${settings.data.workspace.watch_interval_s} detik` : 'mati'}</div>
-              </Field>
-            </div>
-            <Field
-              label={<span className="flex items-center gap-2">Ekstensi yang diterima<span className="font-mono text-caption font-normal text-t3">{checked.length}/{allowed.length}</span></span>}
-              error={noneChecked ? 'Pilih minimal satu ekstensi.' : undefined}
-              hint="Semua aktif = semua format tabel moyung."
-            >
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Ekstensi yang diterima">
-                {allowed.map((x) => {
-                  const on = checked.includes(x)
-                  return (
-                    <button
-                      key={x}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => toggle(x)}
-                      className={cn(
-                        'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 font-mono text-xs transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none',
-                        on ? 'border-link/40 bg-link/10 text-link hover:bg-link/15' : 'border-dashed border-input text-t3 hover:border-t3 hover:text-t2',
-                      )}
-                    >
-                      {on && <Check className="size-3" />}{x}
-                    </button>
-                  )
-                })}
-                {allowed.length > 0 && checked.length < allowed.length && (
-                  <button type="button" onClick={() => setPicked(null)} className="h-7 cursor-pointer px-1.5 text-xs text-t3 hover:text-link">Pilih semua</button>
-                )}
-              </div>
-            </Field>
-            {err && <Callout tone="error" icon={CircleAlert} role="alert">{err}</Callout>}
-            <div className="flex items-center gap-2 pt-1">
-              <Button size="md" type="submit" disabled={busy || noneChecked}>Simpan</Button>
-              {w && (
-                <Button size="md" variant="outline" type="button" onClick={stop} disabled={busy}
-                  className="ml-auto border-error/35 bg-transparent text-error/90 hover:bg-error/10 hover:text-error dark:bg-transparent">
-                  <Power />Hentikan pantau
-                </Button>
-              )}
-            </div>
-          </form>
-        </Section>
-        <Section title="Aturan" bordered={false}>
-          <details>
-          <summary className="cursor-pointer text-caption text-t2 hover:text-t1">Aturan teknis per kejadian</summary>
-          <dl className="m-0 mt-1.5 flex flex-col gap-0.5 text-body">
-            {RULES.map(([when, then]) => (
-              <div key={when} className="flex items-center gap-2 rounded-md px-2 py-1">
-                <dt className="w-[170px] flex-none text-t1">{when}</dt>
-                <ArrowRight className="size-3.5 flex-none text-t3" aria-hidden />
-                <dd className="m-0 text-xs text-t2">{then}</dd>
-              </div>
-            ))}
-          </dl>
-          </details>
-          <div className="mt-2 flex items-start gap-2.5 rounded-md border border-link/25 bg-link/[0.06] px-3 py-2.5">
-            <ShieldCheck className="mt-0.5 size-4 flex-none text-link" />
-            <div className="min-w-0">
-              <div className="text-body font-medium text-t1">Eksekusi otomatis: tidak pernah</div>
-              <p className="m-0 mt-0.5 text-xs text-t2">Folder pantauan tidak bisa memulai pipeline sendiri. Ia hanya membuat permintaan eksekusi; Anda yang menekan Jalankan.</p>
-            </div>
-          </div>
-        </Section>
-      </SideBar>
+    <section aria-label="Pemantauan folder" className={cn('paper px-4 py-3.5 sm:px-5', gone && 'note-error')}>
+      <div role="status"><h2 className={cn('m-0 flex items-center gap-1.5 text-title font-bold', gone ? 'text-error' : 'text-t1')}>
+        {gone ? <CircleAlert className="size-4 flex-none" aria-hidden /> : <Check className="size-4 flex-none text-success" aria-hidden />}
+        {gone ? 'Folder tidak ditemukan' : 'Folder ini dipantau'}
+      </h2></div>
+      <p className="m-0 mt-1 font-mono text-body wrap-anywhere text-t1">{w.folder}</p>
+      {gone ? <p className="m-0 mt-2 text-body text-t1">Selama begini tidak ada file yang bisa diambil. Periksa apakah foldernya dipindah, diganti nama, atau drive-nya terputus.</p> : (
+        <p className="m-0 mt-2 text-body text-t1">
+          File baru menggantikan <b>{w.role}</b>{using && <> (sekarang {using})</>}. {interval > 0 ? `Diperiksa ${every(interval)}.` : 'Pemeriksaan otomatis mati di server ini, jadi tekan Periksa sekarang setiap ada file baru.'}
+        </p>
+      )}
+      <p className="m-0 mt-0.5 text-body text-t2">
+        Jenis yang diambil: {words(accepted.map((k) => k.label))}.{folder.data?.found && ` Saat ini ada ${fmtNum(folder.data.files)} file seperti itu di folder.`}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button size="md" onClick={() => void scan()} disabled={busy}><RefreshCw className={cn(busy && 'animate-spin motion-reduce:animate-none')} />{busy ? 'Memeriksa…' : 'Periksa sekarang'}</Button>
+        <Button size="md" variant="outline" onClick={onEdit}><Pencil />Ubah</Button>
+        <Button size="md" variant="ghost" className="text-t2 hover:text-error" onClick={() => void stop()} disabled={busy}><Power />Berhenti memantau</Button>
+      </div>
+    </section>
+  )
+}
 
-      <section className="min-w-0 flex-1 overflow-auto">
-        <PageHeader
-          title="Aktivitas"
-          description="Setiap file yang ditemukan di folder pantauan dan apa yang dilakukan terhadapnya."
-          actions={
-            <Tip content={!w ? 'Simpan folder dulu' : `Pindai otomatis tiap ${settings.data?.workspace.watch_interval_s ?? '-'} detik`}>
-              <span tabIndex={!w ? 0 : undefined}>
-                <Button size="md" variant="outline" onClick={scan} disabled={!w || scanning}>
-                  <RefreshCw className={cn(scanning && 'animate-spin')} />{scanning ? 'Memindai...' : TERM.scanNow}
-                </Button>
-              </span>
-            </Tip>
-          }
-        />
-        <KpiStrip cols={4}>
-          <Kpi icon={Clock} value={w?.last_scan ? fmtRel(w.last_scan, now) : '-'} mono={false} label="pindai terakhir" hint={w?.last_scan ? fmtTime(w.last_scan) : undefined} />
-          <Kpi icon={FileCheck2} value={String(week.filter((e) => e.result !== 'refused').length)} label="file dipungut, 7 hari" />
-          <Kpi icon={GitCompareArrows} value={String(week.filter((e) => e.result === 'drift').length)} label="drift, 7 hari"
-            tone={week.some((e) => e.result === 'drift') ? 'warning' : 'neutral'} />
-          <Kpi icon={Play} value={String(week.filter((e) => e.run_requested).length)} label="eksekusi diminta, 7 hari" />
-        </KpiStrip>
-
-        <div className="px-6 pt-6 pb-6">
-          <div className="mb-2.5 flex items-center gap-2">
-            <h2 className="m-0 text-caption font-semibold tracking-wider text-t3 uppercase">Log pemindaian</h2>
-            <div className="ml-auto inline-flex rounded-md border bg-surface p-0.5" role="group" aria-label="Filter hasil">
-              {([['all', 'Semua'], ['drift', 'Drift'], ['refused', 'Ditolak']] as [Filter, string][]).map(([f, label]) => (
-                <button
-                  key={f}
-                  type="button"
-                  aria-pressed={filter === f}
-                  onClick={() => setFilter(f)}
-                  className={cn(
-                    'inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-control px-2 text-xs transition-colors',
-                    filter === f ? 'bg-raised text-t1' : 'text-t3 hover:text-t2',
-                  )}
-                >
-                  {label}<span className="font-mono text-micro text-t3 tabular-nums">{counts[f]}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          {!!log.error && log.data && (
-            <Callout tone="error" role="alert" className="mb-3 py-2 text-xs">Gagal menyegarkan log; yang tampil mungkin sudah usang. <Button variant="link" size="sm" className="h-auto p-0" onClick={log.reload}>Coba lagi</Button></Callout>
-          )}
-          {log.loading && !log.data ? <Loading /> : log.error && !log.data ? <ErrorBox error={log.error} onRetry={log.reload} /> : entries.length === 0 ? (
-            <Empty center icon={FolderSync} title="Belum ada pemindaian">Simpan folder, lalu tekan {TERM.scanNow} atau tunggu interval server.</Empty>
-          ) : (
-            <div className="overflow-hidden rounded-panel border bg-surface">
-              <Table>
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent"><TableHead>waktu</TableHead><TableHead>file</TableHead><TableHead>hasil</TableHead><TableHead>keterangan</TableHead><TableHead /></TableRow>
-                </TableHeader>
-                <TableBody>
-                  {visible.map((e: Entry, i) => (
-                    <TableRow key={`${e.at}-${e.file}-${i}`}>
-                      <TableCell className="align-top">
-                        <Tip content={fmtTime(e.at)}><span tabIndex={0} className="font-mono text-xs text-t3">{fmtRel(e.at, now)}</span></Tip>
-                      </TableCell>
-                      <TableCell className="align-top font-mono text-xs text-t1">{e.file}</TableCell>
-                      <TableCell className="align-top"><Badge variant={RESULT[e.result]?.variant ?? 'neutral'} dot>{RESULT[e.result]?.label ?? e.result}</Badge></TableCell>
-                      <TableCell className="whitespace-normal align-top"><Detail text={e.detail} runRequested={e.run_requested} /></TableCell>
-                      <TableCell className="w-24 text-right align-top">
-                        {e.result === 'drift' && (
-                          <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs" asChild>
-                            <a href={`#/${encodeURIComponent(job.id)}/approvals`}>Tinjau<ArrowRight className="size-3" /></a>
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {shown.length === 0 && (
-                    <TableRow className="hover:bg-transparent"><TableCell colSpan={5} className="py-6 text-center text-xs text-t3">Tidak ada entri dengan hasil ini.</TableCell></TableRow>
-                  )}
-                </TableBody>
-              </Table>
-              {more}
-            </div>
-          )}
+function WatchForm({ jobId, w, kinds, roles, using, onCancel, onSaved }: { jobId: string; w: Watch | null; kinds: FileKind[]; roles: string[]; using: (role: string) => string | undefined; onCancel?: () => void; onSaved: () => void }) {
+  const all = kinds.flatMap((k) => k.ext)
+  const [folder, setFolder] = useState(w?.folder ?? '')
+  const [role, setRole] = useState(w?.role ?? (roles.length === 1 ? roles[0] : ''))
+  const [picked, setPicked] = useState<string[]>(w?.extensions?.length ? w.extensions : all)
+  const [tried, setTried] = useState(false)
+  const [refused, setRefused] = useState('')
+  const [busy, act] = useAction()
+  const id = useId()
+  // Without a pipeline there are no names to choose from: the first file makes one.
+  const choices = [...new Set([...roles, ...(w ? [w.role] : [])])]
+  const toggle = (k: FileKind) => setPicked((p) => (k.ext.some((e) => p.includes(e)) ? p.filter((e) => !k.ext.includes(e)) : [...p, ...k.ext]))
+  const noFolder = !cleanPath(folder) ? 'Belum diisi' : undefined
+  const noRole = !role.trim() ? 'Belum diisi' : undefined
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    setTried(true)
+    if (noFolder || noRole || !picked.length) return
+    void act(async () => {
+      setRefused('')
+      try {
+        await api.setWatchFull(jobId, cleanPath(folder), role.trim(), picked.length < all.length ? all.filter((x) => picked.includes(x)) : [])
+        toast('Folder mulai dipantau')
+        onSaved()
+      } catch (x) { const m = (x as Error).message; setRefused(/is not a folder$/.test(m) ? 'Folder ini tidak ditemukan. Salin alamatnya dari File Explorer.' : m) }
+    })
+  }
+  return (
+    <form noValidate onSubmit={save} aria-label="Atur pemantauan" className="paper px-4 py-4 sm:px-5">
+      <h2 className="m-0 mb-3 text-title font-bold text-t1">{w ? 'Ubah pemantauan' : 'Pantau sebuah folder'}</h2>
+      <div className="grid gap-3 @min-[900px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Field label="Folder" htmlFor={`${id}-f`} error={tried && noFolder ? noFolder : refused || undefined} hint="Alamat lengkapnya, di komputer tempat aplikasi ini berjalan.">
+          <Input id={`${id}-f`} required aria-invalid={(tried && !!noFolder) || !!refused || undefined} className="h-[var(--control-h)] bg-canvas font-mono text-body max-md:h-11" value={folder} onChange={(e) => { setFolder(e.target.value); setRefused('') }} placeholder="Contoh: D:\laporan\masuk" />
+        </Field>
+        <Field label="File baru menggantikan" htmlFor={`${id}-r`} error={tried ? noRole : undefined} hint={choices.length ? (using(role) ? `Sekarang memakai ${using(role)}` : undefined) : 'Beri nama sumbernya. Pipeline nanti memakai nama ini.'}>
+          {choices.length ? (
+            <NativeSelect id={`${id}-r`} required aria-invalid={(tried && !!noRole) || undefined} className="h-[var(--control-h)] max-md:h-11" value={role} onChange={(e) => setRole(e.target.value)}>
+              <option value="" disabled>Pilih sumber</option>
+              {choices.map((r) => <option key={r} value={r}>{r}</option>)}
+            </NativeSelect>
+          ) : <Input id={`${id}-r`} required aria-invalid={(tried && !!noRole) || undefined} className="h-[var(--control-h)] bg-canvas text-body max-md:h-11" value={role} onChange={(e) => setRole(e.target.value)} placeholder="Contoh: penjualan" />}
+        </Field>
+      </div>
+      <fieldset className="m-0 mt-4 min-w-0 border-0 p-0">
+        <legend className="mb-1 p-0 text-xs font-medium text-t2">Jenis file yang diambil</legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-1">
+          {kinds.map((k) => (
+            <label key={k.label} title={k.ext.join(', ')} className="flex min-h-8 cursor-pointer items-center gap-2 text-body text-t1 max-md:min-h-11">
+              <Checkbox checked={k.ext.some((e) => picked.includes(e))} onCheckedChange={() => toggle(k)} />{k.label}
+            </label>
+          ))}
         </div>
-      </section>
-    </>
+        {!picked.length && <p role="alert" className="m-0 mt-1 text-caption text-error">Pilih minimal satu jenis</p>}
+      </fieldset>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button type="submit" size="md" disabled={busy}>{w ? 'Simpan' : 'Mulai memantau'}</Button>
+        {onCancel && <Button type="button" size="md" variant="ghost" className="text-t2" onClick={onCancel}>Batal</Button>}
+      </div>
+    </form>
+  )
+}
+
+const TONE: Record<Story['tone'], [LucideIcon, string]> = { ok: [Check, 'text-success'], warn: [TriangleAlert, 'text-warning'], error: [CircleAlert, 'text-error'], plain: [CircleMinus, 'text-t3'] }
+type Only = 'all' | ScanEntry['result']
+const ONLY: [Only, string][] = [['all', 'Semua'], ['ok', 'Masuk'], ['drift', 'Susunan berbeda'], ['refused', 'Dilewati']]
+const FEW = 8
+
+/** Every file that was looked at, newest first. Only what still waits for the person has a button. */
+function Arrivals({ job, gates, log, watching }: Pick<JobCtx, 'job' | 'gates'> & { log: ReturnType<typeof useAsync<ScanEntry[]>>; watching: boolean }) {
+  const now = useNow()
+  const [only, setOnly] = useState<Only>('all')
+  const entries = useMemo(() => log.data ?? [], [log.data])
+  const shown = useMemo(() => (only === 'all' ? entries : entries.filter((e) => e.result === only)), [entries, only])
+  const { visible, more } = useRowCap(shown, 100)
+  const latest = entries.find((e) => e.result !== 'refused')
+  const drifted = gates.some((g) => g.checkpoint === 'on_rebind_drift' && g.blocking)
+  const waits = (e: ScanEntry) => e === latest && (e.result === 'drift' ? drifted : !!e.run_requested && job.run_requests.some((r) => r.by === 'watch'))
+  return (
+    <section aria-labelledby="arrivals" className="mt-7">
+      <div className="mb-2 flex min-h-[var(--control-h)] flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 id="arrivals" className="m-0 flex-1 text-title font-bold text-t1">File yang ditemukan</h2>
+        {entries.length > FEW && (
+          <NativeSelect aria-label="Tampilkan" className="h-[var(--control-h)] w-auto bg-surface max-md:h-11" value={only} onChange={(e) => setOnly(e.target.value as Only)}>
+            {ONLY.map(([k, l]) => <option key={k} value={k}>{l} ({k === 'all' ? entries.length : entries.filter((e) => e.result === k).length})</option>)}
+          </NativeSelect>
+        )}
+      </div>
+      {!!log.error && !log.data ? <ErrorBox error={log.error} onRetry={log.reload} /> : !log.data ? <Loading /> : !entries.length ? (
+        <p className="m-0 flex items-center gap-2 paper px-4 py-3.5 text-body text-t2 sm:px-5"><FolderOpen className="size-4 flex-none" aria-hidden />{watching ? 'Belum ada file yang ditemukan.' : 'Belum ada. File muncul di sini setelah sebuah folder dipantau.'}</p>
+      ) : (
+        <>
+          {!!log.error && <p role="alert" className="m-0 mb-2 text-body text-error">Daftar ini gagal disegarkan. <Button variant="link" size="sm" className="h-auto p-0 text-body" onClick={log.reload}>Coba lagi</Button></p>}
+          <ul aria-label="File yang ditemukan" className="m-0 list-none paper p-0 text-body">
+            {visible.map((e, i) => {
+              const wait = waits(e)
+              const s = story(e, { latest: e === latest, waits: wait })
+              const [Icon, tone] = TONE[s.tone]
+              return (
+                <li key={`${e.at}-${e.file}-${i}`} className="flex gap-2.5 border-t px-4 py-2.5 first:border-t-0 sm:px-5">
+                  <Icon className={cn('mt-[3px] size-4 flex-none', tone)} aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <p className="m-0 flex flex-wrap items-baseline gap-x-4"><b className="min-w-0 flex-1 wrap-anywhere text-t1">{e.file}</b><time dateTime={e.at} title={fmtTime(e.at)} className="text-t3 tabular-nums">{fmtRel(e.at, now)}</time></p>
+                    <p className="m-0 text-t2">{s.text}</p>
+                    {s.raw && <p className="m-0 text-caption wrap-anywhere text-t3">{s.raw}</p>}
+                    {wait && <Button size="md" variant="outline" className="mt-1.5" asChild><a href={`#/${encodeURIComponent(job.id)}/approvals`}>{e.result === 'drift' ? 'Tinjau perubahannya' : 'Buka permintaannya'}</a></Button>}
+                  </div>
+                </li>
+              )
+            })}
+            {!shown.length && <li className="px-4 py-3.5 text-t2 sm:px-5">Tidak ada yang seperti ini.</li>}
+          </ul>
+          {more}
+        </>
+      )}
+    </section>
   )
 }

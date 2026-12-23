@@ -5,7 +5,7 @@ import { approveBlocking, jobId, jobWithSpec, runAndWait } from './helpers'
 // approval decision controls are reachable, and the side panel opens and closes as a drawer.
 test.use({ viewport: { width: 390, height: 844 } })
 
-const TABS = ['Alur', 'Eksplorasi', 'Eksekusi', 'Persetujuan', 'Pengetahuan', 'Otomasi', 'Muat & ML']
+const TABS = ['Alur', 'Eksplorasi', 'Eksekusi', 'Persetujuan', 'Pengetahuan', 'Otomasi', 'Hasil']
 
 async function fits(page: import('@playwright/test').Page) {
   // Polls: enter animations may overlap the edge for a few frames; a settled layout must fit.
@@ -34,7 +34,7 @@ test('mobile: every project page fits, is reachable from the nav, and decisions 
 
   await nav.getByRole('link', { name: 'Alur', exact: true }).click()
   await expect(page.getByRole('list', { name: 'Daftar langkah pipeline' })).toBeVisible()
-  await page.getByRole('button', { name: 'Buka panel samping' }).click()
+  await page.getByRole('button', { name: 'Co-pilot', exact: true }).click()
   const drawer = page.getByRole('complementary', { name: 'Panel samping', exact: true })
   await expect(drawer).toBeVisible()
   await fits(page)
@@ -48,7 +48,7 @@ test('mobile: projects list and settings fit the viewport', async ({ page, reque
   await approveBlocking(request, id)
   await runAndWait(request, id)
   await page.goto('/')
-  await expect(page.getByRole('list', { name: 'Daftar proyek' })).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Daftar proyek' })).toBeVisible()
   await fits(page)
   await page.goto('/#/settings')
   await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()
@@ -57,3 +57,51 @@ test('mobile: projects list and settings fit the viewport', async ({ page, reque
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
   await fits(page)
 })
+
+for (const width of [360, 390]) {
+  test(`mobile ${width}px: titles are not covered, controls are 44px, hidden tabs are hinted`, async ({ page, request }, info) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width, height: 844 })
+    const id = jobId(info)
+    await jobWithSpec(request, id)
+    await approveBlocking(request, id)
+    await runAndWait(request, id)
+    const nav = page.getByRole('navigation', { name: 'Halaman proyek' })
+    const problems: string[] = []
+    for (const path of ['', 'settings', ...['flow', 'discovery', 'runs', 'approvals', 'knowledge', 'automation', 'load'].map((t) => `${id}/${t}`)]) {
+      await page.goto(`/#/${path}`)
+      await page.waitForTimeout(700)
+      await fits(page)
+      const tabs = page.getByRole('main').getByRole('tab')
+      for (let i = 1; i < await tabs.count(); i++) { await tabs.nth(i).click(); await page.waitForTimeout(300); await fits(page) }
+      if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${width}-${path.split('/').pop() || 'projects'}.png` })
+      problems.push(...await page.evaluate((where) => {
+        const out: string[] = []
+        const name = (e: Element) => e.getAttribute('aria-label') || e.textContent?.trim().slice(0, 30)
+        for (const e of document.querySelectorAll('button, select, summary, .tap, nav a, input:not([type=file], [aria-hidden=true]), [data-slot=button]')) {
+          const r = e.getBoundingClientRect()
+          if (r.width <= 1 || r.height <= 1) continue
+          const grow = e.classList.contains('tap-inset') ? 28 : 0
+          if (r.width + grow < 43.5 || r.height + grow < 43.5) out.push(`${where}: ${name(e)} is ${Math.round(r.width)}x${Math.round(r.height)}`)
+        }
+        const h = document.querySelector('h1')
+        if (h) {
+          const range = document.createRange()
+          range.selectNodeContents(h)
+          const a = range.getBoundingClientRect()
+          for (const b of h.closest('header')?.querySelectorAll('button, a, input') ?? []) {
+            const r = b.getBoundingClientRect()
+            if (r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top) out.push(`${where}: ${name(b)} covers the title`)
+          }
+        }
+        return out
+      }, path))
+    }
+    expect(problems, problems.join('\n')).toEqual([])
+    await page.goto(`/#/${id}/flow`)
+    await expect(nav).toHaveAttribute('data-more-right', '')
+    await nav.getByRole('link', { name: 'Hasil' }).click()
+    await expect(nav).toHaveAttribute('data-more-left', '')
+    await expect(nav).not.toHaveAttribute('data-more-right', '')
+  })
+}

@@ -1,0 +1,90 @@
+{
+  "name": "DecisionCard",
+  "created_at": "2026-12-23T13:30:08Z",
+  "purpose": "collect input",
+  "complexity": "compound",
+  "props": [
+    {
+      "name": "title",
+      "type": "string",
+      "required": true,
+      "default": null,
+      "description": "What the person is asked to do, as a question"
+    },
+    {
+      "name": "summary",
+      "type": "ReactNode",
+      "required": true,
+      "default": null,
+      "description": "One line on what it is about, shown when folded too"
+    },
+    {
+      "name": "meta",
+      "type": "ReactNode",
+      "required": false,
+      "default": null,
+      "description": "What it holds back and who decided last"
+    },
+    {
+      "name": "risk",
+      "type": "string",
+      "required": false,
+      "default": null,
+      "description": "Warning sentence, only for high-risk decisions"
+    },
+    {
+      "name": "open",
+      "type": "boolean",
+      "required": true,
+      "default": null,
+      "description": "Folded or open; owned by the page"
+    },
+    {
+      "name": "onOpenChange",
+      "type": "(open: boolean) => void",
+      "required": true,
+      "default": null,
+      "description": "Asks the page to open or fold"
+    },
+    {
+      "name": "primary",
+      "type": "{ label, onClick, disabled? }",
+      "required": false,
+      "default": null,
+      "description": "The answer that lets work go on"
+    },
+    {
+      "name": "onRequestFix",
+      "type": "(note: string) => void",
+      "required": false,
+      "default": null,
+      "description": "Offers Minta perbaikan and gets the note"
+    },
+    {
+      "name": "busy",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "The answer is being sent"
+    },
+    {
+      "name": "children",
+      "type": "ReactNode",
+      "required": false,
+      "default": null,
+      "description": "The evidence, or the form that answers"
+    }
+  ],
+  "state_pattern": "controlled",
+  "composition": "simple children",
+  "accessibility_level": "WCAG 2.2 AA",
+  "styling": "Tailwind CSS 4 with tokens.css",
+  "files_created": [
+    "web/src/components/approvals/DecisionCard/index.ts",
+    "web/src/components/approvals/DecisionCard/DecisionCard.tsx",
+    "web/src/components/approvals/DecisionCard/DecisionCard.test.tsx",
+    "web/src/components/approvals/DecisionCard/types.ts"
+  ],
+  "status": "complete",
+  "completed_at": "2026-12-23T13:30:08Z"
+}

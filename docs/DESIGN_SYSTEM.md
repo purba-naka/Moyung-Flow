@@ -1,86 +1,81 @@
 # Moyung Flow design system
 
-Moyung Flow is a desktop-first workspace for building, checking and running data pipelines. This
-document describes the visual language and the component rules that the frontend (`web/`) follows.
-The single source of truth for values is `web/src/tokens.css`; Tailwind utilities are mapped to those
-tokens in `web/src/index.css`. Change a token there and every page follows.
+Moyung Flow is a desktop-first workspace for building, checking and running data pipelines on
+spreadsheets. This document describes the visual language and the component rules that the frontend
+(`web/`) follows. Values live in `web/src/tokens.css`; Tailwind utilities are mapped to them in
+`web/src/index.css`. Change a token there and every page follows.
 
 > Useless by name. Useful by design. The interface stays quiet so the data can speak.
 
-## 1. Principles
+## 1. The idea: paper and ink
 
-1. **Data first.** Tables, graphs and numbers get the space; chrome is thin (48px header, 44px
-   workflow bar) and panels can be collapsed.
-2. **One meaning per colour.** Teal = primary action, blue = link/selection/info, green = verified
-   success, amber = pending decision or warning, red = failure/danger, violet = AI. Category colours
-   identify node types only and never mean "passed".
-3. **Never colour alone.** Every status pairs colour with an icon and a word.
-4. **Say what is real.** Only values reported by the backend are shown. Missing history values say
-   "tidak tercatat"; samples say they are samples; approvals say they do not run anything.
-5. **Progressive disclosure.** Plain language first, identifiers and raw values under *Detail teknis*.
-6. **Calm motion.** 100–220ms transitions, no decorative loops, `prefers-reduced-motion` honoured.
+The product works on spreadsheets, so it looks like a well-kept ledger: soft sheets of paper on a
+desk, fine lines between rows, ink.
+
+1. **Data first.** Tables, the canvas and row counts get the space. Navigation recedes.
+2. **Data and operations look different.** A table is a sheet. An operation is a stamp on the line.
+   A check is a note under the table it tests. An output is a tag.
+3. **Ink acts, blue points.** The main button is solid ink. Blue means selection, link or focus.
+4. **Red is for the cause.** Only what failed is red. What it held back is neutral and says why.
+5. **Never colour alone.** Every state has an icon or a word as well.
+6. **Say what is real.** Only numbers a run reported are shown, and they are right from the first
+   frame (nothing counts up). What was not recorded stays empty or says so.
+7. **Calm motion.** Things ease in, unfold and slide away in about a fifth of a second; no decorative loops, `prefers-reduced-motion` honoured.
+
+Avoid: cards inside cards, rows of equal metric tiles, pills for metadata, uppercase labels, coloured
+edge stripes, gradients, glows, and cream-with-serif "paper" cliches. The greys are only slightly warm.
 
 ## 2. Colour
 
-Both themes are first-class. Theme is stored in `localStorage['mf-theme']` and applied before first
-paint by an inline script in `web/index.html` (`html[data-theme=light|dark]`).
+Light is the default for new users; dark is equally supported. The choice is stored in
+`localStorage['mf-theme']` and applied before first paint by the inline script in `web/index.html`.
 
 | Role | Token | Light | Dark |
 |---|---|---|---|
-| Canvas | `--canvas` | `#F3F5F7` | `#10151B` |
-| Surface | `--surface` | `#FFFFFF` | `#171E26` |
-| Raised | `--raised` | `#F7F9FA` | `#202A34` |
-| Sidebar | `--sidebar` | `#F8FAFB` | `#141B22` |
-| Border | `--border` | `#DCE2E7` | `#303B47` |
-| Border strong | `--border-strong` | `#BCC7D0` | `#455463` |
-| Control border | `--control-border` | `#7F8B96` | `#6C7A87` |
-| Edge | `--edge` | `#77838E` | `#728190` |
-| Text primary | `--t1` | `#17212B` | `#E8EDF2` |
-| Text secondary | `--t2` | `#435263` | `#B7C2CE` |
-| Text muted | `--t3` | `#5C6B7A` | `#929FAC` |
-| Primary (text/icon/ring) | `--primary` | `#00796B` | `#4BC6B1` |
-| Primary fill (buttons) | `--primary-fill` | `#00796B` | `#087565` |
-| Primary hover | `--primary-hover` | `#006457` | `#0A8573` |
-| Link / selection | `--link` | `#1D5BD8` | `#7AA7FF` |
-| Success | `--success` | `#087A50` | `#41C68C` |
-| Warning | `--warning` | `#8F5A00` | `#E5B454` |
-| Error | `--error` | `#C93642` | `#F17B82` |
-| AI accent | `--agent` | `#7048B5` | `#AE95F2` |
+| Desk | `--canvas`, `--sidebar` | `#EFEFEB` | `#141413` |
+| Paper | `--surface` | `#FCFCFA` | `#1D1D1B` |
+| Raised | `--raised` | `#F0F0EC` | `#292926` |
+| Line between rows | `--border` | `#E6E6E0` | `#2E2E2B` |
+| Strong line | `--border-strong` | `#CFCFC7` | `#45453F` |
+| Control border | `--control-border` | `#85857C` | `#7D7D74` |
+| Text | `--t1` / `--t2` / `--t3` | `#1A1A18` / `#45453F` / `#61615A` | `#ECEBE6` / `#C0BFB8` / `#9F9E95` |
+| Ink fill (main button, written output) | `--primary-fill` | `#1A1A18` | `#ECEBE6` |
+| Blue (selection, link, focus) | `--primary`, `--link` | `#2438C9` | `#8CA6FF` |
+| Success | `--success` | `#1F6B3A` | `#6CC08B` |
+| Warning | `--warning` | `#855000` | `#E0AE54` |
+| Failure | `--error` | `#B3261E` | `#F2837A` |
+| Co-pilot | `--agent` | `#0B6670` | `#5DBFC4` |
 
-Contrast (WCAG formula, verified by script and by `e2e/a11y-audit.spec.ts` on every page in both
-themes): all text tokens ≥ 4.5:1 on canvas, surface and raised; white button labels ≥ 4.55:1 on
-primary fill and hover; control borders and graph edges ≥ 3:1. Tints (`bg-warning/10` etc.) are
-composited in the audit, not skipped.
+In Tailwind, `bg-primary` is the **ink fill** and `text-link` is the blue.
 
-**Domain tokens.** Node categories: `--cat-source`, `--cat-step`, `--cat-check`, `--cat-output`,
-`--cat-load`, `--cat-ml`. Execution states: `--state-ok|failed|blocked|waiting|idle|running`.
-Edges: `--edge`, `--edge-strong`, `--edge-failed`. Lineage uses `--link` (blue) so it never collides
-with a status.
-
-**Rules.** No raw hex in components (`grep` finds none outside tokens). Decorative gradients, glows
-and glass are removed; `--glow-*` tokens are transparent and kept only for compatibility.
+Rules: no raw hex in components. Text meets 4.5:1 on desk, paper and raised in both themes
+(`e2e/a11y-audit.spec.ts` checks every page, compositing translucent layers).
 
 ## 3. Typography
 
-Inter (interface) and JetBrains Mono (identifiers, numbers, code), bundled locally (`fonts.css`).
+One family, IBM Plex, bundled locally (`fonts.css`, 80 KB of an 88 KB budget).
 
-| Use | Utility | Size / weight |
+| Face | Used for |
+|---|---|
+| Plex Sans (variable) | everything, including data rows; numbers use `tabular-nums` so digits line up |
+| Plex Sans Condensed 500 (`font-narrow`) | column names and rules in tight places |
+| Plex Mono 400 (`font-mono`) | code only: rules, JSON, raw output, and the fields where they are typed |
+
+| Utility | Size | Use |
 |---|---|---|
-| Page title | `text-xl font-semibold` | 20 / 600 |
-| Section title | `text-lg` / `text-sm font-semibold` | 18 or 14 / 600 |
-| Body | `text-body` | 13 / 400 |
-| Emphasis, nav | `text-sm`, `text-body font-medium` | 14 / 500 |
-| Metadata | `text-caption` | 12 |
-| Overline (uppercase only) | `text-micro` + tracking | 11 / 600 |
+| `text-caption`, `text-xs` | 13 | metadata, table headers |
+| `text-body` | 14 | body, data |
+| `text-sm` | 15 | emphasis |
+| `text-title` | 17 | panel titles, figures |
+| `text-xl` / `text-2xl` | 20 / 24 | page title / leading figure |
 
-Numbers use `tabular-nums`. Indonesian copy, sentence case; uppercase only for short overlines.
-Truncated values expose the full value through `title` or a detail view (data grid cell detail).
+Nothing is smaller than 13px. Hierarchy comes from size and weight, never capitals. Copy is
+Indonesian, sentence case. Truncated values keep the full text in `title` or a detail view.
 
 ## 4. Spacing, geometry, density
 
-4px scale (`--s1`…`--s6`). Radius: 4 small (`--r-sm`, `rounded-sm`), 6 controls (`--r-control`,
-`rounded-md`), 8 panels (`--r-panel`, `rounded-lg`), 10 dialogs (`--r-dialog`, `rounded-xl`).
-Shadows only on floating layers (`--shadow-pop`): popovers, menus, dialogs, canvas controls.
+4px scale (`--s1`…`--s6`). A sheet has a soft shadow (`--shadow-card`); menus and dialogs a deeper one
+(`--shadow-pop`).
 
 **Global density** (Pengaturan → Tampilan, `localStorage['mf-density']`, `html[data-density]`):
 
@@ -90,77 +85,228 @@ Shadows only on floating layers (`--shadow-pop`): popovers, menus, dialogs, canv
 | Standar | 30px | 32px |
 | Lega | 34px | 40px |
 
-Standard buttons (`size="md"`) and the data grid follow these tokens. The pipeline node detail toggle
-on the canvas is separate and still stored in `flow-density`.
+Buttons with `size="md"` / `icon-md` and the data grid follow these. The canvas detail toggle is
+separate (`flow-density`).
+
+**Shape.** Radius grows with the size of the thing: marks 5, controls 8, sheets 12, dialogs 16 (`--r-*`).
+
+* A block of content is a **sheet** (`paper` in `index.css`): surface colour, round corners, a soft shadow and no
+  drawn border. The desk colour runs through the rail and the top line, so only content stands out.
+* Something that says something is a sheet with a tint (`note-warning`, `note-error`, `note-success`,
+  `note-agent`). No coloured stripe along an edge.
+* Lines are for rows inside a sheet, one step lighter than before. A title row and its first row share no line.
+* Text fields keep a clear border (3:1): that is how people find where to type.
+* Hover and pressed shades are translucent ink (`--accent`), so they show on the desk and on a sheet alike.
+
+**Movement.** `--ease` (160 ms) for a control, `--move` (240 ms) for what moves or unfolds; both slow down gently.
+CSS only.
+
+* `page-in`: a page or tab body fades in and rises 6px. `fold` and `<details>` unfold to their own height.
+  `panel-in` and `panel-out`: a side panel slides; the page gets its room back at once, and the panel is inert on
+  its way out (`useLeaving`).
+* A card that is open when a page opens is simply there; only a later change unfolds.
+* Skeletons wait 140 ms, so an answer that comes at once does not flash.
+* `prefers-reduced-motion` stops all of it: things go straight to their end state.
 
 ## 5. Layout
 
 ```
-Header (48)   brand · project switcher (Ctrl/Cmd+K) · project pages · theme · settings
-Workflow bar  project · spec version · last execution · pending decisions · page actions
-Body          [side panel, resizable/collapsible] [main workspace]
+Rail (144)   | Top line (44)  project · spec version · last run            page actions
+Data         +--------------------------------------------------------------------------
+Susun        | [left panel]   workspace                                    [right panel]
+Jalankan     |                                                             Alur only
+Kirim        | Alur: data panel under the canvas
 ```
 
-* One side panel per page, on the left, resizable (drag, arrow keys, double-click resets) and
-  collapsible to a rail. Width and open state are remembered per page.
-* Below 768px the side panel becomes a **drawer** over the workspace (own remembered state, starts
-  closed, Escape closes), and the project pages move to a scrollable second header row.
-* Explicit actions that need the panel (node toolbar, search result, Co-pilot) reveal it
-  (`SideBar openSignal`).
+* **Rail** (`components/shell/Rail.tsx`): the seven project pages as words, grouped by stage of work.
+  Collapses to icons, starts collapsed under 1100px, and remembers the choice.
+* **Top line** (`TopLine.tsx`): part of the layout, never floating. A page puts its actions there with
+  `<TopActions>` (`shell/slot.ts`). Eksekusi leaves the last-run text out, since the page opens with it.
+* **Two kinds of page.** A page to read or decide on (Proyek, Persetujuan, Pengetahuan, Otomasi, Pengaturan)
+  scrolls as a whole, with a second column on the right from 1200px of page width, so no monitor shows an empty
+  strip. A page to look through (Alur, Eksplorasi, Hasil) fills the window and its table or canvas scrolls.
+* **Side panels** (`SideBar`): Eksekusi has its history on the left, resizable (drag, arrow keys, double-click
+  resets) and collapsible; width and state are remembered. Alur, Eksplorasi and Hasil use a *controlled* panel
+  on the right that exists only while something is selected.
+* Below 768px the rail becomes a scrollable row of pages and panels become drawers.
 
 ## 6. Components (where they live)
 
 | Area | Components |
 |---|---|
-| Primitives (`components/ui`) | Button (`default`, `outline`, `secondary`, `ghost`, `link`, `destructive`, `blocked`; sizes `md`, `icon-md`, …), Badge, Input, Textarea, Checkbox, Tabs, Dialog, AlertDialog, Popover, Tooltip, Command, Kbd, Table |
-| Shared blocks (`ui.tsx`) | PageHeader, Section, Field, NativeSelect, Callout, Empty, ErrorBox, Loading, Status, Metric, Kpi/KpiStrip (auto-fit ≥168px), Tabs (scrolls when narrow), Toaster |
-| Shell | `App.tsx` Nav + BrandMark (replaceable logo) + ProjectSwitcher, `SideBar`, `flow/WorkflowBar` |
-| Flow | `FlowNode`, `FlowEdge`, `flow/CanvasBar`, `flow/NodeSearch`, `flow/StepList`, `flow/EmptyPipeline`, `inspector/Inspector`, `flow/JsonEditor` |
-| Data | `discovery/DataGrid`, `discovery/Quality`, `ProfileTable`, `discovery/MapView`, `discovery/Files` |
-| Operations | `runs/ExecutionTable`, `runs/NoticePanel` (diagnosis), `runs/ChecksTable`, `runs/RunLog`, run comparison in `pages/Runs.tsx`, `approvals/reviews` |
-| Output | `load/OutputsPanel`, `load/LoadPanel`, `load/MlPanel` |
+| Primitives (`components/ui`) | Button (`default` ink, `outline`, `secondary`, `ghost`, `link`, `destructive`, `blocked`), Badge, Input, Textarea, Checkbox, Tabs, Dialog, AlertDialog, Popover, Tooltip, Command, Kbd, Table |
+| Shared blocks | `ui.tsx`: Field, NativeSelect, Callout, Empty, ErrorBox, Loading, Status, MetaLine, PanelHeader, Toaster. On their own, to stay out of the main bundle: `TabRow`, `PageHeader` |
+| Shell (`components/shell`) | Rail, PageRow (phones), TopLine, ProjectSwitcher, TopActions |
+| Alur | `FlowNode/`, `FlowEdge`, `flow/DataDock`, `flow/CanvasBar`, `flow/NodeSearch`, `flow/StepList`, `flow/EmptyPipeline`, `flow/useCanvasGraph`, `flow/fitView`, `inspector/Inspector`, `flow/JsonEditor` |
+| Eksekusi | `runs/RunLedger` (model: `runLedger.ts`), `runs/NoticePanel`, `runs/RunLog`, comparison in `pages/Runs.tsx` |
+| Proyek | `pages/Projects.tsx` |
+| Persetujuan | `pages/Approvals.tsx`, `approvals/DecisionCard`, `approvals/reviews`, `approvals/SpecEvidence`, `approvals/SampleRows`, `approvals/ChangeFlow` (model: `specChanges.ts`, wording: `plainSpec.ts`) |
+| Eksplorasi | `pages/Discovery.tsx`, `explore/TableExplorer` (shared with Hasil), `explore/SourceGrid`, `explore/ColumnShape`, `explore/ColumnPanel`, `explore/RepairNotice`, `explore/FileDetails` (model: `columnFacts.ts`) |
+| Pengetahuan | `pages/Knowledge.tsx`, `knowledge/Rows`, `knowledge/Questions` |
+| Hasil | `pages/Load.tsx`, `load/OutputCards`, `load/OutputRows`, `load/Held`, `load/Numbers`, `load/SendPanel`, `load/TargetForm`, `load/MlPanel` (models: `sendModel.ts`, `mlColumns.ts`) |
+| Otomasi, Pengaturan | `pages/Automation.tsx` (model: `watchModel.ts`), `pages/Settings.tsx`, `diagnostics/Diagnostics` |
+| Data | `discovery/DataGrid` (`dense` for low panels), `discovery/MapView`, `discovery/Files` |
 
-Labels and status words are centralised in `web/src/labels.ts` (node/run statuses) and
-`components/approvals/model.ts` (decision titles, reasons, effects, risk).
+Labels and status words are centralised in `web/src/labels.ts` and `components/approvals/model.ts`.
+Pills (`Badge`) are for status only; versions, hashes, dates and sizes are plain text.
+
+moyung answers in English, for agents. Where a person reads it, a small module turns the sentences it is known to
+write into Indonesian: `gates.ts`, `drift.ts`, `sendModel.ts`, `mlColumns.ts`, `watchModel.ts`, `plainSpec.ts`.
+A sentence none of them knows is shown as it came, never hidden or guessed at.
 
 ## 7. States
 
 | State | Treatment |
 |---|---|
-| Hover | `bg-raised` or stronger border, 100–150ms |
-| Focus | 2px ring in `--ring`/`--link`, offset 1px; never removed |
-| Selected | blue ring (`--link`), independent of status |
+| Hover | `bg-raised` |
+| Focus | 2px blue ring, never removed |
+| Current / selected | a sheet in the rail, a tinted rounded row in lists and tabs, blue outline on the canvas |
 | Disabled | 45% opacity, `cursor-not-allowed` |
-| Blocked | `variant="blocked"` amber outline + lock icon; click explains and leads to Persetujuan |
-| Loading | `role=status` "Memuat…", stable dimensions; refreshes keep old content |
+| Blocked | `variant="blocked"`: amber outline and lock; the click leads to Persetujuan |
+| Loading | `role=status`, stable dimensions; refreshes keep old content |
 | Empty | what the section is, why it is empty, one next action |
 | Error | `ErrorBox` with message and "Coba lagi" |
+| Co-pilot stopped | "LLM gagal dipanggil" only when the call failed; otherwise "Belum selesai" with the reason |
 
 Status words: **Berhasil**, **Berhasil sebagian**, **Gagal**, **Dilewati**, **Menunggu persetujuan**,
 **Belum dijalankan**.
 
-## 8. Pipeline visual language
+## 8. The canvas (Alur)
 
-| Category | Geometry | Accent |
-|---|---|---|
-| Sumber (source) | square corners (3px), bar on the **left** | `--cat-source` |
-| Transformasi (step) | rounded 12px, tinted header | `--cat-step` |
-| Validasi (check) | diamond icon tile, dashed body rule | `--cat-check` |
-| Keluaran (output) | square corners, bar on the **right** | `--cat-output` |
-| Muat / ML | square corners, bar on **top**, round icon | `--cat-load` / `--cat-ml` |
+| Item | Drawn as |
+|---|---|
+| Source | a sheet with a tab under it naming the file role |
+| Step | a small rounded stamp on the line (icon, operation, rule, rows changed) and the sheet it makes |
+| Check | a line under the table it tests; a failed one says why |
+| Output, load | a tag: solid ink once written, dashed until then, struck through when skipped |
 
-Node anatomy: category overline · relation tag (*hulu*/*hilir* when a node is selected) · status icon
-(+word in detailed mode) · name · summary line · issue line · rows in → out · columns and duration.
-Only values from the last run are shown; before a first run the footer says *belum ada data run*.
+* A sheet shows its name, first three columns with `abc` / `123` / `tgl` marks, rows and columns.
+  Before a run it is dashed. Success needs no icon.
+* `flowLayout.ts` owns every size and puts it on `data.size`; row heights in `flow.css` must add up to
+  the same numbers. Every node takes its line 15px from the top, so neighbours join in a straight line.
+* A check is a React Flow child of its table (it moves with it). Its edge exists for lineage but is
+  hidden.
+* A join or union claims no row change: its reported rows in are the *sum* of its inputs.
+* The canvas opens at 85% or more, so text stays readable; long pipelines run off the edge. "Muat
+  semua" shows everything. Below 70% only names remain, enlarged as the zoom drops.
+* The user's view is left alone, apart from the smallest pan that keeps the selected node visible.
 
-Edges: 1.5px `--edge`, arrow head drawn in `FlowEdge` (recolours with the path), lineage paths 2px
-`--link`, unrelated edges dimmed, blocked edges dashed red, waiting edges amber (animated only while
-waiting, never in lite mode or with reduced motion). Row labels are opaque chips on the last straight
-segment and hide below the semantic-zoom threshold.
+**Data panel.** Follows the selection: rows, columns, statistics. Rows of sources and steps are
+recomputed from the last run (`GET /api/jobs/{id}/tables/{name}/sample`) and labelled so; the server
+refuses when a source file changed or the row count does not match. With nothing selected it shows the
+last run, problems first.
 
-Alternatives to the diagram: **Cari node** (`/`), **Daftar langkah** (ordered list; default on phones).
+## 9. The ledger (Eksekusi)
 
-## 9. Interaction and keyboard
+A run is an account of rows: **Dibaca**, **Diolah**, **Ditulis**, and a double-ruled total. Each line has
+rows in, change, rows out and a bar on one shared scale: solid for kept, hatched for dropped, outlined
+for added. Checks are written under their table. A failed run lists the step it stopped at and what
+never ran. Older runs use the same ledger from what the history kept. Columns drop by the width of the
+table's container, not the window.
+
+## 10. The index (Proyek)
+
+The home page answers one question first: what needs me? Every project appears once, under **Perlu
+Anda**, **Beres** or **Belum dijalankan**. A row shows the actual files in and outputs written, not
+counts of them. Each need (a failed run, a failed check, a waiting decision) is a line under the
+project with a link to the page where it is dealt with. There are no metric tiles.
+
+## 11. The decisions (Persetujuan)
+
+Nobody can approve what they cannot see, so evidence comes before the button. Decisions are listed in
+working order: what holds the run, questions, the run, the load. **One is open at a time** (`DecisionCard`),
+the first unless another is picked; the rest are a title and one line. Answering opens the next and moves the
+focus there, so there is one main button on the screen.
+
+* A title asks for something ("Setujui dataset v3?"); the line under it says what it is about ("2 langkah dan
+  1 output baru").
+* Each change is a sentence anyone can read (`plainSpec.ts`). A changed setting also shows its old value. The
+  rule exactly as written in the spec opens under the sentence, with every setting; no change may be hidden.
+  A new step type needs a sentence there; until then it falls back to its technical name.
+* The small flow draws the changed parts and their direct neighbours.
+* **Lihat data** loads a few rows of the tables that feed the changes, from the last run, only when asked.
+* **Minta perbaikan** is the other answer: the note goes to the Co-pilot on Alur as a draft the person sends.
+  It approves nothing and is not recorded, because the server can only record approvals.
+* Say a thing once. Risk is mentioned only when high; its effects are in the confirmation.
+* Two gates on the same version show the changes once; the second refers to the first.
+* From 1200px of page width (laptops too), past decisions move to a column on the right; when a decision
+  itself has 1400px for its evidence, the flow sits beside the changes. Text lines never stretch to fill a
+  wide monitor.
+* **Keputusan sebelumnya** lists the latest approval of each kind, which is all the server keeps.
+
+## 12. The file (Eksplorasi)
+
+Two questions: was this file read correctly, and what is in it. The answer is one line under the file name;
+the rows follow at once. There are no tabs.
+
+* **Verdict**: "Tidak ada yang perlu dicek", or each problem as a link to the rows it is about. Problems also
+  mark their column.
+* **Table** (`explore/SourceGrid`, TanStack Table): a heading shows type, name, the shape of the column and how
+  much is empty. Few columns share a wide screen; many keep their width and scroll. Columns can be resized,
+  kept on the left and hidden. Row numbers are the real ones, also in a filtered view.
+* **Column panel** (`explore/ColumnPanel`): opened by a heading. Every bar and value can be clicked to see its
+  rows; the active filter is named above the table and has one button to undo it.
+* **Workbooks** open on the first table found; sheet and table are chosen by name, never typed.
+* **Misread CSV** (`explore/RepairNotice`, server: `repair.py`): title rows read as headings, and numbers read
+  as text. The notice shows the corrected table from the real engine, every row it drops and every value it
+  empties. Accepting it makes a spec version that waits for approval; the file is not touched. When a file
+  does not settle how its numbers are written ("1.250"), nothing is offered.
+* **Rincian** holds what only a pipeline author needs (delimiter, source JSON, workbook map).
+
+## 13. The briefing (Pengetahuan)
+
+What a new colleague would need to be told, on one page: **Tentang proyek**, **Istilah**, **Aturan**, **Hasil yang
+diharapkan**. The co-pilot gets all of it with every message (`notes.py`), rules first, up to 6,000 characters;
+the page shows the very text and says how many entries did not fit.
+
+* **It saves itself** (`knowledge/Rows`). Leaving a field saves it; the bar at the bottom says so and offers
+  Urungkan. A row that is incomplete or double stays on the page with the reason. The version saved before
+  stands until the row is right: a mistake in one row never removes a saved entry.
+* **Questions from the data** (`knowledge/Questions`, server: `questions.py`): codes, short column names, vague
+  columns and zeros found by plain rules, three at a time. An answer becomes a term or a rule. Skipped
+  questions stay away in this browser.
+* Examples in empty fields start with "Contoh:" and sit in a visible frame, so they are not taken for content.
+
+## 14. The results (Hasil)
+
+What the last run wrote, and where it goes from there. The page was called "Muat & ML"; the address is still
+`/load`. One card per output says its size and where it stands: saved as a file, not sent yet, sent, held back
+by a check, or not made yet. The chosen one is shown below.
+
+* **Isi** is the same table as Eksplorasi (`explore/TableExplorer`): verdict, rows, column panel.
+* **Periksa angka** puts the sum of each number column next to its source, and the steps in plain words with the
+  rows they removed beside it. A difference is a fact to compare with those steps, not an error.
+* **Kirim ke database** (`load/SendPanel`, `sendModel.ts`). The app cannot reach the database: it writes SQL, the
+  person runs it and records the result. What is in the way comes first, and nothing else until it is solved.
+  Then three steps, one open at a time. The SQL and the address are kept in this browser, because the server
+  does not keep them; opening the page again continues where the work stopped.
+* The engine's plan and refusals are English text. `sendModel.ts` and `mlColumns.ts` turn the known sentences into
+  Indonesian and show an unknown one as it came, so nothing is hidden when moyung changes.
+* **Siapkan untuk ML** gives each column one advice and its reason, then writes the request for the co-pilot as a
+  draft. Nothing is sent or trained from here.
+
+## 15. The folder (Otomasi)
+
+First whether the folder is really being watched, then every file that was found and what became of it.
+
+* **Watching** says the folder, which source a new file replaces, how often it is checked and how many files are
+  there. A folder that was moved or a drive that is gone is an error (`GET /watch/folder`); before, every check
+  just found nothing.
+* **The form** asks in kinds of files (Excel, CSV), not extensions, and offers the sources the pipeline has.
+* **The list** (`watchModel.ts`) is history told in the present: only the newest file that still waits for the
+  person has a button, and a file replaced by a newer one says so.
+
+## 16. The settings (Pengaturan)
+
+* **What is wrong comes first**, with the very `.env` lines that solve it (`config_fix` in `config.py`), where to
+  write them and a copy button. A key is named, never shown and never guessed.
+* **Tampilan** is the only part that can be changed here; it works at once, in this browser. The choices are real
+  radio buttons.
+* Everything else says its value in words, with the exact variable beside it. The backend's names for tools and
+  sub-agents are translated; an unknown one shows as it is.
+* Server performance numbers are read only when that part is opened.
+
+## 17. Interaction and keyboard
 
 | Key | Action | Scope |
 |---|---|---|
@@ -168,27 +314,27 @@ Alternatives to the diagram: **Cari node** (`/`), **Daftar langkah** (ordered li
 | `/` | Cari node | Alur |
 | `V` | Validasi | Alur |
 | `R` | Jalankan (only without blockers) | Alur |
-| `F`, `+`, `-` | fit, zoom in, zoom out | Alur |
+| `F`, `+`, `-` | show everything, zoom in, zoom out | Alur |
 | Arrow keys, Enter, Esc | lists, search results, data grid cells | contextual |
 
 Single-key shortcuts never fire while typing, with modifiers, or inside dialogs (`useKey`). Dirty forms
 (node configuration, JSON editor, Pengetahuan) ask before being discarded.
 
-## 10. Accessibility
+## 18. Accessibility
 
-Target WCAG 2.2 AA. Semantic landmarks (`header`, `nav`, `aside`, `main` regions), named controls,
-labelled fields, visible focus, `aria-current` for navigation, `role=status`/`alert` live regions,
-list alternative to the graph, reduced motion honoured. `e2e/a11y-audit.spec.ts` checks names, labels,
-duplicate ids and contrast on every page in both themes and includes a self-test proving it detects
-violations. Automated checks do not prove compliance; manual screen-reader passes are still needed.
+Target WCAG 2.2 AA: landmarks, named controls, labelled fields, visible focus, `aria-current` for
+navigation, live regions, a list alternative to the canvas (**Daftar langkah**), reduced motion.
+`e2e/a11y-audit.spec.ts` checks names, labels, duplicate ids and contrast on every page in both themes
+and includes a self-test. Automated checks do not prove compliance; manual screen-reader passes are
+still needed.
 
-## 11. Responsive
+## 19. Responsive
 
 | Width | Behaviour |
 |---|---|
-| ≥1280 | full header, side panel open, detailed tables |
-| 1024–1279 | same layout, narrower panel; tables scroll inside their container |
-| 768–1023 | header tabs scroll; KPI cards wrap; panel collapsible |
-| <768 | second-row project navigation, side panels as drawers, Daftar langkah default, project cards |
+| ≥1100 | rail with words |
+| 768–1099 | rail with icons |
+| <768 | page row, panels as drawers, Daftar langkah by default, controls at least 44px |
 
-No page may overflow the viewport sideways (`e2e/responsive.spec.ts`).
+No page may overflow the viewport sideways (`e2e/responsive.spec.ts`), and canvas controls may not
+cover each other (`e2e/flow-panel.spec.ts`).

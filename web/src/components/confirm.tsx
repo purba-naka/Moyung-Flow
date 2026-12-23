@@ -18,7 +18,7 @@ export function ConfirmHost() {
   const Icon = tone === 'danger' ? CircleAlert : TriangleAlert
   return (
     <AlertDialog open={!!cur} onOpenChange={(o) => { if (!o) done(false) }}>
-      <AlertDialogContent className="border-input bg-surface sm:max-w-md">
+      <AlertDialogContent className="sm:max-w-md">
         <AlertDialogHeader>
           {tone !== 'default' && (
             <AlertDialogMedia className={tone === 'danger' ? 'size-10 bg-error/10 text-error' : 'size-10 bg-warning/10 text-warning'}>
@@ -29,7 +29,7 @@ export function ConfirmHost() {
           {cur?.description && <AlertDialogDescription className="text-body text-t2">{cur.description}</AlertDialogDescription>}
         </AlertDialogHeader>
         {cur?.details?.length ? (
-          <ul className="m-0 list-disc space-y-1 rounded-md border bg-canvas py-2.5 pr-3 pl-7 text-body text-t2">
+          <ul className="m-0 list-disc space-y-1 rounded-control bg-canvas py-2.5 pr-3 pl-7 text-body text-t2">
             {cur.details.map((d) => <li key={d}>{d}</li>)}
           </ul>
         ) : null}

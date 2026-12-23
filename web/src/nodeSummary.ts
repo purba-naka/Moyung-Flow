@@ -56,6 +56,11 @@ function inputLabel(graph: FlowGraph, n: ApiNode): string | undefined {
   return graph.nodes.find((x) => x.id === e?.source)?.label
 }
 
+/** A rule without the label its operation already says: under "Kelompok", "kelompok: Region" is just "Region". */
+export function bareRule(text: string): string {
+  return text.replace(new RegExp(`^(${TXT.condition}|${FIELD_LABEL.by}|${FIELD_LABEL.on}): `), '')
+}
+
 function filterLines(n: ApiNode): SummaryLine[] {
   const where = n.data.where
   return where == null ? [] : [{ text: `${TXT.condition}: ${fmtVal(where)}` }]

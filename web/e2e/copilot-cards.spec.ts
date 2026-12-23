@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { API, approveBlocking, getJob, goJob, jobId, jobWithSpec, node } from './helpers'
 
 async function openCopilot(page: Page) {
-  await page.getByRole('tab', { name: /Co-pilot/ }).click()
+  await page.getByRole('button', { name: 'Co-pilot', exact: true }).click()
   return page.getByRole('complementary', { name: 'Panel samping' })
 }
 
@@ -26,7 +26,7 @@ test('empty state: capabilities, suggestions that fit the project, and one click
   await goJob(page, id)
   const side = await openCopilot(page)
   await expect(side.getByRole('heading', { name: 'Co-pilot' })).toBeVisible()
-  await expect(side.getByText('Tidak menjalankan pipeline: Anda yang menekan Run')).toBeVisible()
+  await expect(side.getByText('Tidak menjalankan pipeline: Anda yang menekan Jalankan')).toBeVisible()
   await expect(side.getByRole('button', { name: 'Jelaskan pipeline ini' })).toBeVisible()
   await expect(side.getByRole('button', { name: /Perbaiki \d+ peringatan/ })).toHaveCount(0)
   await expect(side.getByRole('textbox', { name: 'Pesan untuk co-pilot' })).toHaveAttribute('placeholder', 'Tanya atau minta perubahan…')
@@ -79,13 +79,13 @@ test('full flow: ask for a change, see the diff, the spec stays until Terapkan, 
 
   await approveBlocking(request, id)
   const side2 = await say(page, 'minta run sekarang')
-  const runCard = side2.getByRole('region', { name: 'Co-pilot meminta run' })
+  const runCard = side2.getByRole('region', { name: 'Co-pilot meminta eksekusi' })
   await expect(runCard).toBeVisible()
   await expect(runCard.getByText('cek hasil filter')).toBeVisible()
   await expect(runCard.getByText('big', { exact: true })).toBeVisible()
   expect((await getJob(request, id)).runs).toHaveLength(0)
 
-  await runCard.getByRole('button', { name: 'Run' }).click()
+  await runCard.getByRole('button', { name: 'Jalankan' }).click()
   await expect(runCard.getByText(/^Berhasil|Gagal|sebagian|output dilewati/)).toBeVisible({ timeout: 20_000 })
   await expect(runCard.getByRole('link', { name: 'Lihat di Eksekusi' })).toBeVisible()
   expect((await getJob(request, id)).runs).toHaveLength(1)
@@ -104,7 +104,10 @@ test('Tolak leaves the saved spec alone; a proposal the validator refuses never 
   expect(await savedWhere(request, id)).toEqual({ where: '"Qty" > 1', steps: 1 })
 
   const side2 = await say(page, 'coba spec rusak')
-  await expect(side2.getByText('Usulan saya ditolak validator; spec tidak diubah.')).toBeVisible()
+  // The validator's own reason, not the model's paraphrase; and it is not reported as a failed LLM call.
+  await expect(side2.getByText(/^edit_spec gagal: .*reads 'tidak_ada', which is not a source or an earlier step/)).toBeVisible()
+  await expect(side2.getByText('Belum selesai', { exact: true })).toBeVisible()
+  await expect(side2.getByText('LLM gagal dipanggil.')).toHaveCount(0)
   await expect(side2.getByRole('region', { name: 'Usulan perubahan spec' })).toHaveCount(1)
   expect((await getJob(request, id)).spec_version).toBe(1)
 })

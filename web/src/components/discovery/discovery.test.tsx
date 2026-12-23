@@ -39,7 +39,7 @@ describe('MapMeta', () => {
   ])('delimiter %j is named %s', (d, txt) => {
     const map: TableMap = { ...parseTableMap(MAP_TEXT)!, delimiter: d, delimiterNote: null }
     wrap(<MapMeta map={map} />)
-    expect(screen.getByText((_, el) => el?.textContent?.startsWith(txt) === true && el.tagName !== 'DIV')).toBeInTheDocument()
+    expect(screen.getAllByText((_, el) => el?.textContent?.startsWith(txt) === true && el.tagName !== 'DIV')[0]).toBeInTheDocument()
   })
 
   it('shows kind, rows and columns, and no delimiter pill when unknown', () => {

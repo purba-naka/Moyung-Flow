@@ -152,8 +152,10 @@ class Runner:
         by: str,
         on_done: Callable[[dict], None] | None = None,
         wait: bool = False,
+        on_released: Callable[[], None] | None = None,
     ) -> bool:
-        """Start a run; False when one is already running for this job."""
+        """Start a run; False when one is already running for this job. `on_done` gets the result
+        while the job is still busy; `on_released` runs once it no longer is."""
         with self._lock:
             if job_id in self._busy:
                 return False
@@ -164,7 +166,7 @@ class Runner:
             if isinstance(self.ws, Workspace):
                 reservation.enter_context(self.ws.exclusive(job_id, "run"))
             thread = threading.Thread(
-                target=self._run, args=(job_id, by, on_done, reservation), daemon=True
+                target=self._run, args=(job_id, by, on_done, reservation, on_released), daemon=True
             )
             thread.start()
         except WorkspaceBusy:
@@ -182,10 +184,19 @@ class Runner:
             self._busy.discard(job_id)
 
     def _run(
-        self, job_id: str, by: str, on_done: Callable[[dict], None] | None, reservation: ExitStack
+        self,
+        job_id: str,
+        by: str,
+        on_done: Callable[[dict], None] | None,
+        reservation: ExitStack,
+        on_released: Callable[[], None] | None,
     ) -> None:
-        with reservation:
-            self._execute(job_id, by, on_done)
+        try:
+            with reservation:
+                self._execute(job_id, by, on_done)
+        finally:
+            if on_released:
+                on_released()
 
     def _execute(self, job_id: str, by: str, on_done: Callable[[dict], None] | None) -> None:
         t0 = time.perf_counter()

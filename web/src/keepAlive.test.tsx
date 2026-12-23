@@ -62,12 +62,12 @@ describe('keep-alive tabs', () => {
     render(<App />)
     const nav = () => within(screen.getByRole('navigation', { name: 'Halaman proyek' }))
     await waitFor(() => expect(nav().getByRole('link', { name: /^Pengetahuan/ })).toHaveAttribute('aria-current', 'page'))
-    const brief = (await screen.findAllByText('Ringkasan job'))[0]
+    const brief = (await screen.findAllByText('Tentang proyek'))[0]
     await user.click(nav().getByRole('link', { name: /^Eksekusi/ }))
     await waitFor(() => expect(nav().getByRole('link', { name: /^Eksekusi/ })).toHaveAttribute('aria-current', 'page'))
     expect(brief).not.toBeVisible() // hidden tab: display:none, so also out of role queries
     expect(brief.closest('[style*="display: none"]')).not.toBeNull()
     await user.click(nav().getByRole('link', { name: /^Pengetahuan/ }))
-    expect((await screen.findAllByText('Ringkasan job'))[0]).toBe(brief)
+    expect((await screen.findAllByText('Tentang proyek'))[0]).toBe(brief)
   })
 })

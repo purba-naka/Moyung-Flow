@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { approveBlocking, jobId, jobWithSpec, runAndWait } from './helpers'
+import { SIMPLE_SPEC, approveBlocking, jobId, jobWithSpec, runAndWait, saveSpec } from './helpers'
 
 /**
  * Dependency-free accessibility audit of the rendered app in both themes: every control has an
@@ -89,14 +89,27 @@ for (const theme of ['light', 'dark'] as const) {
     await jobWithSpec(request, id)
     await approveBlocking(request, id)
     await runAndWait(request, id)
+    // A second project with a changed version waiting: Persetujuan shows the comparison only then.
+    const waiting = `${id.slice(0, 60)}-w`
+    await jobWithSpec(request, waiting)
+    await approveBlocking(request, waiting)
+    await saveSpec(request, waiting, { ...SIMPLE_SPEC, checks: {}, steps: [{ id: 'big', node: 'filter', inputs: ['sales'], config: { where: '"Qty" > 2' } }, { id: 'urut', node: 'sort', inputs: ['big'], config: { by: ['Qty'] } }] })
     await page.addInitScript((t) => localStorage.setItem('mf-theme', t), theme)
-    const pages = ['/', '/#/settings', ...['flow', 'discovery', 'runs', 'approvals', 'knowledge', 'automation', 'load'].map((t) => `/#/${id}/${t}`)]
+    const pages = ['/', '/#/settings', ...['flow', 'discovery', 'runs', 'approvals', 'knowledge', 'automation', 'load'].map((t) => `/#/${id}/${t}`), `/#/${waiting}/approvals`]
     const all: string[] = []
     for (const url of pages) {
       await page.goto(url)
       await page.getByRole('status').filter({ hasText: 'Memuat' }).first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {})
       await page.waitForTimeout(400)
+      await expect(page.getByRole('main')).toBeVisible()
       for (const f of await audit(page)) all.push(`${url} [${f.rule}] ${f.detail}`)
+      // A page with tabs hides the rest of itself: look at every one.
+      const tabs = page.getByRole('main').getByRole('tab')
+      for (let i = 1; i < await tabs.count(); i++) {
+        await tabs.nth(i).click()
+        await page.waitForTimeout(400)
+        for (const f of await audit(page)) all.push(`${url} tab ${i + 1} [${f.rule}] ${f.detail}`)
+      }
     }
     console.log(all.join('\n'))
     expect(all, all.join('\n')).toEqual([])

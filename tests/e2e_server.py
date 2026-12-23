@@ -3,7 +3,7 @@ LLM so agent tests are deterministic and need no key. Not collected by pytest.
 
 The fake model reads the last user message:
 - contains "ubah spec": proposes a filter change with edit_spec, validates it, answers.
-- contains "spec rusak": proposes a change that fails validation, then answers.
+- contains "spec rusak": proposes a change that fails validation (the agent answers with the reason).
 - contains "cek spec": calls validate_spec on the saved spec and answers.
 - contains "minta run": calls list_files, then request_run, then stops.
 - contains "tanya": calls ask_human (clarify) and stops.

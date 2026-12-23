@@ -44,7 +44,7 @@ def test_one_decision_becomes_pending_proposal(project):
     after = json.loads(turn.proposal["after"])
     assert after["steps"][-1] == STEP and after["outputs"]["top"]["input"] == "top_rows"
     assert after["checks"] == json.loads(turn.proposal["before"])["checks"]
-    assert turn.proposal["validation"]["ok"] and "Apply" in turn.reply
+    assert turn.proposal["validation"]["ok"] and "Terapkan atau Tolak" in turn.reply
     assert tools.get_spec()["version"] == 1 and not turn.run_request
     assert [(t["tool"], t["origin"]) for t in turn.trace] == [
         ("validate_spec", "host"),

@@ -103,22 +103,22 @@ export function NodeForm({ step, info, onSave, onDirtyChange }: {
       {props.map(([name, s0, s]) => {
         const kind = kindOf(s)
         const v = config[name]
-        const label = <span className="font-mono">{name}{required.has(name) ? ' *' : ''}</span>
+        const label = <span className="tabular-nums">{name}{required.has(name) ? ' *' : ''}</span>
         const hint = s0.description ?? s.description
         const id = fid(name)
         if (kind === 'boolean') {
           return (
             <div key={name} className="flex items-center gap-2">
               <Checkbox id={id} checked={v === undefined ? Boolean(s.default) : Boolean(v)} onCheckedChange={(c) => set(name, c === true)} />
-              <Label htmlFor={id} className="font-mono text-body">{name}</Label>
-              {s.default !== undefined && <span className="font-mono text-caption text-t3">default {String(s.default)}</span>}
+              <Label htmlFor={id} className="tabular-nums text-body">{name}</Label>
+              {s.default !== undefined && <span className="tabular-nums text-caption text-t3">default {String(s.default)}</span>}
             </div>
           )
         }
         return (
           <Field key={name} label={label} hint={hint} htmlFor={id}>
             {kind === 'enum' ? (
-              <NativeSelect id={id} className="font-mono" value={v == null ? '' : String(v)} onChange={(e) => set(name, (s.enum ?? []).find((o) => String(o) === e.target.value))}>
+              <NativeSelect id={id} className="tabular-nums" value={v == null ? '' : String(v)} onChange={(e) => set(name, (s.enum ?? []).find((o) => String(o) === e.target.value))}>
                 <option value="">{s.default != null ? `(default ${String(s.default)})` : '(kosong)'}</option>
                 {(s.enum ?? []).map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}
               </NativeSelect>
@@ -169,7 +169,7 @@ export function ListInput({ value, onChange, placeholder = 'ketik lalu Enter', i
   return (
     <div className="flex min-h-8 flex-wrap items-center gap-1 rounded-control border border-input bg-canvas px-1.5 py-1 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/40">
       {value.map((x) => (
-        <span key={x} className="inline-flex items-center gap-1 rounded bg-raised py-0.5 pr-0.5 pl-1.5 font-mono text-xs text-t1">
+        <span key={x} className="inline-flex items-center gap-1 rounded bg-raised py-0.5 pr-0.5 pl-1.5 tabular-nums text-xs text-t1">
           {x}
           <button type="button" className="inline-flex size-4 items-center justify-center rounded-sm text-t3 hover:bg-canvas hover:text-t1" aria-label={`hapus ${x}`} onClick={() => onChange(value.filter((y) => y !== x))}><X className="size-3" /></button>
         </span>

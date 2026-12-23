@@ -1,17 +1,16 @@
 {
-  "review_id": "web_20261203_093548",
-  "target": "web/src",
-  "focus_areas": ["visual", "usability", "code", "performance"],
-  "context": "Workspace untuk mengelola data berantakan dan membangun ETL end-to-end dengan AI Agent",
-  "platform": "desktop",
-  "status": "fixes_applied",
-  "started_at": "2026-12-03T09:35:48+07:00",
-  "issues_found": 35,
-  "issues_resolved": 35,
+  "review_id": "flow_20261223_130343",
+  "target": "web/src/pages/Flow.tsx",
+  "focus_areas": ["visual"],
+  "context": "Data display",
+  "platform": "Desktop only",
+  "status": "complete",
+  "started_at": "2026-12-23T13:03:43+07:00",
+  "issues_found": 17,
   "severity_counts": {
-    "critical": 0,
-    "major": 13,
-    "minor": 17,
-    "suggestion": 5
+    "critical": 1,
+    "major": 5,
+    "minor": 8,
+    "suggestion": 3
   }
 }

@@ -57,10 +57,10 @@ describe('empty state', () => {
     expect(await screen.findByRole('heading', { name: 'Co-pilot' })).toBeInTheDocument()
     const caps = screen.getByRole('list', { name: 'Kemampuan co-pilot' })
     expect(within(caps).getByText('Membaca file · Menulis spec (sebagai usulan) · Memvalidasi')).toBeInTheDocument()
-    expect(within(caps).getByText('Tidak menjalankan pipeline: Anda yang menekan Run')).toBeInTheDocument()
+    expect(within(caps).getByText('Tidak menjalankan pipeline: Anda yang menekan Jalankan')).toBeInTheDocument()
     const cards = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-suggestion'))
     expect(cards.map((c) => c.textContent)).toEqual([
-      'Perbaiki 2 peringatan di run terakhir',
+      'Perbaiki 2 peringatan di eksekusi terakhir',
       'Baca 243 baris di bawah tabel rkap',
       'Buang 70 baris total dari rkap_long',
       'Kenapa 5 kolom hilang?',
@@ -167,7 +167,7 @@ describe('composer', () => {
       { role: 'assistant', content: 'siap run', stopped: 'request_run' },
     ] })
     expect(await screen.findByRole('link', { name: 'Agent menunggu jawaban Anda · Buka Persetujuan' })).toHaveAttribute('href', '#/rkap/approvals')
-    expect(screen.getByRole('link', { name: 'Agent meminta run · Konfirmasi di Alur' })).toHaveAttribute('href', '#/rkap/flow')
+    expect(screen.getByRole('link', { name: 'Agent meminta eksekusi · Konfirmasi di Alur' })).toHaveAttribute('href', '#/rkap/flow')
   })
 
   it('while working, the status shows elapsed time', async () => {
@@ -334,7 +334,7 @@ describe('run request card: only a person starts a run', () => {
 
   it('rendering the card, and loading the chat, never posts a run', async () => {
     const { calls } = setup({ job: job({ spec_version: 3 }), chat: msgs() })
-    expect(await screen.findByRole('region', { name: 'Co-pilot meminta run' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Co-pilot meminta eksekusi' })).toBeInTheDocument()
     expect(posts(calls, '/api/jobs/rkap/runs')).toHaveLength(0)
     expect(posts(calls, '/api/jobs/rkap/chat')).toHaveLength(0)
   })
@@ -342,11 +342,11 @@ describe('run request card: only a person starts a run', () => {
   it('shows the reason, the changes it tests, and a Run button that posts once per click', async () => {
     const applied: ChatMsg = { role: 'assistant', content: 'x', proposal: { ...PROPOSAL, status: 'applied', applied_version: 3 } }
     const { user, calls, reload } = setup({ job: job({ spec_version: 3 }), chat: [applied, ...msgs()], routes: [{ method: 'POST', path: '/api/jobs/rkap/runs', body: { started: true } }] })
-    const card = await screen.findByRole('region', { name: 'Co-pilot meminta run' })
+    const card = await screen.findByRole('region', { name: 'Co-pilot meminta eksekusi' })
     expect(within(card).getByText('uji ambang baru')).toBeInTheDocument()
     expect(within(card).getByText('big')).toBeInTheDocument()
     expect(within(card).getByText('big_csv')).toBeInTheDocument()
-    await user.click(within(card).getByRole('button', { name: 'Run' }))
+    await user.click(within(card).getByRole('button', { name: 'Jalankan' }))
     await waitFor(() => expect(posts(calls, '/api/jobs/rkap/runs')).toHaveLength(1))
     expect(reload).toHaveBeenCalled()
   })
@@ -364,17 +364,17 @@ describe('run request card: only a person starts a run', () => {
     view.unmount()
     const done = { ...RUN, ref: 'v3', at: '2026-12-02T10:01:00Z', warnings: 2 }
     setup({ job: job({ spec_version: 3, runs: [RUN, done] }), chat: msgs(), report: { ...REPORT, ref: 'v3', warnings: [UNREAD, TOTAL] } })
-    const card = await screen.findByRole('region', { name: 'Co-pilot meminta run' })
+    const card = await screen.findByRole('region', { name: 'Co-pilot meminta eksekusi' })
     expect(within(card).getByText('Berhasil · 2 peringatan')).toBeInTheDocument()
     expect(within(card).getByRole('link', { name: 'Lihat di Eksekusi' })).toHaveAttribute('href', '#/rkap/runs')
-    expect(within(card).queryByRole('button', { name: 'Run' })).toBeNull()
+    expect(within(card).queryByRole('button', { name: 'Jalankan' })).toBeNull()
   })
 
   it('a run of an older spec version does not count as the result of this request', async () => {
     setup({ job: job({ spec_version: 3 }), chat: msgs() })
-    const card = await screen.findByRole('region', { name: 'Co-pilot meminta run' })
+    const card = await screen.findByRole('region', { name: 'Co-pilot meminta eksekusi' })
     expect(within(card).queryByRole('link', { name: 'Lihat di Eksekusi' })).toBeNull()
-    expect(within(card).getByRole('button', { name: 'Run' })).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Jalankan' })).toBeInTheDocument()
   })
 })
 

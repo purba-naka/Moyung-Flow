@@ -24,17 +24,18 @@
   --secondary-foreground: var(--t1);
   --muted: var(--raised);
   --muted-foreground: var(--t3);
-  --accent: var(--raised);
+  --accent: color-mix(in srgb, var(--t1) 7%, transparent);
   --accent-foreground: var(--t1);
   --destructive: var(--error);
   --input: var(--control-border);
   --ring: var(--primary);
-  --radius: 6px;
+  --radius: 8px;
 }
 
 @theme inline {
-  --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+  --font-sans: var(--sans);
+  --font-narrow: var(--narrow);
+  --font-mono: var(--mono);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -42,7 +43,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
-  /* `--primary` in tokens.css is the accent blue for text/links; solid fills use primary-fill. */
+  /* `--primary` in tokens.css is the blue for links and selection; `bg-primary` is the ink fill. */
   --color-primary: var(--primary-solid);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -72,22 +73,64 @@
   --color-t2: var(--t2);
   --color-t3: var(--t3);
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-control);
+  --radius-lg: 10px;
+  --radius-xl: var(--r-dialog);
+  --radius-2xl: 18px;
   --radius-control: var(--r-control);
   --radius-panel: var(--r-panel);
 
-  /* App type scale: text-caption 12 · text-body 13 · text-sm 14 · text-title 16 · text-xl 20 (text-micro 11: overlines only) */
+  /* App type scale: text-caption and text-xs 13 · text-body 14 · text-sm 15 · text-title 17 · text-xl 20 */
   --text-micro: var(--fs-micro);
   --text-caption: var(--fs-meta);
   --text-body: var(--fs-body);
   --text-title: var(--fs-title);
+  /* Tailwind's own small steps follow the scale, so text-xs is never smaller than a caption. */
+  --text-xs: var(--fs-meta);
+  --text-sm: 15px;
 }
+
+/* A sheet of paper on the desk: the one look for a block of content. `note-*` tints it when it says something. */
+@utility paper { background-color: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-card); overflow: clip; }
+@utility note-warning { background-color: color-mix(in srgb, var(--warning) 9%, var(--surface)); }
+@utility note-error { background-color: color-mix(in srgb, var(--error) 8%, var(--surface)); }
+@utility note-success { background-color: color-mix(in srgb, var(--success) 8%, var(--surface)); }
+@utility note-agent { background-color: color-mix(in srgb, var(--agent) 8%, var(--surface)); }
+
+/* ---------- movement (all of it stops for prefers-reduced-motion, below) ---------- */
+@utility page-in { animation: page-in var(--move) backwards; }
+@utility panel-in { animation: panel-in var(--move) backwards; }
+@utility panel-out { animation: panel-out 170ms var(--curve) forwards; }
+@keyframes page-in { from { opacity: 0; translate: 0 6px; } }
+@keyframes panel-in { from { opacity: 0; translate: 20px 0; } }
+/* Its own name: the same keyframes played backwards would not start again on an element that already ran them. */
+@keyframes panel-out { to { opacity: 0; translate: 20px 0; } }
+
+/* Unfolds to its own height. Browsers that cannot animate to `auto` just show it. */
+:root { interpolate-size: allow-keywords; }
+@utility fold {
+  overflow: clip; transition: height var(--move), opacity var(--move), display var(--move) allow-discrete;
+  &[hidden] { height: 0; opacity: 0; }
+  @starting-style { height: 0; opacity: 0; }
+}
+details::details-content { height: 0; opacity: 0; overflow: clip; transition: height var(--move), opacity var(--move), content-visibility var(--move) allow-discrete; }
+details[open]::details-content { height: auto; opacity: 1; }
+
+/* Skeletons wait a moment: an answer that comes at once should not flash. */
+[role='status'][aria-busy='true'] { animation: page-in 200ms 140ms backwards; }
 
 @layer base {
   * { @apply border-border; }
+  .paper :focus-visible { outline-offset: -2px; }
+  [data-slot='button'] { transition: background-color var(--ease), border-color var(--ease), color var(--ease), scale var(--ease); }
+  [data-slot='button']:active { scale: 0.98; }
+  /* A chevron that turns, instead of the browser's black triangle. */
+  summary:not(.flex) { list-style: none; }
+  summary:not(.flex)::-webkit-details-marker { display: none; }
+  summary:not(.flex)::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; background: currentColor; transition: rotate var(--move);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat; }
+  details[open] > summary::before { rotate: 90deg; }
   /* Lucide icons: 1.5px stroke everywhere; default size can be overridden by size-* utilities. */
   .lucide { stroke-width: 1.5; width: 15px; height: 15px; flex: none; }
   .btn .lucide { width: 14px; height: 14px; }
@@ -97,23 +140,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after, *::details-content { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
-/* ---------- fx (components/fx.tsx) ---------- */
-.aurora-blob { display: none; }
-.aurora-a { width: 420px; height: 260px; left: -60px; top: -120px; background: var(--glow-1); animation: aurora-drift 18s ease-in-out infinite alternate; }
-.aurora-b { width: 380px; height: 240px; left: 30%; top: -140px; background: var(--glow-2); animation: aurora-drift 22s ease-in-out infinite alternate-reverse; }
-.aurora-c { width: 340px; height: 220px; right: -40px; top: -110px; background: var(--glow-3); animation: aurora-drift 26s ease-in-out infinite alternate; }
-@keyframes aurora-drift { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(60px, 30px) scale(1.15); } 100% { transform: translate(-40px, 10px) scale(0.95); } }
-
-.spotlight::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 200ms ease;
-  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--primary) 12%, transparent), transparent 70%); }
-.spotlight:hover::before { opacity: 1; }
-
-.shiny-text { color: inherit; }
-.page-glow { isolation: isolate; }
-.empty-float { }
+/* ---------- loading and typing ---------- */
 .shimmer { position: relative; overflow: hidden; animation: none; }
 .shimmer::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--t1) 8%, transparent), transparent); animation: shimmer 1.4s infinite; }
@@ -125,6 +155,24 @@
 
 /* Long chats: skip layout/paint of off-screen turns. */
 .cv-auto { content-visibility: auto; contain-intrinsic-size: auto 96px; }
+
+/* Project tabs on phones: fade the edge that still has tabs behind it. */
+.nav-scroll { --fade-l: 0px; --fade-r: 0px; }
+.nav-scroll[data-more-left] { --fade-l: 32px; }
+.nav-scroll[data-more-right] { --fade-r: 32px; }
+.nav-scroll[data-more-left], .nav-scroll[data-more-right] {
+  mask-image: linear-gradient(to right, transparent, black var(--fade-l), black calc(100% - var(--fade-r)), transparent); }
+
+/* Phones: every control is at least 44px. Unlayered on purpose, so it beats the dense desktop heights.
+   .tap marks standalone links; .tap-inset keeps a small glyph and grows only its hit area. */
+@media (width < 48rem) {
+  :root, :root[data-density] { --control-h: 44px; }
+  button:not(.tap-inset), .tap, [data-slot='button'] { min-width: 44px; min-height: 44px; }
+  select, summary, input:not([type='checkbox'], [type='radio'], [type='file']) { min-height: 44px; }
+  summary:not(.flex) { padding-block: 13px; }
+  .tap-inset::after { content: ''; position: absolute; inset: -14px; }
+  [data-slot='tabs-list'] { height: 45px; }
+}
 
 .scrollbar-none { scrollbar-width: none; }
 .scrollbar-none::-webkit-scrollbar { display: none; }

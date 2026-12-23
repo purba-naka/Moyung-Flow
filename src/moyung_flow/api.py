@@ -32,17 +32,35 @@ from moyung.tools import _ERRORS as MOYUNG_TOOL_ERRORS
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
-from moyung_flow import host, outputs, pools, telemetry
+from moyung_flow import (
+    explore,
+    host,
+    notes,
+    outputs,
+    pools,
+    questions,
+    repair,
+    tables,
+    telemetry,
+)
 from moyung_flow.agent import NEVER_FOR_MODELS, SUBAGENT_TOOLS, Agent
 from moyung_flow.breaker import Breaker
 from moyung_flow.cache import _stat
-from moyung_flow.config import config_problems, effective_model, key_is_set, load_env, web_dist
+from moyung_flow.config import (
+    config_fix,
+    config_problems,
+    effective_model,
+    find_env,
+    key_is_set,
+    load_env,
+    web_dist,
+)
 from moyung_flow.graph import flow_graph
 from moyung_flow.gzip_api import ApiGZip
 from moyung_flow.jsonfast import FastJSONResponse as JSONResponse
 from moyung_flow.runner import Runner
 from moyung_flow.spa_static import SpaStatic
-from moyung_flow.watch import Watcher, scan_once
+from moyung_flow.watch import Watcher, folder_state, scan_once
 from moyung_flow.workspace import (
     TABLE_EXTENSIONS,
     UploadError,
@@ -394,6 +412,8 @@ def create_app(
                 "api_key_set": key_is_set(model),
             },
             "problems": config_problems(),
+            "fix": config_fix(),
+            "env_file": str(env_file) if (env_file := find_env()) else None,
             "agent": {k: defaults.get(k) for k in ("max_steps", "max_parallel", "token_budget")},
             "workspace": {
                 "MOYUNG_FLOW_HOME": str(ws.root),
@@ -521,6 +541,7 @@ def create_app(
             "id": job_id,
             "title": meta.get("title", job_id),
             "files": [dump(f) for f in st.files],
+            "roles": dict(st.roles),
             "connections": [dump(c) for c in st.connections],
             "spec_version": versions[-1].number if versions else None,
             "pending": [dump(p) for p in st.hitl.pending],
@@ -573,10 +594,60 @@ def create_app(
     def profile(job_id: JobId, file: str, ref: str = "") -> dict:
         return host_call(host.profile, tools(job_id), file, ref, ws.cache.profiles)
 
+    @app.get("/api/jobs/{job_id}/files/{file}/tables")
+    @pools.heavy
+    def file_tables(job_id: JobId, file: str, sheet: str = "") -> dict:
+        return host_call(explore.tables, tools(job_id), file, sheet)
+
+    @app.get("/api/jobs/{job_id}/files/{file}/rows")
+    @pools.heavy
+    def file_rows(
+        job_id: JobId,
+        file: str,
+        ref: str = "",
+        strategy: str = "head_tail",
+        n: int = Query(50, ge=1, le=200),
+        column: str = "",
+        where: str = "",
+    ) -> dict:
+        return host_call(explore.rows, tools(job_id), file, ref, strategy, n, column, where)
+
+    @app.get("/api/jobs/{job_id}/files/{file}/repair")
+    @pools.heavy
+    def file_repair(job_id: JobId, file: str) -> dict:
+        """What was misread in a CSV and the corrected table; changes nothing."""
+        return host_call(repair.find, tools(job_id), file, ws.cache.profiles)
+
+    @app.post("/api/jobs/{job_id}/files/{file}/repair")
+    @pools.heavy
+    @serialize_spec
+    def apply_repair(job_id: JobId, file: str) -> dict:
+        """Saves the fix as the next spec version. It waits for approval like any version."""
+        t = tools(job_id)
+        spec = host_call(repair.build, t, file, ws.cache.profiles)
+        try:
+            result = ok(t.save_spec(json.dumps(spec), f"perbaiki cara membaca {file}"))
+        finally:
+            changed(job_id)
+        if result.get("saved") is False:
+            raise HTTPException(422, result.get("text", "not saved"))
+        return result
+
     @app.get("/api/jobs/{job_id}/knowledge")
     def knowledge(job_id: JobId) -> dict:
         tools(job_id)
         return Job.open(job_id, ws.store).state.knowledge.model_dump(mode="json")
+
+    @app.get("/api/jobs/{job_id}/knowledge/notes")
+    def knowledge_notes(job_id: JobId) -> dict:
+        """The very text the co-pilot gets with every message, and what did not fit."""
+        tools(job_id)
+        return notes.compose(Job.open(job_id, ws.store).state.knowledge)
+
+    @app.get("/api/jobs/{job_id}/knowledge/questions")
+    @pools.heavy
+    def knowledge_questions(job_id: JobId) -> list[dict]:
+        return host_call(questions.find, tools(job_id), ws.cache.profiles)
 
     @app.patch("/api/jobs/{job_id}/knowledge")
     def patch_knowledge(job_id: JobId, body: KnowledgePatch) -> dict:
@@ -718,6 +789,12 @@ def create_app(
         report = st.last_run.model_dump(mode="json") if st.last_run else None
         return {"report": report, "text": t.last_run().get("text", "")}
 
+    @app.get("/api/jobs/{job_id}/tables/{name}/sample")
+    @pools.heavy
+    def table_sample(job_id: JobId, name: str, n: int = Query(50, ge=1, le=200)) -> dict:
+        """Rows of a source or step of the last run, computed again without touching the job."""
+        return host_call(tables.sample, tools(job_id), job_id, name, n, ws.cache.tables)
+
     # ---- outputs of the last run: read-only views (sample, profile, totals, download) ----
     @app.get("/api/jobs/{job_id}/outputs/{name}/sample")
     @pools.heavy
@@ -786,9 +863,13 @@ def create_app(
             if recovered:
                 telemetry.REG.inc("mf_run_recoveries_total")
             changed(job_id)
+
+        def settled() -> None:
+            """Sent after the job is free: the view token includes "a run is going", so an earlier
+            event would carry a token no later view has, and could be answered with a stale view."""
             runner.emit(job_id, "job_changed", changed=["job", "gates"])
 
-        if not runner.start(job_id, _user(), on_done=close):
+        if not runner.start(job_id, _user(), on_done=close, on_released=settled):
             raise HTTPException(409, "a run is already going for this job")
         return {"started": True, "by": _user()}
 
@@ -1121,10 +1202,16 @@ def create_app(
         def setw(m: dict) -> dict:
             old = m.get("watch") or {}
             same = old.get("folder") == body.folder and old.get("role") == body.role
+            extensions = [e.lower() for e in body.extensions]
+            # `stats` skips files already looked at: other types mean looking again.
+            kept = {"stats": old["stats"]} if same and old.get("stats") else {}
+            if extensions != (old.get("extensions") or []):
+                kept = {}
             m["watch"] = {
+                **kept,
                 "folder": body.folder,
                 "role": body.role,
-                "extensions": [e.lower() for e in body.extensions],
+                "extensions": extensions,
                 "seen": old.get("seen", []) if same else [],
                 "last_scan": old.get("last_scan") if same else None,
             }
@@ -1138,6 +1225,12 @@ def create_app(
         tools(job_id)
         ws.update_meta(job_id, lambda m: {**m, "watch": None})
         return {"watching": None}
+
+    @app.get("/api/jobs/{job_id}/watch/folder")
+    @pools.heavy
+    def watched_folder(job_id: JobId) -> dict:
+        tools(job_id)
+        return folder_state(ws.read_meta(job_id).get("watch"))
 
     @app.post("/api/jobs/{job_id}/watch/scan")
     @pools.heavy

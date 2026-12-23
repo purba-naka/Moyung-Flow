@@ -3,7 +3,12 @@ import type { Gate, Job } from './api'
 export type Tab = 'flow' | 'discovery' | 'runs' | 'approvals' | 'knowledge' | 'automation' | 'load'
 export const TABS: [Tab, string][] = [
   ['flow', 'Alur'], ['discovery', 'Eksplorasi'], ['runs', 'Eksekusi'], ['approvals', 'Persetujuan'],
-  ['knowledge', 'Pengetahuan'], ['automation', 'Otomasi'], ['load', 'Muat & ML'],
+  ['knowledge', 'Pengetahuan'], ['automation', 'Otomasi'], ['load', 'Hasil'],
+]
+
+/** The same pages in the order of the work, for the rail. */
+export const TAB_GROUPS: [string, Tab[]][] = [
+  ['Data', ['discovery', 'knowledge']], ['Susun', ['flow']], ['Jalankan', ['runs', 'approvals']], ['Kirim', ['load', 'automation']],
 ]
 
 export type JobCtx = { job: Job; gates: Gate[]; reload: () => void }

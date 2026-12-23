@@ -21,6 +21,8 @@ from moyung.state import StateError, open_ref
 from moyung.tablefile import TableFile
 from moyung.tools import JobTools
 
+from moyung_flow.shapes import add_bins
+
 SAMPLE_MAX = 200
 XLSX_MAX_ROWS = 1_048_575  # Excel's sheet limit minus the header row
 _NUMERIC = re.compile(
@@ -104,6 +106,7 @@ def profile(tools: JobTools, name: str) -> dict[str, Any]:
     try:
         _read(con, path, out.format)
         prof = profile_table(con, "t")
+        add_bins(con, "t", prof)
     finally:
         con.close()
     return {

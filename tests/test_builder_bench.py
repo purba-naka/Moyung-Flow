@@ -69,7 +69,7 @@ def test_workflow(case):
     assert result["ok"] and result["builder"] and result["quality"]
     assert len(result["calls"]) == 2
     assert set(result["model_decision"]) == {"builder", "quality"}
-    assert "Apply" in result["reply"]
+    assert "Terapkan atau Tolak" in result["reply"]
 
 
 @pytest.mark.parametrize(

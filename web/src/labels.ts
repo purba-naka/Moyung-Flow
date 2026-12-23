@@ -9,6 +9,7 @@ export const STATUS_LABEL: Record<FlowNodeStatus, string> = {
   blocked: 'Dilewati',
   waiting: 'Menunggu persetujuan',
   failed: 'Gagal',
+  running: 'Berjalan',
   idle: 'Belum dijalankan',
 }
 
@@ -28,13 +29,19 @@ export const VERIFY_LABEL: Record<string, string> = {
   unexplained: 'Ada kolom angka sumber yang tidak muncul di output',
 }
 
+/** Short form for the one-line verification row; the long form is for when something is wrong. */
+export const VERIFY_SHORT: Record<string, string> = {
+  ok: 'terlacak ke output',
+  explained: 'dikecualikan dengan alasan',
+}
+
 export const VERIFY_ACTION: Record<string, string> = {
   unexplained: 'Load ke database ditolak sampai kolom ini masuk ke output atau dikecualikan dengan alasan.',
 }
 
 /** Header label of a transformation node, by its kind. Unknown kinds show their own name. */
 export const KIND_LABEL: Record<string, string> = {
-  filter: 'Saring', group_by: 'Kelompok', aggregate: 'Agregat', join: 'Gabung', union: 'Union', unpivot: 'Unpivot',
+  filter: 'Saring', derive: 'Hitung', group_by: 'Kelompok', aggregate: 'Agregat', join: 'Gabung', union: 'Union', unpivot: 'Unpivot',
   pivot: 'Pivot', select: 'Pilih kolom', rename: 'Ganti nama', sort: 'Urut', fill_down: 'Isi ke bawah', drop_rows: 'Buang baris',
 }
 
@@ -59,6 +66,7 @@ export const TXT = {
   badRows: (n: string) => `${n} baris bermasalah`,
   gate: (names: string) => `validasi ${names} gagal`,
   condition: 'kondisi',
+  rowsUnit: 'baris',
   sheet: 'lembar',
 }
 
@@ -105,9 +113,6 @@ export const SUGGESTION_LABEL = {
 }
 
 export const ROW_CHANGE = {
-  none: '—',
-  rowsDropped: (n: string) => `−${n} baris`,
-  rowsAdded: (n: string) => `+${n} baris`,
   emptyCells: (n: string) => `${n} sel kosong dibuang`,
 }
 
@@ -117,7 +122,7 @@ export const CHECK_RESULT = { passed: 'lolos', failed: 'gagal', warned: 'peringa
 export const COPILOT_TEXT = {
   title: 'Co-pilot',
   can: ['Membaca file', 'Menulis spec (sebagai usulan)', 'Memvalidasi'],
-  cannot: 'Tidak menjalankan pipeline: Anda yang menekan Run',
+  cannot: 'Tidak menjalankan pipeline: Anda yang menekan Jalankan',
   suggestionsHeading: 'Coba tanyakan',
   placeholder: 'Tanya atau minta perubahan…',
   hint: 'Enter kirim · Shift+Enter baris baru',
@@ -134,12 +139,12 @@ export const COPILOT_TEXT = {
   stopped: 'Dihentikan.',
   clearNode: 'Hapus node dari konteks',
   explainPipeline: 'Jelaskan pipeline ini',
-  explainPipelinePrompt: 'Jelaskan pipeline ini: sumber, langkah-langkahnya, output, dan pemeriksaan. Singkat dan dengan angka dari run terakhir bila ada.',
+  explainPipelinePrompt: 'Jelaskan pipeline ini: sumber, langkah-langkahnya, output, dan pemeriksaan. Singkat dan dengan angka dari eksekusi terakhir bila ada.',
   explainNode: (label: string) => `Jelaskan node ${label}`,
-  explainNodePrompt: (label: string) => `Jelaskan node ${label}: apa yang dilakukannya, input dan outputnya, dan hasil run terakhir.`,
-  fixWarnings: (n: number) => `Perbaiki ${n} peringatan di run terakhir`,
+  explainNodePrompt: (label: string) => `Jelaskan node ${label}: apa yang dilakukannya, input dan outputnya, dan hasil eksekusi terakhir.`,
+  fixWarnings: (n: number) => `Perbaiki ${n} peringatan di eksekusi terakhir`,
   fixWarningsPrompt: (n: number, items: string[]) =>
-    `Perbaiki ${n} peringatan di run terakhir:\n${items.map((t) => `- ${t}`).join('\n')}\nUsulkan perubahan spec yang menanganinya. Jangan menjalankan pipeline.`,
+    `Perbaiki ${n} peringatan di eksekusi terakhir:\n${items.map((t) => `- ${t}`).join('\n')}\nUsulkan perubahan spec yang menanganinya. Jangan menjalankan pipeline.`,
   dropTotals: (rows: string, node: string) => `Buang ${rows} baris total dari ${node}`,
   dropTotalsPrompt: (node: string, column: string, rows: string) =>
     `Buang ${rows} baris total (label di kolom "${column}") dari output ${node}. Tambahkan langkah drop_rows di depan output itu dan usulkan sebagai perubahan spec.`,
@@ -148,7 +153,7 @@ export const COPILOT_TEXT = {
     `Sumber ${node} berhenti membaca sebelum ${rows} baris terisi di bawah tabel. Periksa apakah baris itu bagian dari data atau total, lalu usulkan perubahan region.end bila perlu dibaca.`,
   whyLost: (n: string) => `Kenapa ${n} kolom hilang?`,
   whyLostPrompt: (n: string, names: string[]) =>
-    `Run terakhir menandai ${n} kolom angka sumber yang tidak sampai ke output, antara lain: ${names.join(', ')}. Jelaskan kenapa dan apa pilihannya (masukkan ke output atau kecualikan dengan alasan).`,
+    `Eksekusi terakhir menandai ${n} kolom angka sumber yang tidak sampai ke output, antara lain: ${names.join(', ')}. Jelaskan kenapa dan apa pilihannya (masukkan ke output atau kecualikan dengan alasan).`,
   buildFromFiles: 'Buat pipeline dari file ini',
   buildFromFilesPrompt: 'Buat pipeline dari file yang sudah saya unggah: petakan file, pilih tabel yang relevan, lalu usulkan spec yang tervalidasi.',
   explainFiles: 'Jelaskan struktur file',
@@ -156,7 +161,7 @@ export const COPILOT_TEXT = {
   whatToUpload: 'Apa yang perlu saya siapkan?',
   whatToUploadPrompt: 'Proyek ini belum punya file. Apa yang perlu saya unggah dan format apa yang bisa dibaca?',
   checkBeforeRun: 'Periksa spec sebelum dijalankan',
-  checkBeforeRunPrompt: 'Validasi spec yang tersimpan dan beri tahu risiko yang perlu saya periksa sebelum menekan Run.',
+  checkBeforeRunPrompt: 'Validasi spec yang tersimpan dan beri tahu risiko yang perlu saya periksa sebelum menekan Jalankan.',
   proposalTitle: 'Usulan perubahan spec',
   proposalStatus: { pending: 'menunggu keputusan', applied: 'diterapkan', rejected: 'ditolak', stale: 'kedaluwarsa' },
   apply: 'Terapkan',
@@ -167,9 +172,9 @@ export const COPILOT_TEXT = {
   change: { added: 'baru', changed: 'diubah', removed: 'dihapus' },
   validationOk: 'valid',
   validationTitle: 'Hasil validasi',
-  runRequestTitle: 'Co-pilot meminta run',
+  runRequestTitle: 'Co-pilot meminta eksekusi',
   runWillTest: 'Yang akan diuji',
-  runNow: 'Run',
+  runNow: 'Jalankan',
   runNeedsApproval: 'Perlu persetujuan dulu',
   running: 'Berjalan…',
   seeRun: 'Lihat di Eksekusi',

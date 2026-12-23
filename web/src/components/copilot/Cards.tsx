@@ -107,7 +107,7 @@ export function ProposalCard({ p, ctx, onNode, onDone }: { p: Proposal; ctx: Job
                 type="button"
                 disabled={!c.node_id}
                 onClick={() => c.node_id && onNode(c.node_id)}
-                className="cursor-pointer rounded border-0 bg-raised px-1.5 py-0.5 font-mono text-caption text-t1 enabled:hover:bg-overlay disabled:cursor-default"
+                className="cursor-pointer rounded border-0 bg-raised px-1.5 py-0.5 tabular-nums text-caption text-t1 enabled:hover:bg-overlay disabled:cursor-default"
                 aria-label={`Buka node ${c.name}`}
               >{c.name}</button>
               <span className="text-caption text-t2">{c.section}</span>
@@ -136,7 +136,7 @@ export function ProposalCard({ p, ctx, onNode, onDone }: { p: Proposal; ctx: Job
         {p.status === 'applied' && p.applied_version != null && <span className="text-xs text-t1">{T.appliedAs(p.applied_version)}</span>}
         {p.status === 'stale' && <span className="text-xs text-t2">{T.staleHelp}</span>}
         {approval && (
-          <a className="ml-auto inline-flex items-center gap-1 text-xs" href={`#/${encodeURIComponent(job.id)}/approvals`}>
+          <a className="tap ml-auto inline-flex items-center gap-1 text-xs" href={`#/${encodeURIComponent(job.id)}/approvals`}>
             {approval.state === 'pending' ? <Clock className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
             {approval.state === 'pending' ? `${T.approvalPending} · ${approval.checkpoint}` : `${T.approvalDone} · ${approval.checkpoint}`}
             <span className="sr-only"> {T.approvalLink}</span>
@@ -168,7 +168,7 @@ export function RunRequestCard({ req, ctx, applied, report }: { req: RunRequest;
   const stale = req.spec_version != null && job.spec_version !== req.spec_version && !run
   return (
     <section className={BOX} aria-label={T.runRequestTitle}>
-      <CardHead icon={Play} title={T.runRequestTitle} right={req.spec_version != null ? <span className="font-mono text-caption text-t2">spec v{req.spec_version}</span> : undefined} />
+      <CardHead icon={Play} title={T.runRequestTitle} right={req.spec_version != null ? <span className="tabular-nums text-caption text-t2">spec v{req.spec_version}</span> : undefined} />
       <div className="flex flex-col gap-2 px-3 py-2">
         <p className="m-0 text-t1">{req.reason}</p>
         {applied && applied.changes.length > 0 && (
@@ -181,8 +181,8 @@ export function RunRequestCard({ req, ctx, applied, report }: { req: RunRequest;
         {run && level ? (
           <>
             <RunStatusBadge view={level} className="text-body" />
-            <span className="font-mono text-caption text-t2">{run.ref} · {fmtTime(run.at)}</span>
-            <a className="ml-auto text-xs" href={`#/${encodeURIComponent(job.id)}/runs`}>{T.seeRun}</a>
+            <span className="tabular-nums text-caption text-t2">{run.ref} · {fmtTime(run.at)}</span>
+            <a className="tap ml-auto inline-flex items-center text-xs" href={`#/${encodeURIComponent(job.id)}/runs`}>{T.seeRun}</a>
           </>
         ) : job.running ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-t1"><RotateCw className="size-3.5 animate-spin" aria-hidden />{T.running}</span>

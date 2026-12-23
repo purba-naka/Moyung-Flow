@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import type { FileRef, Job, Profile } from '../api'
+import type { FileRef, FileRows, Job, Profile, Repair } from '../api'
 import { TooltipProvider } from '../components/ui/tooltip'
 import { mockFetch, type Route } from '../test/fetchMock'
 import { splitSummary } from '../discovery'
@@ -10,31 +10,46 @@ import { DiscoveryPage } from './Discovery'
 let seq = 0
 const file = (filename: string, kind?: string): FileRef => ({ id: `f${++seq}`, filename, sha256: `disc-${seq}`, kind })
 const job = (over: Partial<Job> = {}): Job => ({
-  id: 'rkap', title: 'RKAP', files: [file('rkap.csv', 'csv'), file('lap.xlsx', 'xlsx')], spec_version: 3, pending: [], approvals: {},
+  id: 'rkap', title: 'RKAP', files: [file('rkap.csv', 'csv')], spec_version: 3, pending: [], approvals: {},
   policy: { checkpoints: {} }, runs: [], run_requests: [], running: false, watch: null, loads: [], planned: null, has_ml: false, editor_usage: {},
   last_run_error: null, ...over,
 })
 
-const MAP = 'F1|rkap.csv|csv|19 rows|2 columns\n  unit VARCHAR\n  nilai DOUBLE\nfirst rows:\n  Amoniak|41.2'
-const PROFILE: Profile = { file: 'F1', ref: 'F1', label: 'rkap.csv', sha256: 'abcdef0123456789', rows: 19, duplicate_rows: 0, key_candidates: [], columns: [{ name: 'unit', type: 'VARCHAR', null: 0, distinct: 3, unique: false }] }
-
-const toolBody = (name: string) => (calls: { url: string; body: unknown }[]) => calls.filter((c) => c.url.endsWith(`/tools/${name}`)).map((c) => c.body)
+const ROWS: FileRows = {
+  columns: [{ name: 'Unit', type: 'VARCHAR' }, { name: 'Qty', type: 'BIGINT' }],
+  rows: [['Urea', 30], ['Amoniak', 4], [null, 100]], positions: [1, 2, 400], matched: 400, total: 400,
+}
+const PROFILE: Profile = {
+  file: 'F1', ref: 'F1', label: 'rkap.csv', sha256: 'abc', rows: 400, duplicate_rows: 0, key_candidates: [],
+  columns: [
+    { name: 'Unit', type: 'VARCHAR', null: 1, distinct: 2, unique: false, len_min: 4, len_max: 7, distinct_folded: 2, top: [['Urea', 300], ['Amoniak', 99]] },
+    { name: 'Qty', type: 'BIGINT', null: 0, distinct: 9, unique: false, min: 0, max: 120, mean: 12.5, median: 10, q25: 5, q75: 15, outliers: 7, bins: [200, 100, 50, 43, 0, 0, 0, 0, 0, 0, 0, 7] },
+  ],
+}
+const CLEAN: Profile = { ...PROFILE, columns: PROFILE.columns.map((c) => ({ ...c, outliers: 0 })) }
+const REPAIR: Repair = {
+  read_as: ['LAPORAN'], header: ['Ket', 'Jan'], dropped: ['LAPORAN'], decimal: ',', numbers: [{ name: 'Jan', lost: [['-', 2]], lost_total: 2 }],
+  columns: [{ name: 'Ket', type: 'VARCHAR' }, { name: 'Jan', type: 'DOUBLE' }], rows: [['Beban', -640000], ['Lain', null]], total: 2,
+}
 
 function setup(j = job(), extra: Route[] = []) {
   const m = mockFetch([
     ...extra,
-    { method: 'POST', path: '/api/jobs/rkap/tools/workbook_map', body: { text: MAP } },
+    { path: /\/files\/F\d\/repair$/, body: { found: null } },
+    { path: /\/files\/F\d\/rows\?/, body: ROWS },
     { path: '/api/jobs/rkap/profile', body: PROFILE },
-    { method: 'POST', path: '/api/jobs/rkap/tools/sample_data', body: { text: 'unit|nilai\nAmoniak|41.2\nUrea|30\n\ncatatan bebas' } },
-    { method: 'POST', path: '/api/jobs/rkap/tools/propose_datasets', body: { text: 'usulan: rkap_bulanan' } },
+    { method: 'POST', path: '/api/jobs/rkap/tools/workbook_map', body: { text: 'F1|rkap.csv|csv|400 rows|2 columns\n  Unit VARCHAR\nfirst rows:\n  Urea|30' } },
   ])
   const reload = vi.fn()
   const user = userEvent.setup()
-  render(<TooltipProvider><DiscoveryPage job={j} gates={[]} reload={reload} /></TooltipProvider>)
-  return { user, reload, ...m }
+  const ui = (x: Job) => <TooltipProvider><DiscoveryPage job={x} gates={[]} reload={reload} /></TooltipProvider>
+  const { rerender } = render(ui(j))
+  return { user, reload, update: (x: Job) => rerender(ui(x)), ...m }
 }
+const grid = () => screen.findByRole('table', { name: /^Isi / })
+const asked = (calls: { url: string }[]) => calls.filter((c) => c.url.includes('/rows?')).map((c) => new URL(c.url, 'http://x').searchParams)
 
-describe('DiscoveryPage', () => {
+describe('Eksplorasi', () => {
   it('without files shows the upload empty state and opens the dialog', async () => {
     const { user } = setup(job({ files: [] }))
     expect(screen.getByText('Unggah file dulu')).toBeInTheDocument()
@@ -42,160 +57,204 @@ describe('DiscoveryPage', () => {
     expect(await screen.findByRole('dialog', { name: 'Unggah file sumber' })).toBeInTheDocument()
   })
 
-  it('a table file opens on its data; Struktur shows the map with header pills', async () => {
-    const { user } = setup()
+  it('opens on the verdict and the data, with the real row numbers', async () => {
+    setup()
+    const t = await grid()
     expect(screen.getByRole('heading', { level: 1, name: 'rkap.csv' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true')
-    expect(await screen.findByRole('columnheader', { name: /nilai/ })).toBeInTheDocument()
-    await user.click(screen.getByRole('tab', { name: 'Struktur' }))
-    expect(await screen.findByRole('heading', { name: 'Skema kolom' })).toBeInTheDocument()
-    expect(screen.getAllByText('19 baris').length).toBeGreaterThan(0)
-    expect(screen.queryByLabelText('Region untuk Data dan Profil')).toBeNull()
+    expect(await screen.findByText('1 hal perlu dicek:')).toBeInTheDocument()
+    expect(screen.getByText('400 baris, 2 kolom')).toBeInTheDocument()
+    expect(within(t).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['1', '2', '400'])
+    expect(within(t).getByRole('cell', { name: 'kosong' })).toBeInTheDocument()
+    expect(within(t).getByRole('cell', { name: '30' })).toHaveClass('text-right')
+    expect(within(t).getByRole('button', { name: 'Kolom Qty, perlu dicek: 7 angka di luar kebiasaan' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab')).toBeNull()
   })
 
-  it('profile tab calls the profile endpoint with the file as ref', async () => {
+  it('a clean file says so', async () => {
+    setup(job(), [{ path: '/api/jobs/rkap/profile', body: CLEAN }])
+    expect(await screen.findByText('Tidak ada yang perlu dicek')).toBeInTheDocument()
+  })
+
+  it('a problem opens its column and shows the rows it is about; the filter can be undone', async () => {
     const { user, calls } = setup()
-    await user.click(screen.getByRole('tab', { name: 'Profil' }))
-    expect(await screen.findByText('baris data')).toBeInTheDocument()
-    expect(calls.some((c) => c.url === '/api/jobs/rkap/profile?file=F1&ref=F1')).toBe(true)
+    await user.click(await screen.findByRole('button', { name: 'Qty: 7 angka di luar kebiasaan' }))
+    expect(await screen.findByRole('complementary', { name: 'Ringkasan kolom' })).toHaveTextContent('Rata-rata12,5')
+    await waitFor(() => expect(asked(calls).at(-1)!.get('where')).toBe('"Qty" < -10 OR "Qty" > 30'))
+    expect(screen.getByText('Hanya Qty di luar kebiasaan')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Tampilkan semua baris lagi' }))
+    await waitFor(() => expect(asked(calls).at(-1)!.get('strategy')).toBe('head_tail'))
   })
 
-  it('sample tab renders pipe text as a table and other text as pre', async () => {
+  it('the column panel leads to rows by bar, by value and by emptiness', async () => {
     const { user, calls } = setup()
-    await user.click(screen.getByRole('tab', { name: 'Data' }))
-    expect(await screen.findByRole('columnheader', { name: /nilai/ })).toBeInTheDocument()
-    expect(screen.getByRole('cell', { name: '41.2' })).toHaveClass('text-right')
-    expect(screen.getByText('contoh: 10 baris awal + 10 akhir')).toBeInTheDocument()
-    expect(screen.getByText('catatan bebas')).toBeInTheDocument()
-    expect(toolBody('sample_data')(calls)).toEqual([{ file: 'F1', ref: 'F1', strategy: 'head_tail', n: 20 }])
+    const t = await grid()
+    await user.click(within(t).getByRole('button', { name: /^Kolom Qty/ }))
+    await user.click(await screen.findByRole('button', { name: '0 sampai 10: 200 baris' }))
+    await waitFor(() => expect(asked(calls).at(-1)!.get('where')).toBe('"Qty" >= 0 AND "Qty" < 10'))
+    await user.click(within(await grid()).getByRole('button', { name: /^Kolom Unit/ }))
+    await user.click(screen.getByRole('button', { name: 'Lihat baris dengan Urea, 300 baris' }))
+    await waitFor(() => expect(asked(calls).at(-1)!.get('where')).toBe(`CAST("Unit" AS VARCHAR) = 'Urea'`))
+    await user.click(screen.getByRole('button', { name: 'Lihat' }))
+    await waitFor(() => expect(asked(calls).at(-1)!.get('strategy')).toBe('nulls'))
+    expect(asked(calls).at(-1)!.get('column')).toBe('Unit')
   })
 
-  it('propose tab shows the tool text', async () => {
+  it('sorts with empty cells last, searches, and shows the full value of a cell', async () => {
+    const { user } = setup()
+    const t = await grid()
+    const first = () => within(t).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)
+    await user.click(within(t).getByRole('button', { name: 'Urutkan menurut Unit' }))
+    expect(within(t).getAllByRole('columnheader')[1]).toHaveAttribute('aria-sort', 'ascending')
+    expect(first()).toEqual(['Amoniak', 'Urea', 'kosong'])
+    await user.click(within(t).getByRole('button', { name: 'Urutkan menurut Qty' }))
+    expect(first()).toEqual(['Amoniak', 'Urea', 'kosong'])
+    await user.type(screen.getByLabelText('Cari di baris yang tampil'), 'ure')
+    expect(first()).toEqual(['Urea'])
+    expect(screen.getByText('1 dari 3 baris yang tampil')).toBeInTheDocument()
+    await user.click(within(t).getByRole('cell', { name: 'Urea' }))
+    expect(screen.getByRole('button', { name: 'Salin nilai' }).parentElement).toHaveTextContent('Baris 1, Unit')
+  })
+
+  it('columns can be hidden, brought back and kept on the left', async () => {
+    const { user } = setup()
+    const heads = async () => within(await grid()).getAllByRole('button', { name: /^Kolom / }).map((b) => b.getAttribute('aria-label')!.split(',')[0])
+    await user.click(within(await grid()).getByRole('button', { name: /^Kolom Qty/ }))
+    await user.click(await screen.findByRole('button', { name: 'Tahan di kiri' }))
+    expect(await heads()).toEqual(['Kolom Qty', 'Kolom Unit'])
+    await user.click(screen.getByRole('button', { name: 'Sembunyikan' }))
+    expect(await heads()).toEqual(['Kolom Unit'])
+    expect(screen.queryByRole('complementary', { name: 'Ringkasan kolom' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Kolom (1 disembunyikan)' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Qty' }))
+    await user.keyboard('{Escape}')
+    expect(await heads()).toEqual(['Kolom Qty', 'Kolom Unit'])
+  })
+
+  it('a condition is sent only when applied', async () => {
     const { user, calls } = setup()
-    await user.click(screen.getByRole('tab', { name: 'Usulan dataset' }))
-    expect(await screen.findByText('usulan: rkap_bulanan')).toBeInTheDocument()
-    expect(toolBody('propose_datasets')(calls)).toEqual([{ file: 'F1' }])
+    await grid()
+    await user.selectOptions(screen.getByLabelText('Baris mana'), 'where')
+    await user.type(screen.getByLabelText('Syarat'), '"Qty" > 35')
+    expect(asked(calls).some((q) => q.has('where'))).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'Terapkan' }))
+    await waitFor(() => expect(asked(calls).at(-1)!.get('where')).toBe('"Qty" > 35'))
   })
 
-  it('an excel workbook needs a region for profile; typing one loads it', async () => {
-    const { user, calls } = setup(job(), [{ method: 'POST', path: '/api/jobs/rkap/tools/workbook_map', body: { text: 'workbook lap.xlsx\n  sheet S1 R1 A1:D20' } }])
-    await user.click(screen.getByRole('button', { name: /lap\.xlsx/ }))
-    expect(await screen.findByText(/workbook lap\.xlsx/)).toBeInTheDocument()
-    await user.click(screen.getByRole('tab', { name: 'Profil' }))
-    expect(screen.getByText('Pilih region')).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Region untuk Data dan Profil'), 'F2.S1.R1')
-    expect(await screen.findByText('baris data')).toBeInTheDocument()
-    expect(calls.some((c) => c.url === '/api/jobs/rkap/profile?file=F2&ref=F2.S1.R1')).toBe(true)
+  it('a total row at the end is pointed out', async () => {
+    setup(job(), [{ path: '/api/jobs/rkap/profile', body: CLEAN }, { path: /strategy=tail/, body: { ...ROWS, rows: [['Urea', 1], ['Total', 9]], positions: [399, 400] } }])
+    expect(await screen.findByRole('button', { name: 'baris 400 sepertinya baris total' })).toBeInTheDocument()
   })
 
-  it.each([
-    ['map', 'workbook_map', 'Struktur'],
-    ['sample', 'sample_data', 'Data'],
-  ])('%s tool error is shown as an alert', async (_n, tool, tab) => {
-    const { user } = setup(job(), [{ method: 'POST', path: `/api/jobs/rkap/tools/${tool}`, body: { error: `${tool} gagal` } }])
-    await user.click(screen.getByRole('tab', { name: tab }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(`${tool} gagal`)
+  it('when only the summary fails, the data stays and the page says so', async () => {
+    setup(job(), [{ path: '/api/jobs/rkap/profile', status: 422, body: { detail: 'x' } }])
+    await grid()
+    expect(await screen.findByText(/Ringkasan kolom gagal dihitung/)).toBeInTheDocument()
+    expect(screen.queryByText('Tidak ada yang perlu dicek')).toBeNull()
   })
 
-  it.each([
-    ['map', '/api/jobs/rkap/tools/workbook_map', 'POST', 'Struktur'],
-    ['profile', '/api/jobs/rkap/profile', 'GET', 'Profil'],
-  ])('%s http error shows a retryable error box', async (_n, path, method, tab) => {
-    const { user } = setup(job(), [{ method, path, status: 500, body: { detail: 'server error' } }])
-    await user.click(screen.getByRole('tab', { name: tab }))
+  it('an unreadable file shows a retryable error box', async () => {
+    setup(job(), [{ path: /\/rows\?/, status: 422, body: { detail: 'bukan UTF-8' } }])
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('server error')
+    expect(alert).toHaveTextContent('bukan UTF-8')
     expect(within(alert).getByRole('button', { name: 'Coba lagi' })).toBeInTheDocument()
   })
+})
 
-  it('duplicate file names show their refs and the upload button opens the dialog', async () => {
-    const { user } = setup(job({ files: [file('a.xlsx'), file('a.xlsx')] }), [{ method: 'POST', path: '/api/jobs/rkap/tools/workbook_map', body: { text: 'x' } }])
-    const items = screen.getAllByRole('button', { name: /a\.xlsx/ })
-    expect(within(items[0]).getByText('F1')).toBeInTheDocument()
-    expect(within(items[1]).getByText('F2')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Unggah' }))
-    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+describe('a misread file', () => {
+  const misread = { path: /\/files\/F1\/repair$/, body: { found: REPAIR } }
+
+  it('shows the fix with everything it drops or empties, and saves it as a version to approve', async () => {
+    const { user, calls, reload } = setup(job(), [misread, { method: 'POST', path: /\/files\/F1\/repair$/, body: { version: 4 } }])
+    const note = await screen.findByRole('region', { name: 'File ini salah terbaca' })
+    expect(note).toHaveTextContent('Yang benar sepertinya Ket dan Jan, bukan “LAPORAN”.')
+    expect(screen.queryByText(/perlu dicek:/)).toBeNull()
+    await user.click(within(note).getByRole('button', { name: 'Lihat perbaikan' }))
+    expect(within(note).getByRole('cell', { name: '-640.000' })).toBeInTheDocument()
+    expect(note).toHaveTextContent('Dibuang karena bukan data: “LAPORAN”.')
+    expect(note).toHaveTextContent('Menjadi kosong karena bukan angka: Jan (- 2 kali).')
+    expect(calls.every((c) => c.method === 'GET')).toBe(true)
+    await user.click(within(note).getByRole('button', { name: 'Pakai perbaikan ini' }))
+    await waitFor(() => expect(reload).toHaveBeenCalled())
+    expect(screen.getByRole('link', { name: 'Tinjau dan setujui' })).toHaveAttribute('href', '#/rkap/approvals')
+    expect(screen.queryByRole('region', { name: 'File ini salah terbaca' })).toBeNull()
   })
 
-  it('a finished upload closes the dialog and reloads', async () => {
-    const { user, reload } = setup(job(), [{ method: 'POST', path: /\/files\?role=/, body: { text: 'ok' } }])
+  it('says why when the pipeline does not accept it', async () => {
+    const { user, reload } = setup(job(), [misread, { method: 'POST', path: /\/files\/F1\/repair$/, status: 422, body: { detail: 'not saved: steps.a' } }])
+    await user.click(await screen.findByRole('button', { name: 'Lihat perbaikan' }))
+    await user.click(screen.getByRole('button', { name: 'Pakai perbaikan ini' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('not saved: steps.a')
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('stays away once dismissed', async () => {
+    const { user } = setup(job(), [misread])
+    await user.click(await screen.findByRole('button', { name: 'Abaikan' }))
+    expect(screen.queryByRole('region', { name: 'File ini salah terbaca' })).toBeNull()
+    expect(await screen.findByText('1 hal perlu dicek:')).toBeInTheDocument()
+  })
+})
+
+describe('files', () => {
+  it('a workbook opens on its first table; another sheet can be picked', async () => {
+    const sheets = [{ id: 'F1.S1', name: 'Produksi', hidden: false }, { id: 'F1.S2', name: 'Kurs', hidden: false }]
+    const { user, calls } = setup(job({ files: [file('lap.xlsx', 'xlsx')] }), [
+      { path: /tables\?sheet=F1\.S2$/, body: { sheets, sheet: 'F1.S2', tables: [{ ref: 'F1.S2.R1', range: 'A1:B13', rows: 12, columns: 2 }] } },
+      { path: /tables$/, body: { sheets, sheet: 'F1.S1', tables: [{ ref: 'F1.S1.R2', range: 'A3:E64', rows: 61, columns: 5 }, { ref: 'F1.S1.R3', range: 'H3:J9', rows: 6, columns: 3 }] } },
+    ])
+    await grid()
+    expect(asked(calls)[0].get('ref')).toBe('F1.S1.R2')
+    expect(calls.some((c) => c.url.includes('/repair'))).toBe(false)
+    await user.selectOptions(screen.getByLabelText('Tabel'), 'H3:J9, 6 baris')
+    await waitFor(() => expect(asked(calls).at(-1)!.get('ref')).toBe('F1.S1.R3'))
+    await user.selectOptions(await screen.findByLabelText('Lembar'), 'Kurs')
+    await waitFor(() => expect(asked(calls).at(-1)!.get('ref')).toBe('F1.S2.R1'))
+  })
+
+  it('several files are switched from the title', async () => {
+    const { user, calls } = setup(job({ files: [file('a.csv', 'csv'), file('b.csv', 'csv')] }))
+    await user.click(screen.getByRole('button', { name: 'a.csv' }))
+    await user.click(await screen.findByRole('button', { name: /b\.csv/ }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'b.csv' })).toBeInTheDocument()
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/files/F2/rows'))).toBe(true))
+  })
+
+  it('an upload reloads, and the new file is the one shown', async () => {
+    const one = file('a.csv', 'csv')
+    const { user, reload, update } = setup(job({ files: [one] }), [{ method: 'POST', path: /\/files\?role=/, body: { text: 'ok' } }])
     await user.click(screen.getByRole('button', { name: 'Unggah' }))
     await user.upload(document.querySelector('input[type=file]') as HTMLInputElement, new File(['a'], 'b.csv'))
     await waitFor(() => expect(reload).toHaveBeenCalled())
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  })
-})
-
-describe('Data grid and quality', () => {
-  it('sorts and searches within the sample, shows the full value of a cell and says it is a sample', async () => {
-    const { user } = setup(job(), [{ method: 'POST', path: '/api/jobs/rkap/tools/sample_data', body: { text: 'rkap.csv: head_tail, 3 rows matched, 3 shown, sha abc123, at 10:00\nunit|nilai\nUrea|30\nAmoniak|41.2\nNPK|' } }])
-    const grid = await screen.findByRole('table')
-    expect(screen.getByText('seluruh 3 baris file')).toBeInTheDocument()
-    expect(within(grid).getByText('kosong')).toBeInTheDocument()
-    await user.click(within(grid).getByRole('button', { name: /nilai/ }))
-    expect(within(grid).getByRole('columnheader', { name: /nilai/ })).toHaveAttribute('aria-sort', 'ascending')
-    expect(within(grid).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual(['Urea', 'Amoniak', 'NPK'])
-    await user.type(screen.getByLabelText('Cari di contoh data'), 'amo')
-    expect(within(grid).getAllByRole('row')).toHaveLength(2)
-    await user.click(within(grid).getByRole('cell', { name: 'Amoniak' }))
-    expect(screen.getByRole('button', { name: 'Salin nilai' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Salin nilai' }).parentElement).toHaveTextContent('Baris 2 · unit')
+    update(job({ files: [one, file('b.csv', 'csv')] }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'b.csv' })).toBeInTheDocument()
   })
 
-  it('other sample strategies are real backend queries; a condition is sent only when applied', async () => {
+  it('Rincian shows what the engine sees, loaded only when opened', async () => {
     const { user, calls } = setup()
-    await screen.findByRole('table')
-    await user.selectOptions(screen.getByLabelText('Jumlah'), '50')
-    await user.selectOptions(screen.getByLabelText('Ambil baris'), 'where')
-    expect(screen.getByText('Tulis kondisi')).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Kondisi'), '"nilai" > 35')
-    expect(toolBody('sample_data')(calls).at(-1)).not.toHaveProperty('where')
-    await user.click(screen.getByRole('button', { name: 'Terapkan' }))
-    await waitFor(() => expect(toolBody('sample_data')(calls).at(-1)).toEqual({ file: 'F1', ref: 'F1', strategy: 'where', n: 50, where: '"nilai" > 35' }))
+    await grid()
+    expect(calls.some((c) => c.url.includes('/tools/'))).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'Rincian' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Rincian rkap.csv' })
+    expect(await within(dialog).findByRole('heading', { name: 'Skema kolom' })).toBeInTheDocument()
   })
 
-  it('Kualitas lists findings from the full profile only', async () => {
-    const profile: Profile = { ...PROFILE, duplicate_rows: 2, columns: [
-      { name: 'unit', type: 'VARCHAR', null: 0, distinct: 3, unique: false, distinct_folded: 2 },
-      { name: 'catatan', type: 'VARCHAR', null: 19, distinct: 0, unique: false },
-    ] }
-    const { user } = setup(job(), [{ path: '/api/jobs/rkap/profile', body: profile }])
-    await user.click(screen.getByRole('tab', { name: 'Kualitas' }))
-    expect(await screen.findByText('3 temuan perlu diperiksa')).toBeInTheDocument()
-    expect(screen.getByText('2 baris duplikat')).toBeInTheDocument()
-    expect(screen.getByText('1 kolom kosong seluruhnya')).toBeInTheDocument()
-    expect(screen.getByText('1 kolom beda hanya karena spasi/huruf')).toBeInTheDocument()
-    expect(screen.getByText(/Basis: profil penuh semua 19 baris/)).toBeInTheDocument()
+  it('a workbook map becomes tables with Indonesian headings', async () => {
+    const { user } = setup(job({ files: [file('lap.xlsx', 'xlsx')] }), [
+      { path: /tables$/, body: { sheets: [], sheet: null, tables: [{ ref: 'F1.S1.R1', range: 'A1:B2', rows: 1, columns: 2 }] } },
+      { method: 'POST', path: '/api/jobs/rkap/tools/workbook_map', body: { text: 'F1 2 sheets. id|name|used|cells|formula%\nF1.S1|Dashboard|B2:AF43|379|51' } },
+      { method: 'POST', path: '/api/jobs/rkap/tools/propose_datasets', body: { text: 'usulan: rkap_bulanan' } },
+    ])
+    await grid()
+    await user.click(screen.getByRole('button', { name: 'Rincian' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByRole('columnheader', { name: 'Area terpakai' })).toBeInTheDocument()
+    expect(within(dialog).getByText('F1 · 2 lembar')).toBeInTheDocument()
+    expect(within(dialog).getByRole('cell', { name: '379' })).toHaveClass('text-right')
+    expect(within(dialog).getByText('usulan: rkap_bulanan')).toBeInTheDocument()
   })
 
-  it('a clean profile says there are no findings', async () => {
-    const { user } = setup()
-    await user.click(screen.getByRole('tab', { name: 'Kualitas' }))
-    expect(await screen.findByText('Tidak ada temuan kualitas')).toBeInTheDocument()
-  })
-})
-
-describe('workbook map table', () => {
   it('splitSummary separates the summary sentence from the header', () => {
     expect(splitSummary('F1 72 sheets. id|name|used')).toEqual({ summary: 'F1 72 sheets.', header: 'id|name|used' })
-    expect(splitSummary('F1.S39 Daftar Kapal: 11 tables, 0 headerless blocks. id|range|hdr rows')).toEqual({
-      summary: 'F1.S39 Daftar Kapal: 11 tables, 0 headerless blocks.', header: 'id|range|hdr rows',
-    })
     expect(splitSummary('id|name|used')).toEqual({ summary: '', header: 'id|name|used' })
-  })
-
-  it('the workbook map table has Indonesian headers, numbers right-aligned per column, and a plain summary line', async () => {
-    setup(job(), [{ method: 'POST', path: '/api/jobs/rkap/tools/workbook_map', body: { text: 'F1 2 sheets. id|name|used|cells|formula%\nF1.S1|Dashboard|B2:AF43|379|51\nF1.S2|RKAP 2026|B1:AH429|6.4k|37' } }])
-    await userEvent.click(screen.getByRole('tab', { name: 'Struktur' }))
-    expect(await screen.findByRole('columnheader', { name: 'ID' })).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: 'Nama' })).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: 'Area terpakai' })).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: 'Rumus %' })).toBeInTheDocument()
-    expect(screen.getByText('F1 · 2 lembar')).toBeInTheDocument()
-    expect(screen.queryByRole('columnheader', { name: /sheets/i })).toBeNull()
-    expect(screen.getByRole('columnheader', { name: 'Sel' })).toHaveClass('text-right')
-    expect(screen.getByRole('cell', { name: '379' })).toHaveClass('text-right')
-    expect(screen.getByRole('cell', { name: '6.4k' })).toHaveClass('text-right')
-    expect(screen.getByRole('cell', { name: 'Dashboard' })).not.toHaveClass('text-right')
   })
 })

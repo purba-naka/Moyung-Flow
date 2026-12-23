@@ -57,7 +57,7 @@ import sys
 
 import pytest
 
-from moyung_flow.config import DEFAULT_MODEL, config_problems, find_env, key_is_set
+from moyung_flow.config import DEFAULT_MODEL, config_fix, config_problems, find_env, key_is_set
 
 
 def _clean(monkeypatch):
@@ -137,7 +137,7 @@ def test_litellm_is_kept_from_loading_its_own_dotenv():
     ("env", "needle"),
     [
         ({"LLM_MODEL": "claude-sonnet-5.5", "OPENAI_API_KEY": "k"}, "LLM_MODEL diabaikan"),
-        ({}, "belum di-set; memakai bawaan " + DEFAULT_MODEL),
+        ({}, "belum diisi; memakai bawaan " + DEFAULT_MODEL),
         (
             {"MOYUNG_FLOW_MODEL": "openai/claude-sonnet-5.", "OPENAI_API_KEY": "k"},
             "berakhir dengan '.'",
@@ -146,9 +146,9 @@ def test_litellm_is_kept_from_loading_its_own_dotenv():
         ({"MOYUNG_FLOW_MODEL": "claude-sonnet-5", "OPENAI_API_KEY": "k"}, "tidak punya provider"),
         (
             {"MOYUNG_FLOW_MODEL": "anthropic/x", "OPENAI_API_KEY": "k"},
-            "ANTHROPIC_API_KEY belum di-set",
+            "ANTHROPIC_API_KEY belum diisi",
         ),
-        ({"MOYUNG_FLOW_MODEL": "openai/x"}, "OPENAI_API_KEY belum di-set"),
+        ({"MOYUNG_FLOW_MODEL": "openai/x"}, "OPENAI_API_KEY belum diisi"),
     ],
 )
 def test_config_problems_names_the_misconfiguration(env, needle):
@@ -161,6 +161,39 @@ def test_config_problems_is_empty_for_a_sound_setup():
         == []
     )
     assert config_problems({"MOYUNG_FLOW_MODEL": "ollama/llama3"}) == []
+
+
+@pytest.mark.parametrize(
+    ("env", "lines"),
+    [
+        ({"MOYUNG_FLOW_MODEL": "openai/x", "OPENAI_API_KEY": "k"}, []),
+        (
+            {"MOYUNG_FLOW_MODEL": "gpt-6", "OPENAI_API_BASE": "u", "OPENAI_API_KEY": "k"},
+            ["MOYUNG_FLOW_MODEL=openai/gpt-6"],
+        ),
+        (
+            {"MOYUNG_FLOW_MODEL": "claude-x", "OPENAI_API_BASE": "u", "OPENAI_API_KEY": "k"},
+            ["MOYUNG_FLOW_MODEL=openai/claude-x"],
+        ),
+        (
+            {"MOYUNG_FLOW_MODEL": "claude-x"},
+            ["MOYUNG_FLOW_MODEL=anthropic/claude-x", "ANTHROPIC_API_KEY="],
+        ),
+        (
+            {"LLM_MODEL": "sonnet", "OPENAI_API_KEY": "k"},
+            ["MOYUNG_FLOW_MODEL=openai/sonnet"],
+        ),
+        ({"MOYUNG_FLOW_MODEL": "openai/x."}, ["MOYUNG_FLOW_MODEL=openai/x", "OPENAI_API_KEY="]),
+        ({"MOYUNG_FLOW_MODEL": "sesuatu"}, []),
+        ({}, [f"MOYUNG_FLOW_MODEL={DEFAULT_MODEL}", "ANTHROPIC_API_KEY="]),
+    ],
+)
+def test_config_fix_says_what_to_write_and_never_a_key(env, lines):
+    assert config_fix(env) == lines
+    # Written as told, with a key filled in, nothing is left to complain about.
+    if lines:
+        fixed = env | {k: v or "k" for k, _, v in (line.partition("=") for line in lines)}
+        assert config_problems(fixed) == []
 
 
 def test_key_is_set_follows_the_models_provider():

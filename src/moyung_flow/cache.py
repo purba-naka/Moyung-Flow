@@ -109,6 +109,7 @@ class DisplayCache:
         self.state_dir, self.jobs_dir = state_dir, jobs_dir
         self.gates = LRU(256, 64 * 1024 * 1024)
         self.profiles = LRU(64, 32 * 1024 * 1024)
+        self.tables = LRU(128, 32 * 1024 * 1024)
         self._gen: dict[str, int] = {}
         self._lock = threading.Lock()
 

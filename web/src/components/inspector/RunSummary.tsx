@@ -1,12 +1,13 @@
-import { CircleAlert, CircleCheck, CircleX, ShieldAlert, ShieldCheck, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { CircleX, ShieldAlert, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { Fact, Facts } from './Facts'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils'
 import { OVERLINE } from '../../uiStyle'
-import type { RunReport, RunSummary as RunRow } from '../../api'
+import type { RunReport } from '../../api'
 import { parseLost, splitWhere } from './runParse'
-import { RUN_STATUS_LABEL, VERIFY_LABEL, VERIFY_ACTION } from '../../labels'
-import { fmtDur, fmtNum, fmtTime } from '../../lib'
+import { VERIFY_LABEL, VERIFY_ACTION, VERIFY_SHORT } from '../../labels'
+import { fmtNum } from '../../lib'
 
 type Tone = 'ok' | 'warn' | 'error'
 
@@ -16,29 +17,14 @@ const TONE: Record<Tone, { box: string; text: string }> = {
   error: { box: 'border-error/30 bg-error/5', text: 'text-error' },
 }
 
-const STATUS_VIEW: Record<string, { tone: Tone; icon: LucideIcon }> = {
-  ok: { tone: 'ok', icon: CircleCheck },
-  partial: { tone: 'warn', icon: TriangleAlert },
-  failed: { tone: 'error', icon: CircleX },
-}
-
 const PREVIEW = 4
-
-function Tile({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="min-w-0 rounded-lg border bg-surface px-3 py-2">
-      <div className="truncate text-micro tracking-normal text-t3 uppercase" title={label}>{label}</div>
-      <div className="truncate font-mono text-body font-medium text-t1 tabular-nums" title={typeof value === 'string' ? value : undefined}>{value}</div>
-    </div>
-  )
-}
 
 function Notice({ tone, icon: Icon, title, count, children }: { tone: Tone; icon: LucideIcon; title: string; count?: number; children: ReactNode }) {
   return (
     <section className={cn('rounded-lg border px-3 py-2.5', TONE[tone].box)}>
       <h3 className={cn(OVERLINE, 'mb-2 flex items-center gap-1.5', TONE[tone].text)}>
         <Icon className="size-3.5" aria-hidden />{title}
-        {count != null && <span className="font-mono font-normal tracking-normal">{count}</span>}
+        {count != null && <span className="tabular-nums font-normal tracking-normal">{count}</span>}
       </h3>
       {children}
     </section>
@@ -65,7 +51,7 @@ function LostColumns({ items }: { items: string[] }) {
           return (
             <li key={s} className="flex items-baseline gap-2 border-t border-border/60 py-1.5 text-body first:border-t-0 first:pt-0">
               <span className="min-w-0 flex-1 break-words text-t1" title={p.column}>{p.column}</span>
-              {p.nonZero != null && <span className="flex-none font-mono text-caption text-t3 tabular-nums">{fmtNum(p.nonZero)} nilai</span>}
+              {p.nonZero != null && <span className="flex-none  text-caption text-t3 tabular-nums">{fmtNum(p.nonZero)} nilai</span>}
             </li>
           )
         })}
@@ -80,32 +66,24 @@ function LostColumns({ items }: { items: string[] }) {
 }
 
 /**
- * Last run of the whole pipeline: outcome first, then facts, then what needs attention
- * (issues, verification, warnings), each as its own card. Everything shown comes from the report.
+ * What the last run reported, without its outcome: the toolbar already says whether it succeeded.
+ * Facts as a list, then only what needs attention (issues, a verification that found something,
+ * warnings), each as a card. A clean verification is one line. Everything comes from the report.
  */
-export function RunPanel({ report, lastRun }: { report: RunReport; lastRun?: RunRow }) {
-  const view = STATUS_VIEW[report.status] ?? { tone: 'warn' as Tone, icon: CircleAlert }
-  const StatusIcon = view.icon
-  const when = lastRun?.at ? fmtTime(lastRun.at) : ''
+export function RunPanel({ report }: { report: RunReport }) {
   const v = report.verify
   const lost = (v?.lost ?? []).map(String)
-  const verifyTone: Tone = !v ? 'ok' : v.status === 'unexplained' ? 'warn' : 'ok'
+  const flagged = v?.status === 'unexplained'
   return (
-    <div className="flex flex-col gap-3">
-      <div className={cn('flex items-center gap-3 rounded-lg border px-3 py-2.5', TONE[view.tone].box)}>
-        <StatusIcon className={cn('size-5 flex-none', TONE[view.tone].text)} aria-hidden />
-        <div className="min-w-0 flex-1">
-          <div className={cn('text-body font-semibold', TONE[view.tone].text)}>{RUN_STATUS_LABEL[report.status] ?? report.status}</div>
-          <div className="truncate text-xs text-t3">{[when, fmtDur(report.seconds)].filter(Boolean).join(' · ')}</div>
-        </div>
-        {report.ref && <span className="flex-none rounded-md border bg-canvas px-2 py-0.5 font-mono text-xs text-t2">{report.ref}</span>}
-      </div>
-
-      <div className="grid grid-cols-3 gap-2">
-        <Tile label="node diproses" value={report.nodes.length} />
-        <Tile label="output" value={report.outputs.length} />
-        <Tile label="mesin" value={report.engine_version} />
-      </div>
+    <div className="flex flex-col gap-4">
+      <Facts label="Hasil eksekusi">
+        <Fact k="Tabel diproses">{report.nodes.length}</Fact>
+        <Fact k="Output">{report.outputs.length}</Fact>
+        <Fact k="Mesin" mono>{report.engine_version}</Fact>
+        {v && !flagged && (
+          <Fact k="Verifikasi angka">{VERIFY_SHORT[v.status] ?? v.status} · {fmtNum(v.checked)} kolom</Fact>
+        )}
+      </Facts>
 
       {report.issues.length > 0 && (
         <Notice tone="error" icon={CircleX} title="Masalah" count={report.issues.length}>
@@ -115,8 +93,8 @@ export function RunPanel({ report, lastRun }: { report: RunReport; lastRun?: Run
         </Notice>
       )}
 
-      {v && (
-        <Notice tone={verifyTone} icon={verifyTone === 'ok' ? ShieldCheck : ShieldAlert} title="Verifikasi angka">
+      {v && flagged && (
+        <Notice tone="warn" icon={ShieldAlert} title="Verifikasi angka">
           <p className="m-0 text-body text-t1">
             {VERIFY_LABEL[v.status] ?? v.status}
             <span className="text-t3"> · {fmtNum(v.checked)} kolom angka diperiksa</span>

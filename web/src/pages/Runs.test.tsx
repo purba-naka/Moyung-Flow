@@ -76,7 +76,7 @@ describe('RunsPage', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(3)
     expect(within(opts[0]).getByText('terakhir')).toBeInTheDocument()
     expect(within(opts[2]).getByText(/1 pemeriksaan gagal/)).toBeInTheDocument()
-    expect(screen.getByText(/riwayat menyimpan ringkasan 20 run/)).toBeInTheDocument()
+    expect(screen.getByText(/riwayat menyimpan ringkasan 20 eksekusi/)).toBeInTheDocument()
     await screen.findByText('Eksekusi terakhir')
   })
 
@@ -91,18 +91,21 @@ describe('RunsPage', () => {
     expect(kpi('output ditulis')).toBe('1 / 2')
     expect(kpi('pemeriksaan lolos')).toBe('1 / 3')
     expect(kpi('kolom hilang')).toBe('1')
-    expect(screen.getByLabelText('agg: mulai 0,03 s, durasi 0,03 s')).toBeInTheDocument()
-    const rowOf = (name: string) => screen.getAllByText(name).map((e) => e.closest('tr')).find(Boolean)!
-    expect(within(rowOf('clean')).getByText('−100 baris')).toBeInTheDocument()
-    expect(within(rowOf('agg')).getByText('−888 baris')).toBeInTheDocument()
-    expect(within(rowOf('more')).getByText('12 → 24')).toBeInTheDocument()
-    expect(within(rowOf('rkap')).getByText('—', { selector: 'span' })).toBeInTheDocument()
+    const ledger = within(screen.getByRole('table', { name: 'Buku besar eksekusi' }))
+    const rowOf = (name: string) => ledger.getAllByText(name).map((e) => e.closest('tr')).find(Boolean)!
+    expect(ledger.getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Dibaca', 'Diolah', 'Ditulis', 'Pemeriksaan lain'])
+    expect(within(rowOf('clean')).getByText('−100')).toBeInTheDocument()
+    expect(within(rowOf('agg')).getByText('−888')).toBeInTheDocument()
+    expect(within(rowOf('more')).getByText('+12')).toBeInTheDocument()
+    expect(ledger.getByRole('img', { name: 'clean: 900 baris, 100 dibuang' })).toBeInTheDocument()
+    expect(rowOf('extra')).toHaveTextContent('dilewati: positif gagal')
+    expect(rowOf('Total')).toHaveTextContent('1.000dibaca')
+    expect(rowOf('Total')).toHaveTextContent('12ditulis')
     expect(screen.getByText('3 baris negatif')).toBeInTheDocument()
     const problems = screen.getByRole('region', { name: 'Masalah' })
     expect(within(problems).getByText('step clean')).toBeInTheDocument()
     expect(within(problems).getByText('kolom x kosong')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Peringatan' })).getByText('delimiter ditebak')).toBeInTheDocument()
-    expect(screen.getByText('overhead / IO')).toBeInTheDocument()
     expect(screen.queryByText('run-rkap-v3.txt')).toBeNull()
     await user.click(screen.getByRole('button', { name: /Log mentah/ }))
     expect(screen.getByText('run-rkap-v3.txt')).toBeInTheDocument()
@@ -131,8 +134,11 @@ describe('RunsPage', () => {
     expect(await screen.findByRole('button', { name: 'Berjalan...' })).toBeDisabled()
   })
 
-  it('selecting an older run shows its summary and can go back', async () => {
-    const { user } = setup()
+  it('selecting an older run shows it in the same ledger and can go back', async () => {
+    const { user } = setup(job(), [], [
+      { path: '/api/jobs/rkap/runs/last', body: { report: REPORT, text: '' } },
+      { path: /\/spec(\?|$)/, body: { version: 1, text: JSON.stringify({ steps: [{ id: 'clean', node: 'filter', inputs: ['rkap'], config: { where: 'x > 0' } }], checks: { positif: { kind: 'range', table: 'clean', column: 'x', min: 0 } } }) } },
+    ])
     await screen.findByText('Eksekusi terakhir')
     await user.click(items()[2])
     expect(screen.getByText('ringkasan eksekusi lama')).toBeInTheDocument()
@@ -141,10 +147,13 @@ describe('RunsPage', () => {
     expect(kpi('pemeriksaan gagal')).toBe('1')
     expect(kpi('output dilewati')).toBe('1')
     expect(kpi('file input')).toBe('1')
-    expect(screen.getByText('−80 baris')).toBeInTheDocument()
+    const old = await screen.findByRole('table', { name: 'Buku besar eksekusi' })
+    await waitFor(() => expect(old).toHaveTextContent('−80'))
+    expect(old.querySelector('tr[data-check]')).toHaveTextContent('positif')
+    expect(within(old).queryByRole('columnheader', { name: 'Waktu' })).toBeNull()
     expect(screen.getByText('rkap.csv')).toBeInTheDocument()
     expect(screen.getByText('rkap: drift')).toBeInTheDocument()
-    expect(screen.getByText('dilewati')).toBeInTheDocument()
+    expect(screen.getByText('dilewati', { selector: 'span' })).toBeInTheDocument()
     expect(items().map((o) => o.getAttribute('aria-current'))).toEqual([null, null, 'true'])
     await user.click(screen.getByRole('button', { name: 'Ke eksekusi terakhir' }))
     expect(screen.getByText('Eksekusi terakhir')).toBeInTheDocument()
@@ -154,14 +163,14 @@ describe('RunsPage', () => {
     const { user } = setup()
     await screen.findByText('Eksekusi terakhir')
     await user.click(items()[1])
-    expect(screen.getByText('Ringkasan run ini tidak menyimpan baris per node.')).toBeInTheDocument()
+    expect(screen.getByText('Ringkasan eksekusi ini tidak menyimpan baris per tabel, hanya output.')).toBeInTheDocument()
     await user.click(items()[0])
     expect(screen.getByText('Eksekusi terakhir')).toBeInTheDocument()
   })
 
   it('no runs: empty history and empty state', async () => {
     setup(job({ runs: [] }), [], [{ path: '/api/jobs/rkap/runs/last', body: { report: null, text: '' } }])
-    expect(await screen.findByText('Belum ada run')).toBeInTheDocument()
+    expect(await screen.findByText('Belum ada eksekusi')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Buka riwayat eksekusi' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Riwayat eksekusi' })).toBeNull()
   })
@@ -205,7 +214,7 @@ describe('RunsPage: a run that finished but warns', () => {
     expect(within(item).getByText('Berhasil · 2 peringatan').closest('[data-level]')).toHaveAttribute('data-level', 'warn')
   })
 
-  it('shows the warnings right under the header, before the KPI cards, with impact and fix buttons', async () => {
+  it('shows the warnings right under the header, before the figures, with impact and fix buttons', async () => {
     setup(v1Job(), [], v1Routes())
     const panel = await screen.findByRole('region', { name: 'Peringatan' })
     expect(within(panel).getByText('Peringatan (2)')).toBeInTheDocument()
@@ -216,7 +225,7 @@ describe('RunsPage: a run that finished but warns', () => {
     expect(within(panel).getByText('rkap_long')).toBeInTheDocument()
     expect(within(panel).getByRole('button', { name: 'Tambah until_blank_rows(3)' })).toBeInTheDocument()
     expect(within(panel).getByRole('button', { name: 'Tambah langkah drop_rows (drop_regex)' })).toBeInTheDocument()
-    const kpi = screen.getByText('baris dibaca').closest('div[class*="grid"]')!
+    const kpi = screen.getByText('baris dibaca').closest('[role="group"]')!
     expect(panel.compareDocumentPosition(kpi) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
@@ -244,24 +253,38 @@ describe('RunsPage: a run that finished but warns', () => {
     expect(within(list).getByText('81 nilai')).toBeInTheDocument()
   })
 
-  it('the execution table has every node of the run plus overhead, and the rule and value of each check', async () => {
+  it('the ledger has every table of the run, the check under the table it tests, and the time left over', async () => {
     setup(v1Job(), [], v1Routes())
-    await screen.findByText('Eksekusi terakhir')
-    const table = screen.getByText('overhead / IO').closest('table')!
-    const names = within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)
-    expect(names).toEqual(['rkap', 'detail', 'long', 'ada_baris', 'rkap_long', 'overhead / IO'])
-    const rowOf = (n: string) => within(table).getByText(n).closest('tr')!
-    expect(within(rowOf('detail')).getByText('−5 baris')).toBeInTheDocument()
-    expect(within(rowOf('long')).getByText('158 → 1.747 · 465 sel kosong dibuang')).toBeInTheDocument()
-    expect(within(rowOf('overhead / IO')).getByText('0,11 s')).toBeInTheDocument()
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent).slice(0, 7)).toEqual(
-      expect.arrayContaining(['NODE', 'JENIS', 'BARIS MASUK', 'BARIS KELUAR', 'PERUBAHAN', 'DURASI']),
-    )
     expect(await screen.findByText('row_count ≥ 100')).toBeInTheDocument()
-    const check = screen.getAllByText('ada_baris').map((e) => e.closest('tr')).find((r) => r && within(r).queryByText('row_count ≥ 100'))!
-    expect(within(check).getByText('1.747')).toBeInTheDocument()
-    expect(within(check).getByText('lolos')).toBeInTheDocument()
-    expect(screen.queryByRole('columnheader', { name: 'PESAN' })).toBeNull()
+    const table = screen.getByRole('table', { name: 'Buku besar eksekusi' })
+    const names = [...table.querySelectorAll('tr[data-state], tr[data-check]')].map((r) => r.querySelector('button')!.textContent)
+    expect(names).toEqual(['rkap', 'detail', 'long', 'ada_baris', 'rkap_long'])
+    const rowOf = (n: string) => within(table).getByText(n).closest('tr')!
+    expect(rowOf('detail')).toHaveTextContent('163−5158')
+    expect(rowOf('long')).toHaveTextContent('+1.589')
+    expect(rowOf('long')).toHaveTextContent('465 sel kosong dibuang')
+    expect(rowOf('ada_baris')).toHaveTextContent('lolos · nilai 1.747')
+    expect(rowOf('Total')).toHaveTextContent('0,11 s di luar tabel')
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Tabel', 'Operasi', 'Masuk', 'Perubahan', 'Keluar', 'Baris', 'Waktu'])
+    expect(screen.queryByRole('rowheader', { name: 'Pemeriksaan lain' })).toBeNull()
+  })
+
+  it('a name in the ledger opens that node in Alur', async () => {
+    const { user } = setup(v1Job(), [], v1Routes())
+    await screen.findByText('row_count ≥ 100')
+    const table = within(screen.getByRole('table', { name: 'Buku besar eksekusi' }))
+    await user.click(table.getByRole('button', { name: 'ada_baris' }))
+    expect(JSON.parse(sessionStorage.getItem('mf-suggestion')!)).toEqual({ job: 'rkap', nodeId: 'check:ada_baris' })
+    expect(location.hash).toBe('#/rkap/flow')
+    sessionStorage.clear()
+  })
+
+  it('figures are right from the first frame: nothing counts up', async () => {
+    setup(v1Job(), [], v1Routes())
+    const label = await screen.findByText('baris ditulis')
+    expect(label.previousElementSibling).toHaveTextContent('1.747')
+    await new Promise((r) => setTimeout(r, 120))
+    expect(label.previousElementSibling).toHaveTextContent('1.747')
   })
 })
 

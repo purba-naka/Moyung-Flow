@@ -2,18 +2,16 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ReactFlowProvider } from '@xyflow/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { Profile } from '../api'
 import { confirm } from '../confirm'
 import { FlowNode, type FlowNodeData, type FlowNodeProps } from './FlowNode'
 import { Markdown } from './Markdown'
-import { ProfileTable } from './ProfileTable'
 import { ConfirmHost } from './confirm'
 import { Tip } from './tip'
 import { TooltipProvider } from './ui/tooltip'
 
 function renderNode(data: FlowNodeData, selected = false) {
   const props = { id: 'n1', data, selected, type: 'flow', dragging: false, zIndex: 0, isConnectable: false, positionAbsoluteX: 0, positionAbsoluteY: 0 } as unknown as FlowNodeProps
-  return render(<ReactFlowProvider><FlowNode {...props} /></ReactFlowProvider>)
+  return render(<TooltipProvider><ReactFlowProvider><FlowNode {...props} /></ReactFlowProvider></TooltipProvider>)
 }
 
 describe('FlowNode', () => {
@@ -44,38 +42,76 @@ describe('FlowNode', () => {
   })
 
   it.each([
-    [true, 'failed', ['sel', 'st-failed', 'c-check']],
-    [false, 'blocked', ['st-blocked', 'c-check']],
+    [true, 'failed', ['sel', 'st-failed', 'detailed']],
+    [false, 'blocked', ['st-blocked', 'detailed']],
   ] as const)('selected=%s status=%s has classes %j', (selected, status, classes) => {
     renderNode({ kind: 'check', category: 'check', label: 'nn', status }, selected)
     const el = screen.getByRole('group')
     for (const c of classes) expect(el).toHaveClass(c)
+    expect(el).toHaveAttribute('data-category', 'check')
     if (!selected) expect(el).not.toHaveClass('sel')
   })
 
-  it('shows id, summary lines (each with a full-text tooltip), title and rows', () => {
-    renderNode({
-      kind: 'step', category: 'step', subkind: 'group_by', label: 'agg', detail: 'kelompok: unit', rows: 5000, status: 'ok', density: 'detailed',
-      lines: [{ text: 'kelompok: unit' }, { text: '465 null dibuang (dari 2.212)', tone: 'warn' }],
-      delta: { from: 163, to: 158, dropped: '−5 baris (3,1%)' },
-    })
-    const el = screen.getByRole('group')
-    expect(el).toHaveAttribute('title', 'agg: kelompok: unit')
-    expect(within(el).getByText('agg')).toBeInTheDocument()
-    expect(within(el).getByText('Kelompok')).toBeInTheDocument()
-    expect(within(el).getByText('kelompok: unit')).toHaveAttribute('title', 'kelompok: unit')
-    expect(within(el).getByText('465 null dibuang (dari 2.212)')).toHaveClass('t-warn')
-    // Detailed nodes show rows as the in → out delta; the bare row count is the compact header's.
-    expect(within(el).queryByText('5.000')).toBeNull()
-    expect(within(el).getByText('163')).toBeInTheDocument()
-    expect(within(el).getByText('158')).toBeInTheDocument()
-    expect(within(el).getByText('−5 baris (3,1%)')).toBeInTheDocument()
+  it('data and operations are drawn differently: sheet, stamp + sheet, check, tag', () => {
+    for (const [category, shape] of [['source', 'k-sheet'], ['step', 'k-step'], ['check', 'k-check'], ['output', 'k-tag'], ['load', 'k-tag'], ['ml', 'k-sheet']] as const) {
+      const { unmount } = renderNode({ kind: category, category, label: category })
+      const el = screen.getByRole('group')
+      expect([...el.classList].sort()).toEqual(['detailed', 'fnode', shape, 'st-idle'].sort())
+      expect(!!el.querySelector('.op-mark')).toBe(category === 'step')
+      unmount()
+    }
   })
 
-  it('shows no rows-in/out block when the count did not change, and the header names the kind in Indonesian', () => {
-    renderNode({ kind: 'step', category: 'step', subkind: 'filter', label: 'f', status: 'ok', density: 'detailed', lines: [{ text: 'kondisi: x' }] })
-    expect(screen.getByText('Saring')).toBeInTheDocument()
-    expect(screen.queryByText('masuk')).toBeNull()
+  it('a step shows its operation, rule and row change beside a sheet with its first columns', () => {
+    renderNode({
+      kind: 'step', category: 'step', subkind: 'filter', label: 'ada', detail: 'kondisi: Qty > 0', rows: 56, status: 'ok', density: 'detailed',
+      lines: [{ text: 'kondisi: Qty > 0' }], delta: { from: 60, to: 56, dropped: '−4 baris (6,7%)' }, metrics: { seconds: 0.01, columns: 4 },
+      columns: [['Item', 'VARCHAR'], ['Qty', 'BIGINT'], ['Tanggal', 'TIMESTAMP']],
+    })
+    const el = screen.getByRole('group')
+    expect(within(el).getByText('ada')).toBeInTheDocument()
+    expect(within(el).getByText('Saring')).toBeInTheDocument()
+    expect(within(el).getByText('Qty > 0')).toHaveAttribute('title', 'Qty > 0')
+    expect(within(el).getByText('−4 baris')).toBeInTheDocument()
+    expect([...el.querySelectorAll('.ncol')].map((c) => c.textContent)).toEqual(['Itemabc', 'Qty123', 'Tanggaltgl'])
+    expect(within(el).getByText('56 baris')).toBeInTheDocument()
+    expect(within(el).getByText('4 kolom')).toBeInTheDocument()
+  })
+
+  it('a join shows no row change: its rows in are the sum of two tables', () => {
+    renderNode({ kind: 'step', category: 'step', subkind: 'join', label: 'j', inputs: 2, rows: 4, status: 'ok', delta: { from: 7, to: 4 } })
+    expect(screen.getByRole('group').querySelector('.op-diff')).toBeNull()
+  })
+
+  it('a successful table says nothing about its state; other states say it in words', () => {
+    const { unmount } = renderNode({ kind: 'step', category: 'step', label: 'a', status: 'ok', rows: 3 })
+    expect(screen.queryByText('Berhasil')).toBeNull()
+    unmount()
+    for (const [status, text] of [['failed', 'Gagal'], ['running', 'Berjalan'], ['blocked', 'Dilewati'], ['idle', 'Belum dijalankan']] as const) {
+      const r = renderNode({ kind: 'step', category: 'step', label: 'a', status })
+      expect(screen.getByText(text, { selector: '.nstate' })).toBeInTheDocument()
+      r.unmount()
+    }
+  })
+
+  it('a failed check says why, right under its name', () => {
+    renderNode({ kind: 'check', category: 'check', label: 'few', status: 'failed', rows: 8, lines: [{ text: 'row_count ≥ 10' }, { text: 'diharapkan ≥ 10 · aktual 2', tone: 'error' }] })
+    expect(screen.getByText('diharapkan ≥ 10 · aktual 2')).toHaveClass('stamp-why')
+    expect(screen.getByRole('group', { name: 'Validasi, few, Gagal, 8 baris bermasalah' })).toBeInTheDocument()
+  })
+
+  it('handles sit at a fixed distance from the top whatever the density', () => {
+    for (const density of ['compact', 'detailed'] as const) {
+      const { container, unmount } = renderNode({ kind: 'k', label: 'x', inputs: 2, density })
+      const tops = [...container.querySelectorAll<HTMLElement>('.react-flow__handle')].map((h) => h.style.top)
+      expect(tops).toEqual(['9px', '21px', '15px'])
+      unmount()
+    }
+  })
+
+  it('compact shows the first line only', () => {
+    renderNode({ kind: 'step', category: 'step', label: 'a', status: 'ok', density: 'compact', lines: [{ text: 'x' }] })
+    expect(screen.getByRole('group').querySelector('.more')).toBeNull()
   })
 
   it('title is just the label without detail', () => {
@@ -130,82 +166,6 @@ describe('Markdown', () => {
     expect(container.textContent).toBe('**belum ditutup dan `kode')
     rerender(<Markdown text="" />)
     expect(container.textContent).toBe('')
-  })
-})
-
-const PROFILE: Profile = {
-  file: 'F1', ref: 'F1', label: 'rkap.csv', sha256: 'abcdef0123456789abcdef', rows: 1000, duplicate_rows: 3,
-  key_candidates: [['unit', 'bulan'], ['id'], ['x']],
-  columns: [
-    { name: 'nilai', type: 'DOUBLE', null: 100, distinct: 900, unique: false, min: 1, max: 99, mean: 12.345678, median: 10, q25: 5, q75: 20, outliers: 4, non_finite: 2 },
-    { name: 'unit', type: 'VARCHAR', null: 600, distinct: 5, unique: false, top: [['Amoniak', 400], ['Urea', 300], ['NPK', 200], ['ZA', 100]], len_min: 2, len_max: 7, distinct_folded: 3 },
-    { name: 'kosong', type: 'VARCHAR', null: 1000, distinct: 0, unique: false },
-    { name: 'id', type: 'BIGINT', null: 0, distinct: 1000, unique: true, min: 1, max: 1000, q25: 250, q75: 750, median: 500, mean: 500 },
-    { name: 'tanggal', type: 'DATE', null: 0, distinct: 1, unique: false, min: '2026-01-01', max: '2026-01-01' },
-    { name: 'skor', type: 'DOUBLE', null: 0, distinct: 10, unique: false, min: Number.NaN, max: 5, q25: 1, q75: 2, median: 1.5 },
-  ],
-}
-
-describe('ProfileTable', () => {
-  const rowOf = (name: string) => screen.getByRole('cell', { name }).closest('tr')!
-
-  it('shows summary metrics', () => {
-    render(<ProfileTable p={PROFILE} />)
-    const metric = (l: string) => screen.getAllByText(l).map((e) => e.previousElementSibling?.textContent).find(Boolean)
-    expect(metric('baris data')).toBe('1.000')
-    expect(metric('kolom')).toBe('6')
-    expect(metric('baris duplikat')).toBe('3')
-    expect(screen.getByText('unit+bulan, id')).toBeInTheDocument()
-    expect(screen.getByText(/sha abcdef012345\b/)).toBeInTheDocument()
-  })
-
-  it('says "tidak ada" when no key candidate exists', () => {
-    render(<ProfileTable p={{ ...PROFILE, key_candidates: [], rows: 0, columns: [] }} />)
-    expect(screen.getByText('tidak ada')).toBeInTheDocument()
-  })
-
-  it.each([
-    ['nilai', '10%'], ['unit', '60%'], ['kosong', '100%'], ['id', '0%'],
-  ])('null percentage of %s is %s', (name, pct) => {
-    render(<ProfileTable p={PROFILE} />)
-    expect(within(rowOf(name)).getByText(pct)).toBeInTheDocument()
-  })
-
-  it('draws a boxplot only for numeric columns with full quartiles', () => {
-    render(<ProfileTable p={PROFILE} />)
-    const plots = screen.getAllByRole('img')
-    expect(plots.map((p) => p.getAttribute('aria-label'))).toEqual([
-      'min 1, kuartil 5 sampai 20, median 10, max 99',
-      'min 1, kuartil 250 sampai 750, median 500, max 1000',
-    ])
-    expect(within(rowOf('nilai')).getByText('1 .. 99')).toBeInTheDocument()
-    expect(within(rowOf('nilai')).getByText('mean 12.3457')).toBeInTheDocument()
-  })
-
-  it('shows the top three values for text columns', () => {
-    render(<ProfileTable p={PROFILE} />)
-    const r = within(rowOf('unit'))
-    expect(r.getByText('Amoniak')).toBeInTheDocument()
-    expect(r.getByText('NPK')).toBeInTheDocument()
-    expect(r.queryByText('ZA')).toBeNull()
-    expect(r.getByText('len 2..7')).toBeInTheDocument()
-  })
-
-  it('shows a min..max range for non-numeric columns with min', () => {
-    render(<ProfileTable p={PROFILE} />)
-    expect(within(rowOf('tanggal')).getByText('2026-01-01 .. 2026-01-01')).toBeInTheDocument()
-  })
-
-  it.each([
-    ['nilai', ['pencilan 4 (IQR 1.5)', 'nan/inf 2']],
-    ['unit', ['sebagian besar kosong', '2 beda hanya karena spasi/huruf']],
-    ['kosong', ['semua kosong']],
-    ['id', ['kandidat kunci']],
-    ['tanggal', ['satu nilai']],
-  ])('notes for %s are %j', (name, notes) => {
-    render(<ProfileTable p={PROFILE} />)
-    const r = within(rowOf(name))
-    for (const n of notes) expect(r.getByText(n)).toBeInTheDocument()
   })
 })
 

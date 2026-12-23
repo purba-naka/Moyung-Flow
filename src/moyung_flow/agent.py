@@ -31,6 +31,7 @@ from openai import APITimeoutError
 from moyung_flow import builder, factual, loader, mlprep, multisource, router, telemetry
 from moyung_flow.breaker import Breaker
 from moyung_flow.evidence import Evidence
+from moyung_flow.notes import for_model
 from moyung_flow.proposals import Staged
 from moyung_flow.routing import (
     BUILD_DENY,
@@ -780,7 +781,7 @@ class Agent:
                 (result.reply + "\n\n" if result.reply else "")
                 + "Batas langkah/token tercapai, tetapi usulan spec sudah siap"
                 + (" dan lolos validasi" if ok else " (belum lolos validasi)")
-                + ". Lihat perbedaannya lalu pilih Apply atau Reject."
+                + ". Lihat perbedaannya lalu pilih Terapkan atau Tolak."
             )
         return result
 
@@ -915,7 +916,7 @@ class Agent:
             tables = ", ".join(draft["tables"])
             out.reply += (
                 f"\nUsulan untuk {tables}: beri peringatan jika jumlah baris kurang dari 1. "
-                "Draft valid, belum disimpan dan belum dijalankan. Pilih Apply atau Reject."
+                "Draft valid, belum disimpan dan belum dijalankan. Pilih Terapkan atau Tolak."
             )
 
     def _recover_quality(self, out: Turn, evidence: Evidence, tag: str, step: int) -> bool:
@@ -1122,7 +1123,12 @@ class Agent:
         parse_error)` checks it against the evidence and acts: ("done", None) when `out` is
         final, ("other", None) to hand the request to the normal loop (returns None),
         ("stop", text) to fail, or ("retry", (reason, detail)) to ask for one correction."""
-        convo = [{"role": "system", "content": prompt}, {"role": "user", "content": payload}]
+        # The person's notes guide what is built. The other roles only judge evidence.
+        notes = for_model(self.tools) if role == "orchestrator" else ""
+        convo = [
+            {"role": "system", "content": prompt + notes},
+            {"role": "user", "content": payload},
+        ]
         tag = role
         for attempt in range(2):
             if self._cancelled():
@@ -1238,7 +1244,7 @@ class Agent:
             for item in (staged.proposal() or {}).get("changes", [])
         ]
         out.reply = (
-            f"{lead}, belum disimpan dan belum dijalankan. Pilih Apply atau Reject.\n"
+            f"{lead}, belum disimpan dan belum dijalankan. Pilih Terapkan atau Tolak.\n"
             + ", ".join(names[:12])
         )
         return "done", None
@@ -1314,11 +1320,11 @@ class Agent:
                 "loader": load,
             }
         out.grounded = True
-        out.reply = f"Usulan output {next(iter(patch['outputs']))} dan pemeriksaan {target} (minimal {check['min']} baris, {check['severity']}) valid, belum disimpan dan belum dijalankan. Pilih Apply atau Reject."
+        out.reply = f"Usulan output {next(iter(patch['outputs']))} dan pemeriksaan {target} (minimal {check['min']} baris, {check['severity']}) valid, belum disimpan dan belum dijalankan. Pilih Terapkan atau Tolak."
         if destination:
             out.reply += (
                 f"\nTujuan bersyarat: {load['platform']}, tabel {load['table']}, mode {load['mode']}. "
-                "Setelah Apply, minta persetujuan run untuk versi baru. "
+                "Setelah diterapkan, minta persetujuan run untuk versi baru. "
                 "Jika pemeriksaan lulus, konfirmasi platform dan lokasi sebelum membuat rencana load. "
                 "Load belum dijalankan dan tetap memerlukan persetujuan terpisah."
             )
@@ -1408,7 +1414,7 @@ class Agent:
                 out.reply += (
                     "Usulan peringatan: "
                     + ", ".join(c["kind"] for c in checks)
-                    + ". Belum disimpan atau dijalankan. Pilih Apply atau Reject."
+                    + ". Belum disimpan atau dijalankan. Pilih Terapkan atau Tolak."
                 )
             else:
                 out.reply += "Tidak diperlukan pemeriksaan baru untuk kedua masalah ini."
@@ -1643,7 +1649,7 @@ class Agent:
                 return "done", None
             if status == "done":
                 out.grounded = True
-                out.reply = text + " Pilih Apply atau Reject. Hasil pemeriksaan belum tersedia."
+                out.reply = text + " Pilih Terapkan atau Tolak. Hasil pemeriksaan belum tersedia."
                 return "done", None
             return "stop", text
 
@@ -2265,7 +2271,8 @@ class Agent:
         self, system: str, messages: list[dict], tools: dict[str, Callable], tag: str
     ) -> Turn:
         out = Turn()
-        convo = [{"role": "system", "content": system}, *messages]
+        notes = for_model(self.tools)
+        convo = [{"role": "system", "content": system + notes}, *messages]
         plan = self._plan if tag == "orchestrator" else self._plan.delegated(messages[0]["content"])
         if tag == "orchestrator" and plan.route == "orchestrator" and self._routes:
             routed = self._route(out, plan, tools)
@@ -2305,6 +2312,7 @@ class Agent:
             convo[0]["content"] = SUB_PROMPT.format(
                 role=plan.route, guidance=ROLE_GUIDANCE[plan.route]
             )
+            convo[0]["content"] += notes
             if plan.file_id:
                 convo[0]["content"] += (
                     f"\n{plan.file_id} is a registered file ID, not a cell address. "
@@ -2518,7 +2526,7 @@ class Agent:
                     if staged.clarification:
                         out.reply = QUALITY_QUESTIONS[staged.clarification]
                     elif staged.working:
-                        out.reply += "\nUsulan pemeriksaan valid, belum disimpan dan belum dijalankan. Pilih Apply atau Reject."
+                        out.reply += "\nUsulan pemeriksaan valid, belum disimpan dan belum dijalankan. Pilih Terapkan atau Tolak."
                 if stream_enabled():
                     self._emit("agent_delta", agent=tag, step=step + 1, text=out.reply, offset=0)
                 self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
@@ -2577,7 +2585,7 @@ class Agent:
                 self._emit("agent_text", agent=tag, step=step + 1, text=out.reply)
                 return out
             if not calls and proposed:
-                out.reply = "Usulan perubahan belum disimpan. Tinjau perbedaannya lalu pilih Apply atau Reject."
+                out.reply = "Usulan perubahan belum disimpan. Tinjau perbedaannya lalu pilih Terapkan atau Tolak."
                 if self._staged and (draft := self._staged.proposal()):
                     names = [f"{item['section']}: {item['name']}" for item in draft["changes"]]
                     out.reply += "\n" + ", ".join(names[:12])
