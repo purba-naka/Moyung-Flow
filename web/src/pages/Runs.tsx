@@ -1,7 +1,4 @@
-import {
-  ArrowRight, ChevronDown, ChevronRight, History, Lock, Play, RotateCw,
-  TriangleAlert, Workflow,
-} from 'lucide-react'
+import { ChevronDown, ChevronRight, History, ListPlus, Lock, Play, RotateCw, TriangleAlert } from 'lucide-react'
 import { SideBar } from '@/components/SideBar'
 import { useMemo, useState, type ReactNode } from 'react'
 import { api, type Notice, type RunReport, type RunSummary } from '../api'
@@ -9,7 +6,7 @@ import { go, runBlockers, type JobCtx } from '../route'
 import { Empty, ErrorBox, Loading, MetaLine } from '../ui'
 import { PageHeader } from '@/components/PageHeader'
 import { OVERLINE } from '../uiStyle'
-import { fmtDur, fmtNum, fmtTime, toastError, useAsync, useRun } from '../lib'
+import { fmtDur, fmtNum, fmtTime, toastError, useAsync, useRun, useStoredFlag } from '../lib'
 import { buildLedger, reportOfSummary, type LedgerSpec } from '../runLedger'
 import { compareRuns, lostByNode, normalizeNotices, readCoverage, reportLevel, summaryLevel } from '../runModel'
 import { stageSuggestion } from '../suggest'
@@ -55,7 +52,7 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
 
   return (
     <>
-      <SideBar id="runs" label="riwayat eksekusi" title="Riwayat eksekusi" count={runs.length} railCount={runs.length} icon={History} defaultWidth="sm" defaultOpen={runs.length >= HISTORY_OPEN_FROM}>
+      <SideBar id="runs" label="riwayat eksekusi" title="Riwayat eksekusi" railCount={runs.length} icon={History} defaultWidth="sm" defaultOpen={runs.length >= HISTORY_OPEN_FROM}>
         {runs.length === 0 && <p className="m-0 px-4 py-3 text-xs text-t3">Belum ada eksekusi.</p>}
         {runs.length > 0 && (
         <nav aria-label="Riwayat eksekusi">
@@ -71,16 +68,12 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
                 onClick={() => setSelId(i === 0 ? null : runIds[i])}
                 className={cn('w-full cursor-pointer rounded-control border-0 bg-transparent px-2.5 py-2 text-left transition-colors hover:bg-raised', on && 'bg-raised')}
               >
-                <span className="flex items-baseline gap-2 text-body">
+                <span className="flex items-center gap-2 text-body">
+                  <RunStatusBadge view={level} iconOnly />
                   <span className={cn('text-t1', on && 'font-bold')}>{s.ref ?? '-'}</span>
-                  <span className="text-t2 tabular-nums">{fmtTime(s.at)}</span>
-                  <span className="ml-auto text-caption text-t3 tabular-nums">{fmtDur(s.seconds)}</span>
+                  <span className="ml-auto text-caption text-t3 tabular-nums">{fmtTime(s.at)}</span>
                 </span>
-                <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption">
-                  <RunStatusBadge view={level} className="text-caption" />
-                  {i === 0 && <span className="text-t3">terakhir</span>}
-                  {s.checks_failed.length > 0 && <span className="text-error">{s.checks_failed.length} pemeriksaan gagal</span>}
-                </span>
+                <span className={level.level === 'ok' ? 'sr-only' : 'mt-0.5 block pl-5.5 text-caption text-t2'}>{level.label}</span>
               </button>
               </li>
             )
@@ -90,9 +83,6 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
         )}
         {canMore && (
           <div className="px-3 pt-2"><Button variant="outline" size="md" className="w-full" disabled={moreBusy} onClick={() => void showMore()}>Tampilkan lebih banyak</Button></div>
-        )}
-        {runs.length > 1 && (
-          <p className="m-0 px-4 py-3 text-caption text-t3">Detail lengkap hanya untuk eksekusi terakhir; riwayat menyimpan ringkasan 20 eksekusi.</p>
         )}
       </SideBar>
 
@@ -110,25 +100,22 @@ export function RunsPage({ job, gates, reload }: JobCtx) {
 
 /* ---------------- latest run: full report ---------------- */
 
-function QuickActions({ ctx }: { ctx: JobCtx }) {
+function RunAgain({ ctx, ran }: { ctx: JobCtx; ran: string | null }) {
   const { job, gates, reload } = ctx
   const blockers = runBlockers(gates).map((g) => g.checkpoint)
   const [busy, rerun] = useRun(job, reload)
+  const label = ran === `v${job.spec_version}` ? 'Jalankan ulang' : `Jalankan v${job.spec_version}`
+  if (blockers.length > 0) {
+    return (
+      <Tip content={<>Setujui dulu: <span className="tabular-nums">{blockers.join(', ')}</span></>}>
+        <Button variant="blocked" size="md" onClick={() => go(job.id, 'approvals')}><Lock />{label}</Button>
+      </Tip>
+    )
+  }
   return (
-    <>
-      <Button variant="outline" size="md" asChild>
-        <a href={`#/${encodeURIComponent(job.id)}/flow`}><Workflow />Lihat di Alur</a>
-      </Button>
-      {blockers.length > 0 ? (
-        <Tip content={<>Setujui dulu: <span className="tabular-nums">{blockers.join(', ')}</span></>}>
-          <Button variant="blocked" size="md" onClick={() => go(job.id, 'approvals')}><Lock />Jalankan ulang · perlu persetujuan</Button>
-        </Tip>
-      ) : (
-        <Button variant="secondary" size="md" onClick={rerun} disabled={busy || job.running || !job.spec_version}>
-          {job.running ? <Play /> : <RotateCw />}{job.running ? 'Berjalan...' : busy ? 'Memulai...' : `Jalankan ulang v${job.spec_version}`}
-        </Button>
-      )}
-    </>
+    <Button variant="outline" size="md" onClick={rerun} disabled={busy || job.running || !job.spec_version}>
+      {job.running ? <Play /> : <RotateCw />}{job.running ? 'Berjalan...' : busy ? 'Memulai...' : label}
+    </Button>
   )
 }
 
@@ -139,16 +126,12 @@ function startedAt(endIso: string | undefined, seconds: number): string {
   return Number.isNaN(end) ? '' : fmtTime(new Date(end - seconds * 1000).toISOString())
 }
 
-type FigureProps = { value: string; label: string; tone?: 'warning' | 'error'; hint?: string; lead?: boolean; onClick?: () => void; expanded?: boolean }
+type FactProps = { value?: string; label: string; tone?: 'warning' | 'error'; hint?: string; onClick?: () => void; expanded?: boolean }
 
-/** One figure with its words. The two row counts lead; the rest are plain facts that only take colour when something is wrong. */
-function Figure({ value, label, tone, hint, lead, onClick, expanded }: FigureProps) {
-  const inner = (
-    <>
-      <span className={cn('tabular-nums', lead ? 'text-2xl leading-none font-bold' : 'text-title font-bold', tone === 'error' ? 'text-error' : tone === 'warning' ? 'text-warning' : 'text-t1')}>{value}</span>
-      <span className="text-body text-t2">{label}</span>
-    </>
-  )
+/** One fact of a run, number and word together. It only takes colour when something is wrong. */
+function Fact({ value, label, tone, hint, onClick, expanded }: FactProps) {
+  const color = tone === 'error' ? 'text-error' : tone === 'warning' ? 'text-warning' : ''
+  const inner = <>{value && <span className={cn('font-semibold tabular-nums', color || 'text-t1')}>{value}</span>}<span className={color || 'text-t2'}>{label}</span></>
   const cls = 'inline-flex items-baseline gap-1.5'
   const body = onClick
     ? <button type="button" onClick={onClick} aria-expanded={expanded} className={cn(cls, 'cursor-pointer border-0 bg-transparent p-0 underline decoration-border-strong underline-offset-4 hover:decoration-current')}>{inner}</button>
@@ -156,9 +139,16 @@ function Figure({ value, label, tone, hint, lead, onClick, expanded }: FigurePro
   return hint ? <Tip content={hint}>{body}</Tip> : body
 }
 
-function Figures({ children }: { children: ReactNode }) {
-  return <div role="group" aria-label="Ringkasan eksekusi" className="flex flex-wrap items-baseline gap-x-7 gap-y-3 px-6 pt-5">{children}</div>
-}
+/** What came of the run, in one line. */
+const Facts = ({ children }: { children: ReactNode }) =>
+  <div role="group" aria-label="Ringkasan eksekusi" className="flex flex-wrap items-baseline gap-x-6 gap-y-1 px-4 pt-4 pb-3 text-body sm:px-8">{children}</div>
+
+/** Everything else there is to know about a run: rows in, times, passed checks, totals, the log. Remembered. */
+const DetailToggle = ({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) =>
+  <Button variant="ghost" size="md" className="text-t2 aria-pressed:bg-accent aria-pressed:text-t1" aria-pressed={on} onClick={() => onChange(!on)}><ListPlus />Rincian</Button>
+
+/** "2" when all of them, "1 dari 2" when not. */
+const outOf = (n: number, all: number) => (n === all ? fmtNum(n) : `${fmtNum(n)} dari ${fmtNum(all)}`)
 
 /** The spec version a run used, for its rules. A version that is gone or unreadable leaves the ledger without them. */
 function useSpecOf(jobId: string, ref: string | null) {
@@ -176,12 +166,12 @@ function FullReport({ r, text, ctx }: { r: RunReport; text: string; ctx: JobCtx 
   const level = reportLevel(r)
   const cov = readCoverage(r, notices)
   const blocked = Object.keys(r.blocked ?? {})
-  const written = r.outputs.reduce((a, o) => a + o.rows, 0)
   const passed = r.checks.filter((c) => c.passed).length
   const failedErr = r.checks.some((c) => !c.passed && c.severity !== 'warn')
   const lost = (r.verify?.lost ?? []).map(String)
   const [lostOpen, setLostOpen] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
+  const [detail = false, setDetail] = useStoredFlag('run-detail')
   const started = startedAt(job.runs.at(-1)?.at, r.seconds)
 
   const spec = useSpecOf(job.id, r.ref)
@@ -197,15 +187,10 @@ function FullReport({ r, text, ctx }: { r: RunReport; text: string; ctx: JobCtx 
 
   return (
     <>
-      <PageHeader
-        title={<span className="flex items-center gap-2.5">Eksekusi terakhir<RunStatusBadge view={level} className="text-sm" /></span>}
-        actions={<QuickActions ctx={ctx} />}
-      >
-        <MetaLine items={[
-          `spec ${r.ref}`, started && `mulai ${started}`, fmtDur(r.seconds),
-          <Tip content="Di Moyung Flow sebuah eksekusi hanya dimulai dari klik pengguna; agent dan folder pantauan hanya bisa meminta."><span tabIndex={0}>pemicu: manual</span></Tip>,
-          <span className="tabular-nums text-t3">sha {r.spec_sha256.slice(0, 8)}</span>,
-          <span className="tabular-nums text-t3">moyung {r.engine_version}</span>,
+      <PageHeader title={<>Eksekusi terakhir<RunStatusBadge view={level} className="text-body" /></>} actions={<><DetailToggle on={detail} onChange={setDetail} /><RunAgain ctx={ctx} ran={r.ref} /></>}>
+        <MetaLine className="text-t3" items={[
+          r.ref, started, fmtDur(r.seconds),
+          ...(detail ? ['dimulai manual', `sha ${r.spec_sha256.slice(0, 8)}`, `moyung ${r.engine_version}`] : []),
         ]} />
       </PageHeader>
 
@@ -213,46 +198,33 @@ function FullReport({ r, text, ctx }: { r: RunReport; text: string; ctx: JobCtx 
         failed={r.status === 'failed'}
         impact={r.status === 'failed' ? (r.outputs.length ? `${r.outputs.length} output sempat ditulis sebelum gagal.` : 'Tidak ada output yang ditulis pada eksekusi ini.') : undefined}
         onOpenNode={openNode}
-        onLog={() => { setLogOpen(true); window.setTimeout(() => document.getElementById('run-log')?.scrollIntoView({ block: 'start' }), 0) }} />
+        onLog={() => { setDetail(true); setLogOpen(true); window.setTimeout(() => document.getElementById('run-log')?.scrollIntoView({ block: 'start' }), 0) }} />
 
-      <Figures>
-        <Figure lead
-          value={cov.partial ? `${fmtNum(cov.read)} dari ${fmtNum(cov.detected)}` : fmtNum(cov.read)}
-          label="baris dibaca"
-          tone={cov.partial ? 'warning' : undefined}
-          hint={cov.partial ? `${fmtNum(cov.detected - cov.read)} baris terisi terdeteksi di bawah tabel tetapi tidak dibaca.` : undefined}
-        />
-        <ArrowRight className="size-5 self-center text-t3 max-sm:hidden" aria-hidden />
-        <Figure lead value={fmtNum(written)} label="baris ditulis" />
-        <span className="basis-full" aria-hidden />
-        <Figure value={`${r.outputs.length} / ${Math.max(r.outputs.length + blocked.length, ledger.written.length)}`} label="output ditulis"
+      <Facts>
+        <Fact value={cov.partial ? outOf(cov.read, cov.detected) : fmtNum(cov.read)} label="baris dibaca" tone={cov.partial ? 'warning' : undefined}
+          hint={cov.partial ? `${fmtNum(cov.detected - cov.read)} baris terisi terdeteksi di bawah tabel tetapi tidak dibaca.` : undefined} />
+        <Fact value={outOf(r.outputs.length, Math.max(r.outputs.length + blocked.length, ledger.written.length))} label="output ditulis"
           tone={blocked.length ? 'warning' : undefined} hint={blocked.length ? `Dilewati: ${blocked.join(', ')}` : undefined} />
-        <Figure value={`${passed} / ${r.checks.length}`} label="pemeriksaan lolos"
-          tone={passed === r.checks.length ? undefined : failedErr ? 'error' : 'warning'} />
-        <Figure
-          value={fmtNum(lost.length)}
-          label="kolom hilang"
-          tone={lost.length ? 'warning' : undefined}
-          hint={lost.length ? undefined : 'Semua kolom angka sumber terlacak.'}
-          onClick={lost.length ? () => setLostOpen((v) => !v) : undefined}
-          expanded={lost.length ? lostOpen : undefined}
-        />
-      </Figures>
+        {r.checks.length > 0
+          ? <Fact value={outOf(passed, r.checks.length)} label="pemeriksaan lolos" tone={passed === r.checks.length ? undefined : failedErr ? 'error' : 'warning'} />
+          : <Fact label="tanpa pemeriksaan" />}
+        {lost.length > 0 && <Fact value={fmtNum(lost.length)} label="kolom hilang" tone="warning" onClick={() => setLostOpen((v) => !v)} expanded={lostOpen} />}
+      </Facts>
 
       {lostOpen && lost.length > 0 && <LostPanel lost={lost} job={job.id} />}
 
-      <div className="flex flex-col gap-2 px-6 pt-4">
+      <div className="flex flex-col gap-2 px-4 pb-8 sm:px-8">
         {!!spec.error && <p className="m-0 flex items-center gap-1.5 text-caption text-warning" role="status"><TriangleAlert className="size-3.5" />Aturan pemeriksaan tidak bisa dimuat dari spec {r.ref}; pemeriksaan ditulis terpisah tanpa aturan.</p>}
-        <RunLedger ledger={ledger} onOpen={openNode} />
-        {!r.checks.length && <p className="m-0 text-caption text-t3">Spec ini tidak punya pemeriksaan.</p>}
-      </div>
-
-      <div id="run-log" className="flex flex-col gap-2.5 px-6 pt-6 pb-6">
-        <button type="button" className="flex w-fit cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-t3 hover:text-t2" aria-expanded={logOpen} onClick={() => setLogOpen((v) => !v)}>
-          {logOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-          <h2 className={OVERLINE}>Log mentah</h2>
-        </button>
-        {logOpen && <RunLog text={text} filename={`run-${job.id}-${r.ref ?? 'latest'}.txt`} />}
+        <RunLedger ledger={ledger} detail={detail} onOpen={openNode} />
+        {detail && (
+          <div id="run-log" className="flex flex-col gap-2.5 pt-4">
+            <button type="button" className="flex w-fit cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-t3 hover:text-t2" aria-expanded={logOpen} onClick={() => setLogOpen((v) => !v)}>
+              {logOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+              <h2 className={OVERLINE}>Log mentah</h2>
+            </button>
+            {logOpen && <RunLog text={text} filename={`run-${job.id}-${r.ref ?? 'latest'}.txt`} />}
+          </div>
+        )}
       </div>
     </>
   )
@@ -261,7 +233,7 @@ function FullReport({ r, text, ctx }: { r: RunReport; text: string; ctx: JobCtx 
 function LostPanel({ lost, job }: { lost: string[]; job: string }) {
   const groups = lostByNode(lost)
   return (
-    <section className="mx-6 mt-4 paper note-warning py-3 pr-4 pl-4" aria-label="Kolom hilang">
+    <section className="mx-4 mb-3 paper note-warning sm:mx-8 py-3 pr-4 pl-4" aria-label="Kolom hilang">
       <p className="m-0 mb-2.5 text-xs text-t2">Kolom angka sumber yang tidak muncul di output mana pun dan belum dikecualikan. Load ke database ditolak sampai kolom ini masuk ke output atau dikecualikan dengan alasan.</p>
       <div className="flex flex-col gap-3">
         {groups.map((g) => (
@@ -290,70 +262,77 @@ function LostPanel({ lost, job }: { lost: string[]; job: string }) {
 
 function SummaryView({ s, job, onBack }: { s: RunSummary; job: JobCtx['job']; onBack: () => void }) {
   const latest = job.runs.at(-1)
-  const outRows = Object.values(s.rows).reduce((a, n) => a + n, 0)
   const level = summaryLevel(s)
   const spec = useSpecOf(job.id, s.ref)
   const ledger = useMemo(() => buildLedger(reportOfSummary(s, spec.data), spec.data), [s, spec.data])
+  const [detail = false, setDetail] = useStoredFlag('run-detail')
+  const written = Object.keys(s.rows).length
+  const files = Object.entries(s.files ?? {})
   return (
     <>
-      <PageHeader
-        kicker="ringkasan eksekusi lama"
-        title={<span className="flex items-center gap-2.5">Eksekusi {s.ref ?? ''}<RunStatusBadge view={level} className="text-sm" /></span>}
-        actions={<>
-          <Button variant="ghost" size="md" className="text-t2" onClick={onBack}>Ke eksekusi terakhir</Button>
-          <Button variant="outline" size="md" asChild><a href={`#/${encodeURIComponent(job.id)}/flow`}><Workflow />Lihat di Alur</a></Button>
-        </>}
-      >
-        <MetaLine items={[
+      <PageHeader title={<>Eksekusi {s.ref ?? ''}<RunStatusBadge view={level} className="text-body" /></>}
+        actions={<><DetailToggle on={detail} onChange={setDetail} /><Button variant="outline" size="md" onClick={onBack}>Ke eksekusi terakhir</Button></>}>
+        <MetaLine className="text-t3" items={[
           fmtTime(s.at), fmtDur(s.seconds),
-          s.spec_sha256 && <span className="tabular-nums text-t3">sha {s.spec_sha256.slice(0, 8)}</span>,
-          s.engine_version && <span className="tabular-nums text-t3">moyung {s.engine_version}</span>,
+          <Tip content="Waktu per tabel, pemeriksaan yang lolos, dan log hanya ada untuk eksekusi terakhir."><span tabIndex={0}>ringkasan eksekusi lama</span></Tip>,
+          ...(detail ? [s.spec_sha256 && `sha ${s.spec_sha256.slice(0, 8)}`, s.engine_version && `moyung ${s.engine_version}`] : []),
         ]} />
       </PageHeader>
 
-      <Figures>
-        <Figure lead value={fmtNum(outRows)} label="baris ditulis" />
-        <span className="basis-full" aria-hidden />
-        <Figure value={String(Object.keys(s.rows).length)} label="output ditulis" />
-        <Figure value={String(s.blocked.length)} label="output dilewati" tone={s.blocked.length ? 'warning' : undefined}
+      <Facts>
+        <Fact value={outOf(written, written + s.blocked.length)} label="output ditulis" tone={s.blocked.length ? 'warning' : undefined}
           hint={s.blocked.length ? `Dilewati: ${s.blocked.join(', ')}` : undefined} />
-        <Figure value={String(s.checks_failed.length)} label="pemeriksaan gagal" tone={s.checks_failed.length ? 'error' : undefined}
-          hint={s.checks_failed.length ? s.checks_failed.join(', ') : undefined} />
-        <Figure value={String(Object.keys(s.files ?? {}).length || '-')} label="file input" />
-      </Figures>
-      <p className="m-0 max-w-[80ch] px-6 pt-3 text-caption text-t3">Riwayat hanya menyimpan ringkasan. Waktu per tabel, pemeriksaan yang lolos, dan log hanya ada untuk eksekusi terakhir.</p>
+        {s.checks_failed.length > 0 && <Fact value={fmtNum(s.checks_failed.length)} label="pemeriksaan gagal" tone="error" hint={s.checks_failed.join(', ')} />}
+      </Facts>
 
-      {latest && latest !== s && <Compare a={s} b={latest} />}
-
-      <div className="flex flex-col gap-2 px-6 pt-6">
-        <h2 className={OVERLINE}>Baris per tabel</h2>
-        {!s.nodes?.length && <p className="m-0 text-caption text-t3">Ringkasan eksekusi ini tidak menyimpan baris per tabel, hanya output.</p>}
-        <RunLedger ledger={ledger} timed={false} />
-      </div>
-      <div className="flex max-w-[45rem] flex-col gap-2 px-6 py-6">
-        {s.files && Object.keys(s.files).length > 0 && (
-          <>
+      <div className="flex flex-col gap-6 px-4 pb-8 sm:px-8">
+        <div className="flex flex-col gap-2">
+          <RunLedger ledger={ledger} detail={detail} timed={false} />
+          {!s.nodes?.length && <p className="m-0 text-caption text-t3">Ringkasan eksekusi ini tidak menyimpan baris per tabel, hanya output.</p>}
+        </div>
+        {s.drift && <p className="m-0 flex items-center gap-1.5 text-caption text-warning"><TriangleAlert className="size-3.5" />{s.drift}</p>}
+        {latest && latest !== s && <Compare a={s} b={latest} detail={detail} />}
+        {detail && files.length > 0 && (
+          <section className="flex max-w-[45rem] flex-col gap-2">
             <h2 className={OVERLINE}>File input</h2>
             <ul className="m-0 flex list-none flex-col p-0">
-              {Object.entries(s.files).map(([role, sha]) => (
-                <li key={role} className="flex items-center gap-2 border-b py-1.5 text-body">
+              {files.map(([role, sha]) => (
+                <li key={role} className="flex items-center gap-2 py-1 text-body">
                   <span className="font-medium text-t1">{role}</span>
                   <span className="text-t2">{s.names?.[role] ?? ''}</span>
                   <span className="ml-auto text-caption text-t3">sha {sha.slice(0, 8)}</span>
                 </li>
               ))}
             </ul>
-          </>
+          </section>
         )}
-        {s.drift && <p className="m-0 flex items-center gap-1.5 text-caption text-warning"><TriangleAlert className="size-3.5" />{s.drift}</p>}
       </div>
     </>
   )
 }
 
 /** Older run vs the latest, from history lines only. Values the history did not record say so. */
-function Compare({ a, b }: { a: RunSummary; b: RunSummary }) {
+function Compare({ a, b, detail }: { a: RunSummary; b: RunSummary; detail: boolean }) {
   const d = compareRuns(a, b)
+  if (!detail) {
+    const rows = (n: number) => `${fmtNum(n)} baris`
+    const changes = [
+      ...d.newlyFailed.map((c) => ({ key: `c:${c}`, name: c, text: 'sekarang gagal', tone: 'text-error' })),
+      ...d.resolved.map((c) => ({ key: `c:${c}`, name: c, text: 'sudah lolos', tone: 'text-success' })),
+      ...d.outputs.filter((o) => o.a !== o.b).map((o) => ({
+        key: `o:${o.name}`, name: o.name, tone: 'text-t2', text: o.b == null ? 'tidak ditulis' : o.a == null ? `ditulis, ${rows(o.b)}` : `dari ${fmtNum(o.a)} menjadi ${rows(o.b)}`,
+      })),
+    ]
+    if (!changes.length) return <p className="m-0 text-body text-t2">Hasilnya sama dengan eksekusi terakhir.</p>
+    return (
+      <section aria-label="Perbandingan dengan eksekusi terakhir">
+        <h2 className={OVERLINE}>Yang berubah di eksekusi terakhir</h2>
+        <ul className="m-0 mt-1.5 flex list-none flex-col gap-1 p-0 text-body">
+          {changes.map((c) => <li key={c.key}><span className="font-medium text-t1">{c.name}</span> <span className={c.tone}>{c.text}</span></li>)}
+        </ul>
+      </section>
+    )
+  }
   const delta = (x: number | null, y: number | null) => {
     if (x == null || y == null) return <span className="text-t3">tidak tercatat</span>
     const n = y - x
@@ -361,7 +340,7 @@ function Compare({ a, b }: { a: RunSummary; b: RunSummary }) {
   }
   const dur = d.seconds[1] - d.seconds[0]
   return (
-    <section className="mx-6 mt-6 flex flex-col gap-2.5" aria-label="Perbandingan dengan eksekusi terakhir">
+    <section className="flex flex-col gap-2.5" aria-label="Perbandingan dengan eksekusi terakhir">
       <h2 className={OVERLINE}>Dibandingkan dengan eksekusi terakhir</h2>
       <div className="overflow-x-auto paper">
         <Table>
@@ -402,9 +381,9 @@ function Compare({ a, b }: { a: RunSummary; b: RunSummary }) {
         </Table>
       </div>
       <div className="flex flex-wrap gap-x-6 gap-y-1 text-caption">
-        <span className={d.newlyFailed.length ? 'text-error' : 'text-t3'}>Baru gagal: {d.newlyFailed.length ? d.newlyFailed.join(', ') : 'tidak ada'}</span>
-        <span className={d.resolved.length ? 'text-success' : 'text-t3'}>Sudah lolos: {d.resolved.length ? d.resolved.join(', ') : 'tidak ada'}</span>
-        {(d.blockedA.length > 0 || d.blockedB.length > 0) && <span className="text-t2">Output dilewati: {d.blockedA.length} → {d.blockedB.length}</span>}
+        {d.newlyFailed.length > 0 && <span className="text-error">Baru gagal: {d.newlyFailed.join(', ')}</span>}
+        {d.resolved.length > 0 && <span className="text-success">Sudah lolos: {d.resolved.join(', ')}</span>}
+        {d.blockedA.length !== d.blockedB.length && <span className="text-t2">Output dilewati: {d.blockedA.length} → {d.blockedB.length}</span>}
       </div>
     </section>
   )

@@ -205,11 +205,24 @@ last run, problems first.
 
 ## 9. The ledger (Eksekusi)
 
-A run is an account of rows: **Dibaca**, **Diolah**, **Ditulis**, and a double-ruled total. Each line has
-rows in, change, rows out and a bar on one shared scale: solid for kept, hatched for dropped, outlined
-for added. Checks are written under their table. A failed run lists the step it stopped at and what
-never ran. Older runs use the same ledger from what the history kept. Columns drop by the width of the
-table's container, not the window.
+A run is an account of rows: read, processed, written. Each line says what was done to a table, how many
+rows came out and what changed, with a bar on one shared scale: solid for kept, hatched for dropped,
+outlined for added. A failed run lists the step it stopped at and what never ran. Older runs use the same
+ledger from what the history kept. Columns drop by the width of the table's container, not the window.
+
+**Quiet by default.** The page opens on what someone needs to decide: the outcome, one line of facts, the
+ledger. What went wrong is always written out; what went right is a mark (a passed check, a good run in the
+history). **Rincian** adds the rest and is remembered: rows in, time, totals, passed checks with their
+rule, hashes, the raw log.
+
+* No fact is written twice. Rows in equal the line above, so they are a detail.
+* Number and word together ("2 output ditulis"), no label column; "1 dari 2" only when they differ.
+* Groups are told apart by a gap and one soft line, not by headings.
+* Rules are in everyday words (`plainSpec.ts`), never `row_count ≥ 20`.
+
+Behind it: NN/g heuristic 8 and progressive disclosure, Linear's 2026 refresh (not everything carries equal
+weight), "Designing Tables to be Read" (A List Apart), "Labels are a last resort" (Refactoring UI), Primer's
+and Carbon's data tables.
 
 ## 10. The index (Proyek)
 

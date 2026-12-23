@@ -17,9 +17,8 @@ test('runs page shows metrics, timeline, checks and history', async ({ page, req
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('output dilewati')
   await expect(kpi(page, 'baris dibaca')).toContainText('3')
-  await expect(kpi(page, 'baris ditulis')).toContainText('3')
-  await expect(kpi(page, 'output ditulis')).toContainText('1 / 2')
-  await expect(kpi(page, 'pemeriksaan lolos')).toContainText('0 / 1')
+  await expect(kpi(page, 'output ditulis')).toContainText('1 dari 2')
+  await expect(kpi(page, 'pemeriksaan lolos')).toContainText('0 dari 1')
 
   const ledger = page.getByRole('table', { name: 'Buku besar eksekusi' })
   for (const n of ['sales', 'big', 'all', 'big_out', 'all_out']) {
@@ -29,14 +28,16 @@ test('runs page shows metrics, timeline, checks and history', async ({ page, req
 
   const few = ledger.locator('tr[data-check]').filter({ hasText: 'few' })
   await expect(few).toContainText('gagal')
-  await expect(few).toContainText('row_count')
+  await expect(few).toContainText('minimal 10 baris')
+  await expect(few).not.toContainText('expected at least 10')
+  await page.getByRole('button', { name: 'Rincian' }).click()
   await expect(few).toContainText('expected at least 10')
+  await expect(ledger).toContainText('Total')
 
   await openHistory(page)
   const history = page.getByRole('navigation', { name: 'Riwayat eksekusi' })
   await expect(history.getByRole('button')).toHaveCount(2)
-  await expect(history.getByRole('button').first()).toContainText('terakhir')
-  await expect(history.getByRole('button').nth(1)).toContainText('1 pemeriksaan gagal')
+  await expect(history.getByRole('button').nth(1)).toContainText('output dilewati')
   await history.getByRole('button').nth(1).click()
   await expect(page.getByText('ringkasan eksekusi lama')).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'big_out' }).last()).toContainText('dilewati')

@@ -1,7 +1,8 @@
 import type { CheckResult, NodeStat, RunReport, RunSummary } from './api'
 import { KIND_LABEL, ROW_CHANGE } from './labels'
 import { fmtNum } from './lib'
-import { bareRule, checkRule, summarize } from './nodeSummary'
+import { bareRule, summarize } from './nodeSummary'
+import { plain, plainExpr } from './plainSpec'
 import { issueNodeId } from './runModel'
 
 /** The parts of the spec a run used that explain its report. Everything here is optional: an old spec may be gone. */
@@ -47,6 +48,7 @@ export type Ledger = {
 }
 
 const MULTI = new Set(['join', 'union'])
+const FILE_KIND: Record<string, string> = { csv: 'CSV', region: 'Excel', excel: 'Excel', parquet: 'Parquet', json: 'JSON', jsonl: 'JSON' }
 
 const tableOf = (d?: Record<string, unknown>): string | undefined => {
   const side = d?.left as { table?: unknown } | undefined
@@ -64,7 +66,7 @@ export function buildLedger(r: RunReport, spec: LedgerSpec = {}): Ledger {
   for (const c of r.checks) {
     const d = spec.checks?.[c.name]
     const table = tableOf(d)
-    const check: LedgerCheck = { ...c, rule: d && checkRule(d), actual: d?.kind === 'row_count' && table ? outOf.get(table) : undefined }
+    const check: LedgerCheck = { ...c, rule: d && plain({ section: 'checks', name: c.name, kind: String(d.kind ?? c.kind), raw: { ...d, table: undefined } }), actual: d?.kind === 'row_count' && table ? outOf.get(table) : undefined }
     if (table && tables.has(table)) checksOn.set(table, [...(checksOn.get(table) ?? []), check])
     else loose.push(check)
   }
@@ -79,10 +81,11 @@ export function buildLedger(r: RunReport, spec: LedgerSpec = {}): Ledger {
     const ins = several ? (inputs.length && known.every((x) => x != null) ? (known as number[]) : []) : n ? [n.rows_in] : []
     const issue = n ? undefined : r.issues.find((i) => issueNodeId(i.where ?? '') === `step:${id}`)
     const nulls = n?.facts?.nulls_dropped
+    const rule = s && summarize({ id, zone: 'transform', kind, label: id, data: s.config ?? {} }, { graph: { nodes: [], edges: [] }, report: null }).lines.slice(0, 1).map((x) => bareRule(x.text))[0]
     return {
       node: `step:${id}`, name: id, type: n?.kind === 'ml' ? 'ml' : 'step', kind,
       operation: KIND_LABEL[kind] ?? kind,
-      rule: s && summarize({ id, zone: 'transform', kind, label: id, data: s.config ?? {} }, { graph: { nodes: [], edges: [] }, report: null }).lines.slice(0, 1).map((x) => bareRule(x.text))[0],
+      rule: rule && kind === 'filter' ? plainExpr(rule) : rule,
       ins, out: n?.rows_out ?? null,
       change: n && !several ? n.rows_out - n.rows_in : null,
       note: nulls ? ROW_CHANGE.emptyCells(fmtNum(nulls)) : undefined,
@@ -97,7 +100,7 @@ export function buildLedger(r: RunReport, spec: LedgerSpec = {}): Ledger {
   const made: LedgerRow[] = []
   for (const n of r.nodes) {
     if (n.kind === 'source') {
-      read.push({ node: `src:${n.id}`, name: n.id, type: 'source', kind: n.node, operation: n.node.replace(/^read_/, '').replace('region', 'excel'), ins: [], out: n.rows_out, change: null, seconds: n.seconds, state: 'ok', checks: checksOn.get(n.id) ?? [] })
+      read.push({ node: `src:${n.id}`, name: n.id, type: 'source', kind: n.node, operation: ['Dibaca', FILE_KIND[n.node.replace(/^read_/, '')]].filter(Boolean).join(' dari '), ins: [], out: n.rows_out, change: null, seconds: n.seconds, state: 'ok', checks: checksOn.get(n.id) ?? [] })
     } else if (n.kind !== 'output') made.push(stepRow(n.id, n))
   }
   // A failed run stops part-way: the steps it never finished are listed too, so the gap is visible.
@@ -110,7 +113,7 @@ export function buildLedger(r: RunReport, spec: LedgerSpec = {}): Ledger {
   const output = (name: string, over: Partial<LedgerRow>): LedgerRow => {
     const input = spec.outputs?.[name]?.input
     const from = input != null ? outOf.get(input) : undefined
-    return { node: `out:${name}`, name, type: 'output', kind: 'output', operation: input ? `dari ${input}` : '', ins: from != null ? [from] : [], out: null, change: null, seconds: null, state: 'ok', checks: [], ...over }
+    return { node: `out:${name}`, name, type: 'output', kind: 'output', operation: [over.state ? '' : 'Ditulis', input && `dari ${input}`].filter(Boolean).join(' '), ins: from != null ? [from] : [], out: null, change: null, seconds: null, state: 'ok', checks: [], ...over }
   }
   const written = r.outputs.map((o) => output(o.name, { kind: o.format, out: o.rows, seconds: o.seconds ?? null }))
   for (const [name, by] of Object.entries(r.blocked ?? {})) {

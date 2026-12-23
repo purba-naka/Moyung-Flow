@@ -22,7 +22,7 @@ export function NoticePanel({ notices, issues, onFix, failed, impact, onOpenNode
 }) {
   if (!notices.length && !issues.length) return null
   return (
-    <div className="mx-6 mt-5 flex flex-col gap-3">
+    <div className="mx-4 mt-4 flex flex-col gap-3 sm:mx-8">
       {issues.length > 0 && (
         <section className="paper note-error px-4 py-3" aria-label="Masalah">
           <h2 className={cn(OVERLINE, 'mb-2 flex items-center gap-1.5 text-error')}>
@@ -30,7 +30,7 @@ export function NoticePanel({ notices, issues, onFix, failed, impact, onOpenNode
           </h2>
           {failed && (
             <p className="m-0 mb-2.5 text-body text-t1">
-              <strong className="font-semibold">Eksekusi gagal.</strong>{impact ? ` ${impact}` : ''} Penjelasan di bawah berasal dari laporan moyung.
+              <strong className="font-semibold">Eksekusi gagal.</strong>{impact ? ` ${impact}` : ''}
             </p>
           )}
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
