@@ -94,12 +94,6 @@ export function useAction() {
   return [busy, run] as const
 }
 
-export function useDebounced<T>(value: T, ms = 350) {
-  const [v, setV] = useState(value)
-  useEffect(() => { const t = window.setTimeout(() => setV(value), ms); return () => window.clearTimeout(t) }, [value, ms])
-  return v
-}
-
 export function useKey(key: string, fn: () => void, enabled = true) {
   useEffect(() => {
     if (!enabled) return

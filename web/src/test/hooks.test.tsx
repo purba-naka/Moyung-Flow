@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setToastSink, toast, toastError, useAction, useAsync, useDebounced, useKey, useNow } from '../lib'
+import { setToastSink, toast, toastError, useAction, useAsync, useKey, useNow } from '../lib'
 
 afterEach(() => {
   setToastSink(null)
@@ -115,16 +115,7 @@ describe('useAction', () => {
   })
 })
 
-describe('useDebounced and useNow', () => {
-  it('useDebounced updates after the delay', () => {
-    vi.useFakeTimers()
-    const { result, rerender } = renderHook(({ v }) => useDebounced(v, 200), { initialProps: { v: 'a' } })
-    rerender({ v: 'b' })
-    expect(result.current).toBe('a')
-    act(() => { vi.advanceTimersByTime(200) })
-    expect(result.current).toBe('b')
-  })
-
+describe('useNow', () => {
   it('useNow ticks', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))

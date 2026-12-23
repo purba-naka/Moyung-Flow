@@ -102,9 +102,12 @@ Kirim        | Alur: data panel under the canvas
   Collapses to icons, starts collapsed under 1100px, and remembers the choice.
 * **Top line** (`TopLine.tsx`): part of the layout, never floating. A page puts its actions there with
   `<TopActions>` (`shell/slot.ts`). Eksekusi leaves the last-run text out, since the page opens with it.
-* **Side panels** (`SideBar`): on the left, resizable (drag, arrow keys, double-click resets) and
-  collapsible; width and state are remembered per page. Alur uses a *controlled* panel on the right
-  that exists only while a node is selected or the Co-pilot is open.
+* **Two kinds of page.** A page to read or decide on (Proyek, Persetujuan, Pengetahuan, Otomasi, Pengaturan)
+  scrolls as a whole, with a second column on the right from 1200px of page width, so no monitor shows an empty
+  strip. A page to look through (Alur, Eksplorasi, Hasil) fills the window and its table or canvas scrolls.
+* **Side panels** (`SideBar`): Eksekusi has its history on the left, resizable (drag, arrow keys, double-click
+  resets) and collapsible; width and state are remembered. Alur, Eksplorasi and Hasil use a *controlled* panel
+  on the right that exists only while something is selected.
 * Below 768px the rail becomes a scrollable row of pages and panels become drawers.
 
 ## 6. Components (where they live)
@@ -112,19 +115,24 @@ Kirim        | Alur: data panel under the canvas
 | Area | Components |
 |---|---|
 | Primitives (`components/ui`) | Button (`default` ink, `outline`, `secondary`, `ghost`, `link`, `destructive`, `blocked`), Badge, Input, Textarea, Checkbox, Tabs, Dialog, AlertDialog, Popover, Tooltip, Command, Kbd, Table |
-| Shared blocks (`ui.tsx`) | PageHeader, Section, Field, NativeSelect, Callout, Empty, ErrorBox, Loading, Status, MetaLine, Kpi/KpiStrip, Tabs, Toaster |
+| Shared blocks | `ui.tsx`: Field, NativeSelect, Callout, Empty, ErrorBox, Loading, Status, MetaLine, PanelHeader, Toaster. On their own, to stay out of the main bundle: `TabRow`, `PageHeader` |
 | Shell (`components/shell`) | Rail, PageRow (phones), TopLine, ProjectSwitcher, TopActions |
 | Alur | `FlowNode/`, `FlowEdge`, `flow/DataDock`, `flow/CanvasBar`, `flow/NodeSearch`, `flow/StepList`, `flow/EmptyPipeline`, `flow/useCanvasGraph`, `flow/fitView`, `inspector/Inspector`, `flow/JsonEditor` |
 | Eksekusi | `runs/RunLedger` (model: `runLedger.ts`), `runs/NoticePanel`, `runs/RunLog`, comparison in `pages/Runs.tsx` |
 | Proyek | `pages/Projects.tsx` |
 | Persetujuan | `pages/Approvals.tsx`, `approvals/DecisionCard`, `approvals/reviews`, `approvals/SpecEvidence`, `approvals/SampleRows`, `approvals/ChangeFlow` (model: `specChanges.ts`, wording: `plainSpec.ts`) |
-| Eksplorasi | `pages/Discovery.tsx`, `explore/SourceGrid`, `explore/ColumnShape`, `explore/ColumnPanel`, `explore/RepairNotice`, `explore/FileDetails` (model: `columnFacts.ts`) |
+| Eksplorasi | `pages/Discovery.tsx`, `explore/TableExplorer` (shared with Hasil), `explore/SourceGrid`, `explore/ColumnShape`, `explore/ColumnPanel`, `explore/RepairNotice`, `explore/FileDetails` (model: `columnFacts.ts`) |
 | Pengetahuan | `pages/Knowledge.tsx`, `knowledge/Rows`, `knowledge/Questions` |
-| Data | `discovery/DataGrid` (`dense` for low panels), `discovery/Quality`, `ProfileTable`, `discovery/MapView`, `discovery/Files` |
-| Output | `load/OutputsPanel`, `load/LoadPanel`, `load/MlPanel` |
+| Hasil | `pages/Load.tsx`, `load/OutputCards`, `load/OutputRows`, `load/Held`, `load/Numbers`, `load/SendPanel`, `load/TargetForm`, `load/MlPanel` (models: `sendModel.ts`, `mlColumns.ts`) |
+| Otomasi, Pengaturan | `pages/Automation.tsx` (model: `watchModel.ts`), `pages/Settings.tsx`, `diagnostics/Diagnostics` |
+| Data | `discovery/DataGrid` (`dense` for low panels), `discovery/MapView`, `discovery/Files` |
 
 Labels and status words are centralised in `web/src/labels.ts` and `components/approvals/model.ts`.
 Pills (`Badge`) are for status only; versions, hashes, dates and sizes are plain text.
+
+moyung answers in English, for agents. Where a person reads it, a small module turns the sentences it is known to
+write into Indonesian: `gates.ts`, `drift.ts`, `sendModel.ts`, `mlColumns.ts`, `watchModel.ts`, `plainSpec.ts`.
+A sentence none of them knows is shown as it came, never hidden or guessed at.
 
 ## 7. States
 

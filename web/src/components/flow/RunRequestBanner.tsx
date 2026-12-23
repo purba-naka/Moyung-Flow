@@ -1,6 +1,7 @@
 import { Lock, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { confirm } from '@/confirm'
+import { requestReason } from '@/gates'
 import { api } from '../../api'
 import { toast, useAction, useRun } from '../../lib'
 import { go, type JobCtx } from '../../route'
@@ -24,7 +25,7 @@ export function RunRequestBanner({ job, reload, blockers: gates }: { job: JobCtx
     <div className="flex flex-none items-center gap-3 border-b border-l-[3px] border-l-agent bg-surface px-4 py-2 text-body max-md:flex-wrap" role="region" aria-label="Permintaan eksekusi">
       <div className="min-w-0 flex-1">
         <span className="font-bold">{req.by === 'watch' ? 'Folder pantauan meminta eksekusi' : `Agent meminta eksekusi${req.spec_version ? ` v${req.spec_version}` : ''}`}</span>
-        <span className="block truncate text-t2" title={req.reason}>{req.reason}</span>
+        <span className="block truncate text-t2" title={requestReason(req.reason)}>{requestReason(req.reason)}</span>
       </div>
       <Button variant="ghost" size="md" className="text-error" onClick={decline} disabled={busy || runBusy}>{n > 1 ? `Tolak semua (${n})` : 'Tolak'}</Button>
       {gates.length > 0

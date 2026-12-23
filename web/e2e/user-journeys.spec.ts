@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   API, LOAD_SPEC, MESSY_XLSX, PARTIAL_SPEC, SALES_CSV, SALES_EXTRA_CSV, SIMPLE_SPEC,
-  approve, approveBlocking, collectErrors, createJob, gates, getJob, goJob, jobId, jobWithSpec, makeXlsx,
+  approve, approveBlocking, collectErrors, createJob, getJob, goJob, jobId, jobWithSpec, makeXlsx,
   node, openHistory, runAndWait, type Spec, CHECKPOINT_TASK, openDecision } from './helpers'
 
 /** Each test is one person with one goal, doing it through the screen the way they would.
@@ -264,11 +264,10 @@ test('monthly routine: next month arrives with a new column, user reviews the dr
   })
 
   await test.step('reads the column diff and approves it', async () => {
-    const drift = (await gates(request, id)).find((g) => g.checkpoint === 'on_rebind_drift')!
     await expect(page.getByRole('heading', { name: 'Terima perubahan struktur sumber?' })).toBeVisible()
-    await expect(page.getByText('columns added: Extra', { exact: false }).first()).toBeVisible()
-    await page.getByRole('button', { name: `Setujui ${drift.ref}` }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: `Setujui ${drift.ref}` }).click()
+    await expect(page.getByText('Kolom baru: Extra')).toBeVisible()
+    await page.getByRole('button', { name: 'Terima perubahan', exact: true }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Terima perubahan', exact: true }).click()
     await expect(page.getByRole('article', { name: 'Terima perubahan struktur sumber?' })).toHaveCount(0)
   })
 
@@ -458,7 +457,7 @@ test('juggling projects: two projects stay separate, links survive reload and ba
   await test.step('peeks at Pengaturan and sees that models never get the run button', async () => {
     await page.getByRole('link', { name: 'Pengaturan' }).click()
     await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()
-    await expect(page.getByText('Agent hanya bisa meminta eksekusi (request_run); Anda yang menekan Jalankan dan Setujui.')).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Hanya Anda yang bisa' }).getByText('Menjalankan pipeline')).toBeVisible()
     expect(await page.locator('body').innerText()).not.toContain('sk-')
   })
 })

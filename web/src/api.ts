@@ -269,7 +269,6 @@ export const api = {
   health: () => call<{ ok: boolean; user: string; model: string; llm?: Omit<LlmHealth, 'retryAfter'> }>('GET', '/health').then((h) => { setLlm(h.llm); return h }),
   jobs: () => call<JobListItem[]>('GET', '/jobs'),
   createJob: (id: string, title: string) => call('POST', '/jobs', { id, title }),
-  job: (id: string) => call<Job>('GET', j(id)),
   upload: (id: string, file: File, role: string) => {
     const fd = new FormData()
     fd.append('file', file)
@@ -290,7 +289,6 @@ export const api = {
     call<ChatPage>('GET', `${j(id)}/chat/page?limit=${limit}${before == null ? '' : `&before=${before}`}`),
   runsPage: (id: string, limit = 50, before?: number) =>
     call<RunsPage>('GET', `${j(id)}/runs?limit=${limit}${before == null ? '' : `&before=${before}`}`),
-  chatLog: (id: string) => call<ChatMsg[]>('GET', `${j(id)}/chat`),
   chat: (id: string, message: string, context?: ChatContext, planFirst?: boolean) =>
     call<{ reply: string; stopped: string; trace: TraceItem[]; run_request: RunRequest | null; tokens: number; proposal: Proposal | null }>('POST', `${j(id)}/chat`, { message, context, ...(planFirst === undefined ? {} : { plan_first: planFirst }) }),
   stopChat: (id: string) => call<{ stopped: boolean }>('POST', `${j(id)}/chat/stop`),
@@ -302,7 +300,6 @@ export const api = {
   scan: (id: string) => call<{ picked: { file: string; add: ToolResult; rebind: ToolResult }[] }>('POST', `${j(id)}/watch/scan`),
   events: (id: string) => new EventSource(`/api${j(id)}/events`),
   view: (id: string) => call<{ job: Job; gates: Gate[]; errors: string[]; vtoken: string }>('GET', `${j(id)}/view`),
-  gates: (id: string) => call<{ gates: Gate[]; errors: string[] }>('GET', `${j(id)}/gates`),
   profile: (id: string, file: string, ref = '') =>
     call<Profile>('GET', `${j(id)}/profile?file=${encodeURIComponent(file)}&ref=${encodeURIComponent(ref)}`),
   fileTables: (id: string, file: string, sheet = '') => call<FileTables>('GET', `${j(id)}/files/${file}/tables${sheet ? `?sheet=${encodeURIComponent(sheet)}` : ''}`),

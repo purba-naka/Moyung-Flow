@@ -139,25 +139,6 @@ export function splitSummary(first: string): { summary: string; header: string }
 
 export type ParsedSample = { meta: string; heads: string[]; rows: string[][]; notes: string }
 
-/**
- * sample_data text: optional first line "label: basis, sha ..., at ...", then `a|b|c` under the
- * column names, then free text after a blank line. moyung writes an empty cell for NULL.
- */
-export function parseSample(text: string): ParsedSample | null {
-  const lines = text.split('\n')
-  let i = 0
-  let meta = ''
-  if (lines[0] && /, sha [0-9a-f]+/.test(lines[0]) && !lines[0].includes('|')) { meta = lines[0]; i = 1 }
-  else if (lines[0] && !lines[0].includes('|')) return null
-  if (i >= lines.length || !lines[i]) return null
-  const heads = lines[i].split('|')
-  const rows: string[][] = []
-  let j = i + 1
-  for (; j < lines.length && lines[j] !== ''; j++) rows.push(lines[j].split('|'))
-  return { meta, heads, rows, notes: lines.slice(j).join('\n').trim() }
-}
-
-
 export type Finding = { title: string; detail: string; cols: string[]; tone: 'warn' | 'info' }
 
 /** Quality findings, derived only from what moyung's full profile computed. Nothing is guessed. */

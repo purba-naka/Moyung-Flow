@@ -1,12 +1,9 @@
-import { CircleAlert, RotateCw, TriangleAlert, X, type LucideIcon } from 'lucide-react'
-import { Tip } from '@/components/tip'
+import { CircleAlert, RotateCw, X, type LucideIcon } from 'lucide-react'
 import { Component, useEffect, useState, type ReactNode } from 'react'
 import { setToastSink, type ToastMsg } from './lib'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs as TabsRoot, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/utils'
-import { OVERLINE, SIDE_WIDTH } from './uiStyle'
 
 /* Shared app building blocks (Tailwind + shadcn). Pages should compose these instead of legacy CSS classes. */
 
@@ -33,19 +30,6 @@ export function Status({ s, children, className }: { s: string; children?: React
       <span className="size-2 flex-none rounded-full bg-current" aria-hidden />
       {children ?? STATUS_LABEL[s] ?? s}
     </span>
-  )
-}
-
-export function Meta({ rows }: { rows: [string, ReactNode][] }) {
-  return (
-    <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
-      {rows.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-xs text-t3">{k}</dt>
-          <dd className="m-0 tabular-nums text-xs break-words text-t1">{v}</dd>
-        </div>
-      ))}
-    </dl>
   )
 }
 
@@ -83,21 +67,6 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
   )
 }
 
-/** Underline tabs (Radix: arrow keys, Home/End, roving focus). Content is rendered by the caller. */
-/** `page` aligns the tab row with a PageHeader above it (same inset, no gap). */
-export function Tabs<T extends string>({ tabs, value, onChange, className, extra, page }: { extra?: ReactNode; tabs: [T, ReactNode][]; value: T; onChange: (t: T) => void; className?: string; page?: boolean }) {
-  return (
-    <TabsRoot value={value} onValueChange={(v) => onChange(v as T)} className={cn('flex-none gap-0', className)}>
-      <TabsList variant="line" className={cn('scrollbar-none h-10 w-full justify-start gap-4 overflow-x-auto overflow-y-hidden rounded-none border-b px-4 py-0', page && 'gap-5 px-4 sm:px-6')}>
-        {tabs.map(([k, label]) => (
-          <TabsTrigger key={k} value={k} className="h-full flex-none px-0.5 after:!bottom-0">{label}</TabsTrigger>
-        ))}
-        {extra}
-      </TabsList>
-    </TabsRoot>
-  )
-}
-
 export function Toaster() {
   const [msg, setMsg] = useState<ToastMsg | null>(null)
   useEffect(() => { setToastSink(setMsg); return () => setToastSink(null) }, [])
@@ -124,53 +93,6 @@ export function Toaster() {
   )
 }
 
-export function Metric({ v, l, warn, err, mono }: { v: string; l: string; warn?: boolean; err?: boolean; mono?: boolean }) {
-  return (
-    <div className="min-w-0">
-      <div className={cn('text-base leading-tight font-semibold text-t1', warn && 'text-warning', err && 'text-error', mono && 'tabular-nums text-sm')}>{v}</div>
-      <div className="mt-0.5 text-xs text-t3">{l}</div>
-    </div>
-  )
-}
-
-/** Horizontal row of Metric tiles under a page header. */
-export function Metrics({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('flex flex-wrap gap-x-10 gap-y-3 border-b px-6 py-4', className)}>{children}</div>
-}
-
-export function PageHeader({ title, kicker, description, actions, children, className }: {
-  title: ReactNode; kicker?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string
-}) {
-  return (
-    <header className={cn('relative flex items-start gap-4 border-b max-md:flex-col max-md:items-stretch max-md:gap-3 px-6 pt-6 pb-5', className)}>
-      <div className="min-w-0 flex-1 duration-400 animate-in fade-in slide-in-from-bottom-1">
-        {kicker && <div className="mb-1.5 tabular-nums text-xs text-t3">{kicker}</div>}
-        <h1 className="m-0 text-xl leading-tight font-semibold tracking-tight text-t1">{title}</h1>
-        {description && <p className="m-0 mt-1 text-body text-t3">{description}</p>}
-        {children}
-      </div>
-      {actions && <div className="flex flex-none items-center gap-2 max-md:flex-wrap">{actions}</div>}
-    </header>
-  )
-}
-
-/** Titled block inside a page or side panel. */
-export function Section({ title, actions, children, className, bordered = true }: {
-  title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bordered?: boolean
-}) {
-  return (
-    <section className={cn('px-4 py-4', bordered && 'border-b', className)}>
-      {(title || actions) && (
-        <div className="mb-2.5 flex items-center gap-2">
-          {title && <h2 className={OVERLINE}>{title}</h2>}
-          {actions && <div className="ml-auto flex items-center gap-1.5">{actions}</div>}
-        </div>
-      )}
-      {children}
-    </section>
-  )
-}
-
 /** Title row of a side panel: same height, type and count style everywhere. */
 export function PanelHeader({ title, subtitle, count, actions, className }: {
   title: ReactNode; subtitle?: ReactNode; count?: ReactNode; actions?: ReactNode; className?: string
@@ -184,18 +106,6 @@ export function PanelHeader({ title, subtitle, count, actions, className }: {
       {count != null && <span className=" text-xs text-t3 tabular-nums">{count}</span>}
       {actions}
     </div>
-  )
-}
-
-/** Fixed-width side column. `side="right"` puts the border on the left. */
-export function SidePanel({ width = 'md', side = 'left', className, children, ...rest }: {
-  width?: 'sm' | 'md' | 'lg'; side?: 'left' | 'right'; className?: string; children: ReactNode
-} & React.HTMLAttributes<HTMLElement>) {
-  const w = SIDE_WIDTH[width]
-  return (
-    <aside className={cn('flex flex-none flex-col overflow-auto bg-surface', w, side === 'left' ? 'border-r' : 'border-l', className)} {...rest}>
-      {children}
-    </aside>
   )
 }
 
@@ -243,36 +153,6 @@ export function NativeSelect({ className, ...props }: React.SelectHTMLAttributes
   )
 }
 
-/* ---------- run facts and metadata, set as text ---------- */
-
-type Tone = 'neutral' | 'warning' | 'error'
-const FACT_TONE: Record<Tone, string> = { neutral: 'text-t1', warning: 'text-warning', error: 'text-error' }
-
-/** One number with its label. Only a problem gets a colour and an icon; a good result stays plain. */
-export function Kpi({ value, label, tone = 'neutral', hint, onClick, expanded }: {
-  value: string; label: string; tone?: Tone; hint?: string
-  /** Makes the fact a button (it opens detail somewhere else on the page). */
-  onClick?: () => void; expanded?: boolean
-}) {
-  const Icon = tone === 'error' ? CircleAlert : TriangleAlert
-  const inner = (
-    <>
-      {tone !== 'neutral' && <Icon className={cn('size-4 self-center', FACT_TONE[tone])} aria-hidden />}
-      <span className={cn('text-title font-semibold tabular-nums', FACT_TONE[tone])}>{value}</span>
-      <span className="text-body text-t2">{label}</span>
-    </>
-  )
-  const cls = 'inline-flex items-baseline gap-1.5'
-  const body = onClick
-    ? <button type="button" onClick={onClick} aria-expanded={expanded} className={cn(cls, 'cursor-pointer rounded-sm underline decoration-border-strong underline-offset-4 hover:decoration-current')}>{inner}</button>
-    : <div className={cls} tabIndex={hint ? 0 : undefined}>{inner}</div>
-  return hint ? <Tip content={hint}>{body}</Tip> : body
-}
-
-/** A single wrapping line of Kpi facts under a page header. */
-export function KpiStrip({ children, label = 'Ringkasan', className }: { children: ReactNode; label?: string; className?: string }) {
-  return <div role="group" aria-label={label} className={cn('mx-6 mt-5 flex flex-wrap items-baseline gap-x-7 gap-y-2', className)}>{children}</div>
-}
 
 /** Identifiers, sizes and dates as one quiet line of text. Pills are reserved for status. */
 export function MetaLine({ items, className }: { items: ReactNode[]; className?: string }) {

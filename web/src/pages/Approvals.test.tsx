@@ -160,22 +160,21 @@ describe('ApprovalsPage', () => {
 
   it.each([
     ['Batal', 0],
-    [/^Setujui v4/, 1],
+    [/^Terima perubahan/, 1],
   ])('high-risk drift gate asks for confirmation; choosing %s sends %i requests', async (choice, n) => {
     const { calls } = mockFetch([{ method: 'POST', path: '/api/jobs/rkap/approve', body: {} }])
     const g = gate({
       checkpoint: 'on_rebind_drift', ref: 'v4', reason: 'custom reason',
-      drift: { rkap: { status: 'drift', diff: ['- kolom lama', '+ kolom baru'], message: 'kolom berubah' } },
+      drift: { rkap: { status: 'drift', diff: ['columns added: Cabang', '+ lain'], message: 'kolom berubah' } },
       outputs: ['hasil'], excluded: { rkap: { catatan: 'teks bebas' } },
     })
     const { user } = setup(job(), [g])
-    expect(screen.getByText(/- kolom lama\s+\+ kolom baru/)).toBeInTheDocument()
-    expect(screen.getByText('kolom berubah')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Perubahan rkap' })).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Kolom baru: Cabang', '+ lain', 'kolom berubah'])
     expect(screen.getByText('rkap.catatan')).toBeInTheDocument()
     expect(screen.getByRole('article')).toHaveTextContent('custom reason')
     expect(screen.getByRole('heading', { level: 2, name: 'Terima perubahan struktur sumber?' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Setujui v4' }))
-    const dlg = await screen.findByRole('alertdialog', { name: 'Setujui perubahan struktur sumber untuk v4?' })
+    await user.click(screen.getByRole('button', { name: 'Terima perubahan' }))
+    const dlg = await screen.findByRole('alertdialog', { name: 'Terima perubahan struktur sumber ini?' })
     expect(within(dlg).getAllByRole('listitem')).toHaveLength(3)
     await user.click(within(dlg).getByRole('button', { name: choice }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())

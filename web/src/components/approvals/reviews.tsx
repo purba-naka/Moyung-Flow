@@ -4,7 +4,8 @@ import { fmtNum, fmtTime, riskOf, toast, useAction, useAsync, useRun } from '@/l
 import { go, runBlockers, type JobCtx } from '@/route'
 import { confirm } from '@/confirm'
 import { stageFixRequest } from '@/fixRequest'
-import { gateReason } from '@/gates'
+import { driftLines } from '@/drift'
+import { gateReason, requestReason } from '@/gates'
 import { summarizeChanges, words } from '@/plainSpec'
 import { summaryLevel } from '@/runModel'
 import { fmtValue, versionOf } from '@/specChanges'
@@ -35,12 +36,14 @@ export function GateReview({ job, reload, gate, sameAs, ...fold }: JobCtx & Fold
   const about = isAboutSpec(gate) && !sameAs
   const changes = useSpecChanges(job.id, was, about ? to : null)
   const last = job.runs.at(-1)
+  // A drift is approved by a hash of the difference; that is for the server, not for people.
+  const yes = gate.drift ? 'Terima perubahan' : `Setujui ${ref}`.trim()
   const approve = async () => {
     if (riskOf(cp) === 'tinggi' && !(await confirm({
-      title: `Setujui ${title.toLowerCase()} untuk ${gate.ref}?`,
+      title: gate.drift ? 'Terima perubahan struktur sumber ini?' : `Setujui ${title.toLowerCase()} untuk ${gate.ref}?`,
       description: 'Risiko tinggi. Pastikan perubahan di halaman ini sudah Anda periksa.',
       details: EFFECT[cp],
-      confirmLabel: `Setujui ${gate.ref}`,
+      confirmLabel: yes,
       tone: 'warning',
     }))) return
     act(async () => {
@@ -67,13 +70,16 @@ export function GateReview({ job, reload, gate, sameAs, ...fold }: JobCtx & Fold
       </span>}
       risk={RISK[cp]}
       busy={busy}
-      primary={{ label: `Setujui ${ref}`.trim(), onClick: () => void approve() }}
+      primary={{ label: yes, onClick: () => void approve() }}
       onRequestFix={(note) => { stageFixRequest(job.id, gate.ref, note); go(job.id, 'flow') }}
     >
       {gate.drift && Object.entries(gate.drift).map(([src, d]) => (
         <Evidence key={src} title={`Yang berubah di sumber ${src}`}>
-          <pre className="m-0 font-mono text-body leading-relaxed whitespace-pre-wrap text-t1">{d.diff.join('\n')}</pre>
-          {d.message && <p className="m-0 mt-1.5 text-body text-t2">{d.message}</p>}
+          <ul aria-label={`Perubahan ${src}`} className="m-0 list-none p-0 text-body text-t1">{driftLines(d.diff, d.message).map((l) => <li key={l} className="py-0.5 break-words">{l}</li>)}</ul>
+          <details className="mt-1.5 text-body">
+            <summary className="cursor-pointer text-t2 hover:text-t1">Teks asli dari mesin</summary>
+            <pre className="m-0 mt-1 font-mono text-caption leading-relaxed whitespace-pre-wrap text-t2">{[...d.diff, d.message].filter(Boolean).join('\n')}</pre>
+          </details>
         </Evidence>
       ))}
       {cp === 'before_load' && <LoadTargets job={job} gate={gate} version={to} />}
@@ -200,7 +206,7 @@ export function RunReview({ job, gates, reload, ...fold }: JobCtx & Fold) {
     >
       <Evidence title="Alasan">
         <ul className="m-0 list-none p-0 text-body">
-          {requests.map((r, i) => <li key={i} className="py-0.5 break-words text-t1">{r.reason} <span className="text-t3">dari {from(r.by)}</span></li>)}
+          {requests.map((r, i) => <li key={i} className="py-0.5 break-words text-t1">{requestReason(r.reason)} <span className="text-t3">dari {from(r.by)}</span></li>)}
         </ul>
         {blockers.length > 0 && <p className="m-0 mt-2 text-body text-t1">Setujui dulu: {words(blockers.map((g) => TITLE[g.checkpoint] ?? g.checkpoint))}.</p>}
         <Button variant="outline" size="md" className="mt-3" onClick={decline} disabled={busy || runBusy}>{n > 1 ? `Tolak semua (${n})` : 'Tolak'}</Button>
