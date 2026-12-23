@@ -268,7 +268,17 @@ First whether the folder is really being watched, then every file that was found
 * **The list** (`watchModel.ts`) is history told in the present: only the newest file that still waits for the
   person has a button, and a file replaced by a newer one says so.
 
-## 16. Interaction and keyboard
+## 16. The settings (Pengaturan)
+
+* **What is wrong comes first**, with the very `.env` lines that solve it (`config_fix` in `config.py`), where to
+  write them and a copy button. A key is named, never shown and never guessed.
+* **Tampilan** is the only part that can be changed here; it works at once, in this browser. The choices are real
+  radio buttons.
+* Everything else says its value in words, with the exact variable beside it. The backend's names for tools and
+  sub-agents are translated; an unknown one shows as it is.
+* Server performance numbers are read only when that part is opened.
+
+## 17. Interaction and keyboard
 
 | Key | Action | Scope |
 |---|---|---|
@@ -282,7 +292,7 @@ First whether the folder is really being watched, then every file that was found
 Single-key shortcuts never fire while typing, with modifiers, or inside dialogs (`useKey`). Dirty forms
 (node configuration, JSON editor, Pengetahuan) ask before being discarded.
 
-## 17. Accessibility
+## 18. Accessibility
 
 Target WCAG 2.2 AA: landmarks, named controls, labelled fields, visible focus, `aria-current` for
 navigation, live regions, a list alternative to the canvas (**Daftar langkah**), reduced motion.
@@ -290,7 +300,7 @@ navigation, live regions, a list alternative to the canvas (**Daftar langkah**),
 and includes a self-test. Automated checks do not prove compliance; manual screen-reader passes are
 still needed.
 
-## 18. Responsive
+## 19. Responsive
 
 | Width | Behaviour |
 |---|---|

@@ -1,124 +1,173 @@
-import { Suspense, lazy, type ReactNode } from 'react'
-import { Info, ShieldCheck, ShieldOff, TriangleAlert } from 'lucide-react'
-import { SideBar } from '@/components/SideBar'
-import { api } from '../api'
+import { Check, Copy, TriangleAlert } from 'lucide-react'
+import { Suspense, lazy, useId, useState, type ReactNode } from 'react'
+import { api, type Settings } from '../api'
 import { detectWeakDevice, type LiteSetting } from '../device'
 import { setLiteSetting, useLiteSetting } from '../deviceTuning'
+import { fmtNum, toast, useAsync } from '../lib'
 import { setTheme, useDensity, useTheme, type Density, type Theme } from '../theme'
-import { useAsync } from '../lib'
-import { Callout, ErrorBox, Loading, Meta, PageHeader, Section, Status } from '../ui'
+import { ErrorBox, Loading } from '../ui'
+import { every } from '../watchModel'
+import { Button } from '@/components/ui/button'
 
-function Row({ k, v, src = 'env' }: { k: string; v: string; src?: string }) {
+const Diagnostics = lazy(() => import('../components/diagnostics/Diagnostics'))
+
+/** What only a person can do, in the words of the pages where it is done. */
+const PERSON: Record<string, string> = {
+  run_pipeline: 'Menjalankan pipeline', approve: 'Memberi persetujuan', answer: 'Menjawab pertanyaan untuk Anda',
+  add_file: 'Menambah file', add_connection: 'Menambah koneksi database', record_load: 'Mencatat hasil pengiriman',
+}
+const HELPER: Record<string, string> = {
+  explorer: 'Memahami isi file', builder: 'Menyusun pipeline', quality: 'Memeriksa mutu data', ml_prep: 'Menyiapkan data untuk ML', loader: 'Menyiapkan pengiriman ke database',
+}
+
+/** First what is wrong, then what can be changed here, then how the server was started. */
+export function SettingsPage() {
+  const s = useAsync(() => api.settings(), [])
+  if (s.error && !s.data) return <ErrorBox error={s.error} onRetry={s.reload} />
+  if (!s.data) return <Loading />
+  const d = s.data
+  const interval = Number(d.workspace.watch_interval_s ?? 0)
   return (
-    <div className="border-b py-2.5">
-      <div className="flex items-center gap-2"><span className="text-xs font-medium text-t2">{k}</span><span className="ml-auto tabular-nums text-caption text-t3">{src}</span></div>
-      <div className="mt-1  text-xs text-t1 tabular-nums">{v || <span className="text-t3">(tidak di-set)</span>}</div>
+    <div className="@container min-h-0 min-w-0 flex-1 overflow-auto">
+      <div className="px-4 pt-6 pb-10 sm:px-8">
+        <h1 className="m-0 mb-4 text-2xl leading-tight font-bold tracking-tight text-t1">Pengaturan</h1>
+        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_340px] @min-[1200px]:items-start @min-[1200px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
+          <div className="flex min-w-0 flex-col gap-7">
+            {(d.problems ?? []).length > 0 && <Problems d={d} />}
+            <Group title="Tampilan" hint="Langsung berlaku, hanya di browser ini.">
+              <Appearance />
+            </Group>
+            <Group title="Co-pilot" hint="Dibaca dari file .env saat aplikasi dinyalakan.">
+              <Row k="Model" exact="MOYUNG_FLOW_MODEL">{d.model.MOYUNG_FLOW_MODEL}</Row>
+              <Row k="Kunci API" exact={d.model.api_key_set ? 'isinya tidak pernah ditampilkan' : undefined}>{d.model.api_key_set ? 'Terisi' : <span className="text-warning">Belum diisi, jadi Co-pilot tidak bisa menjawab</span>}</Row>
+              {d.model.OPENAI_API_BASE && <Row k="Alamat layanan" exact="OPENAI_API_BASE">{d.model.OPENAI_API_BASE}</Row>}
+              <Row k="Batas tiap pesan">{fmtNum(d.agent.max_steps)} langkah, {fmtNum(d.agent.max_parallel)} pembantu, {fmtNum(d.agent.token_budget)} token</Row>
+            </Group>
+            <Group title="Aplikasi">
+              <Row k="Data disimpan di" exact="MOYUNG_FLOW_HOME">{d.workspace.MOYUNG_FLOW_HOME}</Row>
+              <Row k="Nama Anda di persetujuan" exact="MOYUNG_FLOW_USER">{d.workspace.MOYUNG_FLOW_USER}</Row>
+              <Row k="Folder pantauan diperiksa">{interval > 0 ? every(interval) : 'Hanya saat Anda menekan Periksa sekarang'}</Row>
+              {d.env_file !== undefined && <Row k="File pengaturan">{d.env_file ?? 'Belum ada file .env'}</Row>}
+            </Group>
+            <Performance />
+          </div>
+          <aside aria-label="Batas Co-pilot" className="mt-8 flex min-w-0 flex-col gap-7 @min-[1200px]:mt-0">
+            <section aria-labelledby="yours">
+              <h2 id="yours" className="m-0 text-title font-bold text-t1">Hanya Anda yang bisa</h2>
+              <p className="m-0 mt-0.5 mb-1.5 text-body text-t2">Co-pilot tidak diberi alat untuk ini. Ia hanya bisa meminta.</p>
+              <ul aria-labelledby="yours" className="m-0 list-none p-0 text-body text-t1">
+                {[...d.never_for_models].sort((a, b) => order(a) - order(b)).map((t) => <li key={t} title={t} className="border-t py-1.5 first:border-t-0">{PERSON[t] ?? t}</li>)}
+              </ul>
+            </section>
+            <section aria-labelledby="helpers">
+              <h2 id="helpers" className="m-0 text-title font-bold text-t1">Pembantu Co-pilot</h2>
+              <p className="m-0 mt-0.5 mb-1.5 text-body text-t2">Untuk tugas besar, Co-pilot membagi kerja ke pembantu dengan alat terbatas.</p>
+              {Object.entries(d.subagents).map(([role, tools]) => (
+                <details key={role} className="border-t text-body first-of-type:border-t-0">
+                  <summary className="cursor-pointer py-1.5 text-t1">{HELPER[role] ?? role}</summary>
+                  <p className="m-0 pb-2 text-caption break-words text-t2">{role}: {tools.join(', ')}</p>
+                </details>
+              ))}
+            </section>
+          </aside>
+        </div>
+      </div>
     </div>
   )
 }
 
-const Diagnostics = lazy(() => import('../components/diagnostics/Diagnostics'))
+const order = (t: string) => { const i = Object.keys(PERSON).indexOf(t); return i < 0 ? 99 : i }
 
-function Choice<T extends string>({ label, hint, value, opts, onChange }: { label: string; hint: ReactNode; value: T; opts: [T, string][]; onChange: (v: T) => void }) {
+/** Why the co-pilot will not answer, and the very lines that solve it. */
+function Problems({ d }: { d: Settings }) {
+  const fix = d.fix ?? []
+  const copy = () => void navigator.clipboard?.writeText(fix.join('\n')).then(() => toast('Disalin'), () => toast('Tidak bisa menyalin: izin clipboard ditolak browser', { error: true }))
   return (
-    <div className="border-b py-2.5">
-      <div className="text-body font-medium text-t1">{label}</div>
-      <div className="mt-0.5 text-caption text-t3">{hint}</div>
-      <div role="radiogroup" aria-label={label} className="mt-2 inline-flex rounded-control border border-border-strong p-0.5">
+    <section role="alert" aria-label="Masalah konfigurasi" className="border border-l-[3px] border-border-strong border-l-warning bg-surface px-4 py-3.5 sm:px-5">
+      <h2 className="m-0 flex items-center gap-1.5 text-title font-bold text-t1"><TriangleAlert className="size-4 flex-none text-warning" aria-hidden />Co-pilot kemungkinan tidak bisa menjawab</h2>
+      <ul className="m-0 mt-1 list-none p-0 text-body text-t1">{d.problems.map((p) => <li key={p} className="wrap-anywhere">{p}</li>)}</ul>
+      {fix.length > 0 && (
+        <>
+          <p className="m-0 mt-3 text-body text-t1">Tulis ini di {d.env_file ? <span className="font-mono wrap-anywhere">{d.env_file}</span> : 'file .env di folder aplikasi'}, lalu nyalakan ulang aplikasi:</p>
+          <div className="mt-1.5 flex items-start gap-2 border bg-canvas py-1 pr-1 pl-3">
+            <pre className="m-0 min-w-0 flex-1 py-1 font-mono text-body whitespace-pre-wrap wrap-anywhere text-t1">{fix.join('\n')}</pre>
+            <Button variant="ghost" size="icon-md" className="text-t2" aria-label="Salin baris ini" onClick={copy}><Copy /></Button>
+          </div>
+          {fix.some((l) => l.endsWith('=')) && <p className="m-0 mt-1.5 text-body text-t2">Isi kunci Anda setelah tanda sama dengan.</p>}
+        </>
+      )}
+      <p className="m-0 mt-3 text-body text-t2">Bagian lain aplikasi tetap berjalan tanpa Co-pilot.</p>
+    </section>
+  )
+}
+
+function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="min-w-0">
+      <h2 id={id} className="m-0 text-title font-bold text-t1">{title}</h2>
+      {hint && <p className="m-0 mt-0.5 text-body text-t2">{hint}</p>}
+      <div className="mt-2 border border-border-strong bg-surface">{children}</div>
+    </section>
+  )
+}
+
+/** A value set outside this page, with the exact name it is set by. */
+function Row({ k, exact, children }: { k: string; exact?: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border-t px-4 py-2.5 text-body first:border-t-0 sm:px-5">
+      <span className="w-52 flex-none text-t2 max-sm:w-full">{k}</span>
+      <span className="min-w-0 flex-1 basis-40 wrap-anywhere text-t1 tabular-nums">{children}</span>
+      {exact && <span className="text-caption text-t3">{exact}</span>}
+    </div>
+  )
+}
+
+/** Real radio buttons under the look, so arrow keys and screen readers work as people expect. */
+function Choice<T extends string>({ label, hint, value, opts, onChange }: { label: string; hint: string; value: T; opts: [T, string][]; onChange: (v: T) => void }) {
+  const id = useId()
+  return (
+    <fieldset aria-describedby={`${id}-h`} className="m-0 flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 border-0 border-t px-4 py-3 first:border-t-0 sm:px-5">
+      <legend className="sr-only">{label}</legend>
+      <div className="min-w-0 flex-1 basis-72">
+        <div className="text-body font-bold text-t1" aria-hidden>{label}</div>
+        <p id={`${id}-h`} className="m-0 text-body text-t2">{hint}</p>
+      </div>
+      <div className="flex flex-none divide-x divide-border-strong border border-border-strong">
         {opts.map(([k, l]) => (
-          <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => onChange(k)}
-            className={`h-7 rounded-sm px-3 text-body transition-colors ${value === k ? 'bg-raised font-medium text-t1 shadow-[inset_0_0_0_1px_var(--border-strong)]' : 'text-t2 hover:text-t1'}`}>{l}</button>
+          <label key={k} className="relative cursor-pointer">
+            <input type="radio" name={id} value={k} checked={value === k} onChange={() => onChange(k)} className="peer sr-only" />
+            <span className="flex h-[var(--control-h)] items-center max-md:h-11 gap-1.5 bg-surface px-3 text-body text-t2 peer-checked:bg-raised peer-checked:font-bold peer-checked:text-t1 peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-[var(--link)] hover:text-t1">
+              {value === k && <Check className="size-3.5" aria-hidden />}{l}
+            </span>
+          </label>
         ))}
       </div>
-    </div>
+    </fieldset>
   )
 }
 
 function Appearance() {
   const [theme] = useTheme()
   const [density, setDensity] = useDensity()
+  const lite = useLiteSetting()
   return (
     <>
-      <Choice<Theme> label="Tema" hint="Disimpan di browser ini." value={theme} onChange={setTheme} opts={[['light', 'Terang'], ['dark', 'Gelap']]} />
-      <Choice<Density> label="Kepadatan tampilan" hint="Ringkas untuk tabel dan pipeline besar, Lega untuk target klik lebih besar. Detail node di kanvas diatur terpisah." value={density} onChange={setDensity}
-        opts={[['compact', 'Ringkas'], ['standard', 'Standar'], ['comfortable', 'Lega']]} />
+      <Choice<Theme> label="Tema" hint="Terang seperti kertas, gelap untuk ruangan redup." value={theme} onChange={setTheme} opts={[['light', 'Terang'], ['dark', 'Gelap']]} />
+      <Choice<Density> label="Kerapatan" hint="Ringkas memuat lebih banyak baris, Lega memberi tombol yang lebih besar." value={density} onChange={setDensity} opts={[['compact', 'Ringkas'], ['standard', 'Standar'], ['comfortable', 'Lega']]} />
+      <Choice<LiteSetting> label="Mode ringan" value={lite} onChange={setLiteSetting} opts={[['auto', 'Otomatis'], ['on', 'Hidup'], ['off', 'Mati']]}
+        hint={`Untuk komputer yang lambat: Alur tanpa peta kecil dan animasi. Otomatis menilai sendiri; komputer ini ${detectWeakDevice() ? 'termasuk lambat, jadi hidup' : 'cukup kuat, jadi mati'}.`} />
     </>
   )
 }
 
-function LiteMode() {
-  const v = useLiteSetting()
+/** Numbers for whoever looks after the server; read only when opened. */
+function Performance() {
+  const [open, setOpen] = useState(false)
   return (
-    <Choice<LiteSetting> label="Mode ringan" value={v} onChange={setLiteSetting} opts={[['auto', 'Otomatis'], ['on', 'Hidup'], ['off', 'Mati']]}
-      hint={<>Untuk laptop 4 inti / 4 GB: tanpa minimap dan animasi garis, node disederhanakan lebih awal, tanpa prefetch. Otomatis: {detectWeakDevice() ? 'perangkat ini terdeteksi terbatas' : 'perangkat ini cukup kuat'}.</>} />
-  )
-}
-
-export function SettingsPage() {
-  const s = useAsync(() => api.settings(), [])
-  if (s.loading && !s.data) return <Loading />
-  if (s.error || !s.data) return <ErrorBox error={s.error} onRetry={s.reload} />
-  const d = s.data
-  return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-        <PageHeader title="Pengaturan" description="Tampilan disimpan di browser ini. Nilai lain dibaca dari env saat server mulai: ubah env lalu restart server." />
-        <div className="max-w-[720px] px-6 py-5">
-          {(d.problems ?? []).length > 0 && (
-            <Callout tone="warning" icon={TriangleAlert} role="alert" aria-label="Masalah konfigurasi" className="mb-5">
-              <div className="mb-1 font-semibold">Co-pilot mungkin tidak berjalan</div>
-              <ul className="m-0 flex list-disc flex-col gap-1 pl-4">
-                {d.problems.map((p) => <li key={p}>{p}</li>)}
-              </ul>
-            </Callout>
-          )}
-          <h2 className="m-0 mb-1 text-sm font-semibold text-t1">Tampilan</h2>
-          <p className="m-0 text-caption text-t3">Bisa diubah di sini · disimpan di browser ini</p>
-          <Appearance />
-          <LiteMode />
-
-          <h2 className="m-0 mt-8 mb-1 text-sm font-semibold text-t1">AI &amp; Co-pilot</h2>
-          <p className="m-0 text-caption text-t3">Hanya baca · diatur lewat env server, perlu restart</p>
-          <Row k="MOYUNG_FLOW_MODEL" v={d.model.MOYUNG_FLOW_MODEL} />
-          <Row k="OPENAI_API_BASE" v={d.model.OPENAI_API_BASE} />
-          <div className="border-b py-2.5">
-            <div className="flex items-center gap-2"><span className="text-xs font-medium text-t2">API key</span><span className="ml-auto tabular-nums text-caption text-t3">env</span></div>
-            <div className="mt-1">{d.model.api_key_set ? <Status s="ok">terisi (nilainya tidak pernah dikirim ke UI)</Status> : <Status s="waiting">belum di-set: co-pilot tidak bisa memanggil model</Status>}</div>
-          </div>
-          <div className="mt-2 text-xs text-t3">Nama model LiteLLM: provider/model, misalnya openai/gpt-4.1 atau anthropic/claude-sonnet-4-5.</div>
-
-          <h2 className="m-0 mt-8 mb-1 text-sm font-semibold text-t1">Batasan agent</h2>
-          <div className="text-xs text-t3">Per giliran chat. Nilai bawaan di kode Agent.</div>
-          <Row k="max_steps" v={String(d.agent.max_steps)} src="kode" />
-          <Row k="max_parallel sub-agent" v={String(d.agent.max_parallel)} src="kode" />
-          <Row k="token_budget" v={d.agent.token_budget.toLocaleString('id-ID')} src="kode" />
-
-          <h2 className="m-0 mt-8 mb-1 text-sm font-semibold text-t1">Penyimpanan &amp; workspace</h2>
-          <div className="mb-2 text-caption text-t3">Hanya baca · tidak perlu diubah untuk pemakaian biasa.</div>
-          <Meta rows={Object.entries(d.workspace).map(([k, v]) => [k, String(v ?? 'mati')])} />
-          <Suspense fallback={null}><Diagnostics /></Suspense>
-        </div>
-      </div>
-      <SideBar id="settings-right" label="batasan agent" title="Batasan agent" icon={ShieldCheck} defaultWidth="lg" className="order-first">
-        <Section title="Tidak pernah diberikan ke model">
-          <div className="text-xs text-t3">Dijaga oleh kode, bukan prompt.</div>
-        </Section>
-        <Section>
-          <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {d.never_for_models.map((t) => <li key={t} className="flex items-center gap-2 tabular-nums text-xs text-t1"><ShieldOff className="size-3.5 text-error" />{t}</li>)}
-          </ul>
-          <Callout tone="info" icon={Info} className="mt-3">Agent hanya bisa meminta eksekusi (request_run); Anda yang menekan Jalankan dan Setujui.</Callout>
-        </Section>
-        <Section title="Sub-agent" bordered={false}>
-          {Object.entries(d.subagents).map(([role, tools]) => (
-            <details key={role} className="py-1">
-              <summary className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-raised"><span className="tabular-nums text-xs text-t1">{role}</span><span className="ml-auto  text-xs text-t3 tabular-nums">{tools.length} tool</span></summary>
-              <div className="py-1 pl-3 tabular-nums text-xs text-t2">{tools.join(', ')}</div>
-            </details>
-          ))}
-          <div className="mt-2 text-xs text-t3">Sub-agent tidak bisa spawn, tidak bisa ask_human, tidak bisa menjalankan pipeline.</div>
-        </Section>
-      </SideBar>
-    </div>
+    <details className="border-t pt-3 text-body" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer text-t2 hover:text-t1">Kinerja server</summary>
+      {open && <div className="mt-3"><Suspense fallback={<Loading lines={1} />}><Diagnostics /></Suspense></div>}
+    </details>
   )
 }

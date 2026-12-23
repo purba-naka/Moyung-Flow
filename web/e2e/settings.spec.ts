@@ -7,24 +7,21 @@ test('settings shows model and key status without any key value', async ({ page,
   await page.goto('/#/settings')
   await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()
   await expect(page.getByText(s.model.MOYUNG_FLOW_MODEL, { exact: true })).toBeVisible()
-  await expect(page.getByText('API key', { exact: true })).toBeVisible()
-  const keyText = s.model.api_key_set ? 'terisi (nilainya tidak pernah dikirim ke UI)' : 'belum di-set: co-pilot tidak bisa memanggil model'
-  await expect(page.getByText(keyText)).toBeVisible()
+  await expect(page.getByText('Kunci API', { exact: true }).locator('xpath=..')).toContainText(s.model.api_key_set ? 'Terisi' : 'Belum diisi')
   const body = await page.locator('body').innerText()
   expect(body).not.toContain('sk-')
-  expect(body).not.toMatch(/(OPENAI_API_KEY|ANTHROPIC_API_KEY)\s*[=:]\s*\S/)
+  expect(body).not.toMatch(/(OPENAI_API_KEY|ANTHROPIC_API_KEY)[ \t]*[=:][ \t]*\S/)
 })
 
-test('never_for_models lists run_pipeline and approve', async ({ page }) => {
+test('running and approving are listed as things only a person can do', async ({ page }) => {
   await page.goto('/#/settings')
-  const list = page.getByRole('list').filter({ hasText: 'run_pipeline' })
-  await expect(list.getByRole('listitem').filter({ hasText: /^run_pipeline$/ })).toBeVisible()
-  await expect(list.getByRole('listitem').filter({ hasText: /^approve$/ })).toBeVisible()
-  await expect(page.getByText('Agent hanya bisa meminta eksekusi (request_run); Anda yang menekan Jalankan dan Setujui.')).toBeVisible()
+  const list = page.getByRole('list', { name: 'Hanya Anda yang bisa' })
+  await expect(list.getByRole('listitem').filter({ hasText: 'Menjalankan pipeline' })).toBeVisible()
+  await expect(list.getByRole('listitem').filter({ hasText: 'Memberi persetujuan' })).toBeVisible()
 })
 
-test('configuration problems reported by the server are shown, and only then', async ({ page, request }) => {
-  const { problems } = await (await request.get(`${API}/settings`)).json() as { problems: string[] }
+test('configuration problems reported by the server are shown with their fix, and only then', async ({ page, request }) => {
+  const { problems, fix } = await (await request.get(`${API}/settings`)).json() as { problems: string[]; fix: string[] }
   await page.goto('/#/settings')
   await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()
   const box = page.getByRole('alert', { name: 'Masalah konfigurasi' })
@@ -33,7 +30,7 @@ test('configuration problems reported by the server are shown, and only then', a
     return
   }
   await expect(box).toBeVisible()
-  for (const p of problems) await expect(box).toContainText(p)
+  for (const p of [...problems, ...fix]) await expect(box).toContainText(p)
 })
 
 test('a settings response that still has no problems field does not break the page', async ({ page }) => {
@@ -46,4 +43,15 @@ test('a settings response that still has no problems field does not break the pa
   await page.goto('/#/settings')
   await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()
   await expect(page.getByRole('alert', { name: 'Masalah konfigurasi' })).toHaveCount(0)
+})
+
+test('the theme is chosen with the keyboard and kept after a reload', async ({ page }) => {
+  await page.goto('/#/settings')
+  const theme = page.getByRole('group', { name: 'Tema' })
+  await theme.getByRole('radio', { name: 'Terang' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.reload()
+  await expect(theme.getByRole('radio', { name: 'Gelap' })).toBeChecked()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 })

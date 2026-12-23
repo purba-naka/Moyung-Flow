@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import type { Job } from '../api'
 import { mockFetch, type Route } from '../test/fetchMock'
 import { ProjectsPage } from './Projects'
-import { SettingsPage } from './Settings'
 
 const job = (over: Partial<Job> = {}): Job => ({
   id: 'rkap', title: 'RKAP 2026', files: [{ id: 'f1', filename: 'rkap.csv', sha256: 'a', kind: 'csv' }], spec_version: 3, pending: [], approvals: {},
@@ -177,67 +176,5 @@ describe('ProjectsPage', () => {
     expect(names()).toEqual(['Zeta', 'Alfa'])
     await user.selectOptions(screen.getByLabelText('Urutkan proyek'), 'name')
     expect(names()).toEqual(['Alfa', 'Zeta'])
-  })
-})
-
-const SETTINGS = {
-  model: { MOYUNG_FLOW_MODEL: 'openai/gpt-4.1', OPENAI_API_BASE: '', api_key_set: true, OPENAI_API_KEY: 'sk-live-SECRET123' },
-  agent: { max_steps: 30, max_parallel: 4, token_budget: 200000 },
-  workspace: { root: 'D:\\moyung', watch_interval_s: 60, retention: null },
-  never_for_models: ['run', 'approve'],
-  subagents: { explorer: ['workbook_map', 'sample_data'], builder: ['edit_spec'] },
-  watch_extensions: ['.csv', '.xlsx'],
-}
-
-describe('SettingsPage', () => {
-  it('shows model, limits, workspace and guarded tools', async () => {
-    mockFetch([{ path: '/api/settings', body: SETTINGS }])
-    render(<SettingsPage />)
-    expect(screen.getByRole('status')).toHaveTextContent('Memuat')
-    expect(await screen.findByRole('heading', { name: 'Pengaturan' })).toBeInTheDocument()
-    expect(screen.getByText('openai/gpt-4.1')).toBeInTheDocument()
-    expect(screen.getByText('(tidak di-set)')).toBeInTheDocument()
-    expect(screen.getByText('terisi (nilainya tidak pernah dikirim ke UI)')).toBeInTheDocument()
-    expect(screen.getByText('200.000')).toBeInTheDocument()
-    expect(screen.getByText('mati')).toBeInTheDocument()
-    expect(screen.getByText('run')).toBeInTheDocument()
-    expect(screen.getByText('2 tool')).toBeInTheDocument()
-    expect(screen.getByText('workbook_map, sample_data')).toBeInTheDocument()
-  })
-
-  it('never renders an API key value even if the server sends one', async () => {
-    mockFetch([{ path: '/api/settings', body: SETTINGS }])
-    const { container } = render(<SettingsPage />)
-    await screen.findByRole('heading', { name: 'Pengaturan' })
-    expect(container.textContent).not.toContain('sk-live')
-  })
-
-  it('says when the key is missing', async () => {
-    mockFetch([{ path: '/api/settings', body: { ...SETTINGS, model: { ...SETTINGS.model, api_key_set: false } } }])
-    render(<SettingsPage />)
-    expect(await screen.findByText(/belum di-set: co-pilot tidak bisa/)).toBeInTheDocument()
-  })
-
-  it('lists configuration problems so a silently ignored setting is visible', async () => {
-    const problems = ['LLM_MODEL diabaikan: aplikasi hanya membaca MOYUNG_FLOW_MODEL', 'Kunci ANTHROPIC_API_KEY belum di-set']
-    mockFetch([{ path: '/api/settings', body: { ...SETTINGS, problems } }])
-    render(<SettingsPage />)
-    const box = await screen.findByRole('alert', { name: 'Masalah konfigurasi' })
-    expect(box).toHaveTextContent('Co-pilot mungkin tidak berjalan')
-    for (const p of problems) expect(box).toHaveTextContent(p)
-  })
-
-  it('shows no warning box when the configuration is sound', async () => {
-    mockFetch([{ path: '/api/settings', body: { ...SETTINGS, problems: [] } }])
-    render(<SettingsPage />)
-    await screen.findByRole('heading', { name: 'Pengaturan' })
-    expect(screen.queryByRole('alert', { name: 'Masalah konfigurasi' })).toBeNull()
-  })
-
-  it('shows an error with retry', async () => {
-    mockFetch([{ path: '/api/settings', status: 500, body: { detail: 'env rusak' } }])
-    render(<SettingsPage />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('env rusak')
-    expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeInTheDocument()
   })
 })

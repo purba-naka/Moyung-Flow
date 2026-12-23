@@ -94,7 +94,7 @@ def config_problems(env: Mapping[str, str] | None = None) -> list[str]:
                 f"dengan bentuk provider/model, misalnya openai/{env['LLM_MODEL'].strip()}."
             )
         else:
-            problems.append(f"MOYUNG_FLOW_MODEL belum di-set; memakai bawaan {DEFAULT_MODEL}.")
+            problems.append(f"MOYUNG_FLOW_MODEL belum diisi; memakai bawaan {DEFAULT_MODEL}.")
     eff = model or DEFAULT_MODEL
     if eff != eff.strip():
         problems.append(f"Nama model {eff!r} diawali atau diakhiri spasi.")
@@ -106,9 +106,39 @@ def config_problems(env: Mapping[str, str] | None = None) -> list[str]:
     keys = PROVIDER_KEYS.get(provider)
     if keys and not any(env.get(k) for k in keys):
         problems.append(
-            f"Kunci {keys[0]} belum di-set, padahal model {eff} memakai provider {provider}."
+            f"Kunci {keys[0]} belum diisi, padahal model {eff} memakai provider {provider}."
         )
     return problems
+
+
+_MODEL_NAMES = (
+    ("claude", "anthropic"),
+    ("gpt", "openai"),
+    ("gemini", "gemini"),
+    ("mistral", "mistral"),
+)
+
+
+def config_fix(env: Mapping[str, str] | None = None) -> list[str]:
+    """The .env lines that would solve `config_problems`, as far as they can be known. A key is
+    named without a value. Empty when nothing is wrong or the provider cannot be told."""
+    env = os.environ if env is None else env
+    if not config_problems(env):
+        return []
+    was = env.get("MOYUNG_FLOW_MODEL", "")
+    name = (was or env.get("LLM_MODEL") or DEFAULT_MODEL).strip().rstrip(".,/;")
+    if "/" not in name:
+        known = next((p for start, p in _MODEL_NAMES if name.lower().startswith(start)), None)
+        # A gateway speaks the OpenAI protocol, whatever model is behind it.
+        provider = "openai" if env.get("OPENAI_API_BASE") or env.get("LLM_MODEL") else known
+        if provider is None:
+            return []
+        name = f"{provider}/{name}"
+    lines = [] if name == was else [f"MOYUNG_FLOW_MODEL={name}"]
+    keys = PROVIDER_KEYS.get(name.split("/", 1)[0])
+    if keys and not any(env.get(k) for k in keys):
+        lines.append(f"{keys[0]}=")
+    return lines
 
 
 def web_dist() -> Path | None:

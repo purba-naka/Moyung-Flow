@@ -102,6 +102,9 @@ export interface Settings {
   model: { MOYUNG_FLOW_MODEL: string; OPENAI_API_BASE: string; api_key_set: boolean }
   agent: { max_steps: number; max_parallel: number; token_budget: number }
   problems: string[]
+  /** The .env lines that would solve the problems, as far as the server can tell. A key has no value. */
+  fix?: string[]
+  env_file?: string | null
   workspace: Record<string, string | number | null>
   never_for_models: string[]; subagents: Record<string, string[]>; watch_extensions: string[]
 }

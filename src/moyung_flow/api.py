@@ -46,7 +46,15 @@ from moyung_flow import (
 from moyung_flow.agent import NEVER_FOR_MODELS, SUBAGENT_TOOLS, Agent
 from moyung_flow.breaker import Breaker
 from moyung_flow.cache import _stat
-from moyung_flow.config import config_problems, effective_model, key_is_set, load_env, web_dist
+from moyung_flow.config import (
+    config_fix,
+    config_problems,
+    effective_model,
+    find_env,
+    key_is_set,
+    load_env,
+    web_dist,
+)
 from moyung_flow.graph import flow_graph
 from moyung_flow.gzip_api import ApiGZip
 from moyung_flow.jsonfast import FastJSONResponse as JSONResponse
@@ -404,6 +412,8 @@ def create_app(
                 "api_key_set": key_is_set(model),
             },
             "problems": config_problems(),
+            "fix": config_fix(),
+            "env_file": str(env_file) if (env_file := find_env()) else None,
             "agent": {k: defaults.get(k) for k in ("max_steps", "max_parallel", "token_budget")},
             "workspace": {
                 "MOYUNG_FLOW_HOME": str(ws.root),
