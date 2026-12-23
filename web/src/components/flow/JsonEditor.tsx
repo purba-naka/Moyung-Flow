@@ -10,14 +10,16 @@ import { api, type Job } from '../../api'
 import { toast, useAction, useAsync } from '../../lib'
 import { SideBar } from '../SideBar'
 
-export function JsonEditor({ job, onClose }: { job: Job; onClose: (saved: boolean) => void }) {
+/** `draft`: the unsaved pipeline as it is on the canvas; saving here saves that. */
+export function JsonEditor({ job, draft, onClose }: { job: Job; draft?: string; onClose: (saved: boolean) => void }) {
   const spec = useAsync(() => api.spec(job.id), [job.id])
   const [text, setText] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, act] = useAction()
-  const value = text ?? spec.data?.text ?? ''
-  const dirty = text !== null && text !== (spec.data?.text ?? '')
+  const start = draft ?? spec.data?.text ?? ''
+  const value = text ?? start
+  const dirty = text !== null && text !== start
   const body = value.trim() || '{"sources": {}, "steps": [], "outputs": {}}'
   const parseError = useMemo(() => {
     if (!value.trim()) return null

@@ -1,15 +1,15 @@
-import { CheckCircle2, CircleAlert, Lock, MessageSquareText, TriangleAlert } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Copy, Lock, MessageSquareText, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils'
-import type { FlowNode as ApiNode, NodeInfo, RunReport } from '../../api'
+import type { FlowNode as ApiNode, RunReport } from '../../api'
 import { fmtNum } from '../../lib'
 import { Status } from '../../ui'
 import { Tabs } from '@/components/TabRow'
 import { OVERLINE } from '../../uiStyle'
-import { CATEGORY_LABEL, NodeIcon, STATUS_LABEL, type FlowNodeType } from '../FlowNode'
-import { NodeForm, type Step } from '../NodeForm'
+import { operation } from '../../operations'
+import { CATEGORY_LABEL, NodeIcon, stateOf, type FlowNodeType } from '../FlowNode'
 import { CopilotSlot } from '../copilot/slot'
 
 export type InspectorTab = 'detail' | 'copilot'
@@ -21,11 +21,9 @@ type Props = {
   /** The same node as drawn on the canvas: category and state already derived. */
   view?: FlowNodeType
   report: RunReport | null
-  step?: Step
-  info?: NodeInfo
-  onSave: (s: Step, note: string) => Promise<string | null>
-  /** Reports whether the config form holds unsaved edits. */
-  onDirtyChange?: (dirty: boolean) => void
+  /** The form for what can be changed here; without it the settings are only shown. */
+  editor?: ReactNode
+  actions: { add?: (from: Element) => void; duplicate?: () => void; remove?: () => void }
   onAskCopilot: () => void
   copilot: ReactNode
   requests: number
@@ -66,7 +64,7 @@ export function Inspector(p: Props) {
   )
 }
 
-function NodeDetail({ node, view, report, step, info, onSave, onDirtyChange, onAskCopilot, suggestion }: Props & { node: ApiNode; view: FlowNodeType }) {
+function NodeDetail({ node, view, report, editor, actions, onAskCopilot, suggestion }: Props & { node: ApiNode; view: FlowNodeType }) {
   const category = view.data.category ?? 'step'
   const status = view.data.status ?? 'idle'
   const check = node.kind === 'check' ? report?.checks.find((c) => c.name === node.label) : undefined
@@ -76,11 +74,16 @@ function NodeDetail({ node, view, report, step, info, onSave, onDirtyChange, onA
       <div className="flex items-start gap-2.5">
         <span className="mt-0.5 grid size-7 flex-none place-items-center rounded-control bg-raised text-t1 [&>svg]:size-4"><NodeIcon category={category} subkind={view.data.subkind} /></span>
         <div className="min-w-0 flex-1">
-          <div className="text-caption text-t2">{CATEGORY_LABEL[category]} · {node.kind}</div>
+          <div className="text-caption text-t2">{(category === 'step' && operation(node.kind)?.label) || CATEGORY_LABEL[category]}</div>
           <div className="text-title leading-snug font-bold break-words text-t1">{node.label}</div>
-          <Status s={status} className="mt-0.5 text-caption">{STATUS_LABEL[status]}</Status>
+          <Status s={status} className="mt-0.5 text-caption">{stateOf(view.data)}</Status>
         </div>
-        <Button variant="outline" size="md" onClick={onAskCopilot}><MessageSquareText />Tanya co-pilot</Button>
+      </div>
+      <div className="-mx-2 -my-1 flex flex-wrap gap-0.5" role="toolbar" aria-label={`Tindakan untuk ${node.label}`}>
+        {actions.add && <Button variant="ghost" size="md" className="text-t2" onClick={(e) => actions.add!(e.currentTarget)}><Plus />Tambah langkah</Button>}
+        {actions.duplicate && <Button variant="ghost" size="md" className="text-t2" onClick={actions.duplicate}><Copy />Gandakan</Button>}
+        {actions.remove && <Button variant="ghost" size="md" className="text-t2" onClick={actions.remove}><Trash2 />Hapus</Button>}
+        <Button variant="ghost" size="md" className="text-t2" onClick={onAskCopilot}><MessageSquareText />Tanya co-pilot</Button>
       </div>
       {suggestion && <SuggestionCard {...suggestion} />}
       {(blockedBy || check) && (
@@ -92,9 +95,7 @@ function NodeDetail({ node, view, report, step, info, onSave, onDirtyChange, onA
       {check?.message && <p className="m-0 rounded-control bg-error/10 px-3 py-2 text-body text-error">{check.message}</p>}
       <section aria-label="Konfigurasi" className="flex flex-col gap-3 pt-1">
         <h3 className={OVERLINE}>Konfigurasi</h3>
-        {step && info
-          ? <NodeForm key={node.id} step={step} info={info} onSave={onSave} onDirtyChange={onDirtyChange} />
-          : <pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{JSON.stringify(node.data, null, 2)}</pre>}
+        {editor ?? <pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{JSON.stringify(node.data, null, 2)}</pre>}
       </section>
     </div>
   )

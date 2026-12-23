@@ -70,6 +70,10 @@ export interface OutputSample {
 export interface TableSample {
   table: string; ref: string; columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]; total: number
 }
+/** Columns of every table of an unsaved spec, and what still stops it from being saved. */
+export interface DraftCheck { ok: boolean; issues: { where: string; message: string }[]; columns: Record<string, { name: string; type: string }[]> }
+/** Rows of one table of an unsaved spec, with the row counts of the tables on the way to it. */
+export interface DraftTable extends Omit<TableSample, 'ref'> { profile: ColumnProfile[]; nodes: NodeStat[] }
 export interface OutputTotals {
   output: string; ref: string | null; rows: number; totals: Record<string, number>; steps: string[]
   sources: { source: string; file?: string; sha256?: string; totals?: Record<string, number>; skipped?: string }[]
@@ -80,12 +84,6 @@ export type DownloadFormat = 'original' | 'csv' | 'xlsx'
 export interface Profile {
   file: string; ref: string; label: string; sha256: string
   rows: number; duplicate_rows: number; key_candidates: string[][]; columns: ColumnProfile[]
-}
-export interface NodeInfo { name: string; doc: string; min_inputs: number; max_inputs: number | null; schema: JsonSchema }
-export interface JsonSchema {
-  type?: string; properties?: Record<string, JsonSchema>; required?: string[]; items?: JsonSchema
-  enum?: unknown[]; anyOf?: JsonSchema[]; $ref?: string; $defs?: Record<string, JsonSchema>
-  default?: unknown; description?: string; title?: string; additionalProperties?: JsonSchema | boolean
 }
 export interface Knowledge {
   brief: string; glossary: Record<string, string>; rules: string[]; target_schema: Record<string, string> | null
@@ -276,7 +274,10 @@ export const api = {
   },
   flow: (id: string) => call<FlowGraph>('GET', `${j(id)}/flow`),
   spec: (id: string, version = 0) => call<{ version: number; text: string }>('GET', `${j(id)}/spec${version ? `?version=${version}` : ''}`),
-  saveSpec: (id: string, spec_json: string, note = '') => call<ToolResult>('PUT', `${j(id)}/spec`, { spec_json, note }),
+  /** `base`: refused (409) when the saved version is not this one any more. */
+  saveSpec: (id: string, spec_json: string, note = '', base?: number) => call<ToolResult>('PUT', `${j(id)}/spec`, { spec_json, note, ...(base === undefined ? {} : { base }) }),
+  draftCheck: (id: string, spec_json: string) => call<DraftCheck>('POST', `${j(id)}/draft/check`, { spec_json }),
+  draftTable: (id: string, spec_json: string, name: string) => call<DraftTable>('POST', `${j(id)}/draft/tables/${encodeURIComponent(name)}`, { spec_json }),
   validate: (id: string, spec_json?: string) =>
     call<{ ok: boolean; text: string }>('POST', `${j(id)}/spec/validate`, spec_json ? { spec_json } : undefined),
   tool: (id: string, name: string, args: Record<string, unknown> = {}) => call<ToolResult>('POST', `${j(id)}/tools/${name}`, args),
@@ -319,7 +320,6 @@ export const api = {
   outputTotals: (id: string, name: string) => call<OutputTotals>('GET', `${j(id)}/outputs/${encodeURIComponent(name)}/totals`),
   /** A plain link: the browser downloads it with its own progress and file name. */
   outputDownloadUrl: (id: string, name: string, format: DownloadFormat) => `/api${j(id)}/outputs/${encodeURIComponent(name)}/download?format=${format}`,
-  nodes: () => call<NodeInfo[]>('GET', '/nodes'),
   settings: () => call<Settings>('GET', '/settings'),
   patchSpec: (id: string, patch: Record<string, unknown>, note: string) => call<ToolResult>('PATCH', `${j(id)}/spec`, { patch, note }),
   knowledgeNotes: (id: string) => call<KnowledgeNotes>('GET', `${j(id)}/knowledge/notes`),

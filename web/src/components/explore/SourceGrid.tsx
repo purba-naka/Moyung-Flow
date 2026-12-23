@@ -31,8 +31,10 @@ const natural = (c: GridColumn, rows: GridRow[], i: number) =>
   Math.min(MAX_W, Math.max(MIN_W, c.name.length * 8.5 + 74, ...rows.slice(0, 30).map((r) => String(r.cells[i] ?? '').length * 7.6 + 26)))
 
 /** The rows of a file. Each heading shows the shape of its column; clicking it opens the column. */
-export function SourceGrid({ columns, rows, selected, onSelect, view, onView, label }: {
+export function SourceGrid({ columns, rows, selected, onSelect, view, onView, label, flush }: {
   columns: GridColumn[]; rows: GridRow[]; selected: string | null; onSelect: (id: string) => void; view: GridView; onView: (v: GridView) => void; label: string
+  /** Inside a panel that already is a sheet: edge to edge. */
+  flush?: boolean
 }) {
   const wrap = useRef<HTMLDivElement>(null)
   const [room, setRoom] = useState(0)
@@ -95,7 +97,7 @@ export function SourceGrid({ columns, rows, selected, onSelect, view, onView, la
   return (
     <div className="page-in flex min-h-0 flex-1 flex-col">
       <div ref={wrap} tabIndex={0} role="group" aria-label={`${label}, gunakan tombol panah untuk berpindah sel`} onKeyDown={onKey}
-        className="paper mx-4 mb-3 min-h-0 flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--link)] sm:mx-6">
+        className={cn('min-h-0 flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--link)]', flush ? 'border-t' : 'paper mx-4 mb-3 sm:mx-6')}>
         <table aria-label={label} className="table-fixed border-separate border-spacing-0 text-body" style={{ width: INDEX_W + table.getTotalSize() }}>
           <thead className="sticky top-0 z-10 bg-surface">
             <tr>
@@ -148,7 +150,7 @@ export function SourceGrid({ columns, rows, selected, onSelect, view, onView, la
         {!body.length && <p className="m-0 px-4 py-6 text-body text-t2">Tidak ada baris yang cocok.</p>}
       </div>
       {active && cell && (
-        <div className="page-in -mt-1 mb-2 flex min-h-9 flex-none items-center gap-3 px-4 text-body sm:px-6" aria-live="polite">
+        <div className={cn('page-in flex min-h-9 flex-none items-center gap-3 px-4 text-body', flush ? 'border-t' : '-mt-1 mb-2 sm:px-6')} aria-live="polite">
           <span className="flex-none text-t3">Baris {fmtNum(active.original.n)}, {byId.get(cell.id)?.name}</span>
           <span className="min-w-0 flex-1 truncate text-t1" title={value == null ? undefined : String(value)}>{value == null ? <span className="text-t3">kosong</span> : String(value)}</span>
           <Button variant="ghost" size="md" className="text-t2" onClick={copy}><Copy />Salin nilai</Button>

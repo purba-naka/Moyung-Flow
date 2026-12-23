@@ -1,6 +1,6 @@
 /*
  * Every user-facing word of the flow canvas in one place (Indonesian). Technical names that have no
- * good translation (unpivot, join, csv, parquet) stay as they are.
+ * good translation (csv, parquet) stay as they are.
  */
 import type { FlowNodeCategory, FlowNodeStatus } from './components/FlowNode/types'
 
@@ -41,8 +41,10 @@ export const VERIFY_ACTION: Record<string, string> = {
 
 /** Header label of a transformation node, by its kind. Unknown kinds show their own name. */
 export const KIND_LABEL: Record<string, string> = {
-  filter: 'Saring', derive: 'Hitung', group_by: 'Kelompok', aggregate: 'Agregat', join: 'Gabung', union: 'Union', unpivot: 'Unpivot',
-  pivot: 'Pivot', select: 'Pilih kolom', rename: 'Ganti nama', sort: 'Urut', fill_down: 'Isi ke bawah', drop_rows: 'Buang baris',
+  filter: 'Saring', derive: 'Hitung', group_by: 'Kelompok', aggregate: 'Agregat', join: 'Gabung', union: 'Tumpuk', unpivot: 'Jadi baris',
+  pivot: 'Jadi kolom', select: 'Pilih kolom', rename: 'Ganti nama', sort: 'Urut', fill_down: 'Isi ke bawah', drop_rows: 'Buang baris',
+  cast: 'Ubah tipe', dedupe: 'Buang ganda', fill_missing: 'Isi kosong', split_header_token: 'Pecah kolom', window: 'Antar baris',
+  unpivot_groups: 'Blok jadi baris', parse_hierarchy: 'Tingkatan',
 }
 
 /** Config keys as shown in node summaries (not in the editor form, which follows the node's own schema). */
@@ -67,6 +69,9 @@ export const TXT = {
   gate: (names: string) => `validasi ${names} gagal`,
   condition: 'kondisi',
   rowsUnit: 'baris',
+  draftOwn: 'draf',
+  draftBelow: 'ikut berubah',
+  draftTodo: 'belum lengkap',
   sheet: 'lembar',
 }
 

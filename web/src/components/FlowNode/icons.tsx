@@ -1,6 +1,6 @@
 import {
-  ArrowDownUp, ArrowUpRight, Ban, Brain, CheckCircle2, Circle, CircleX, Clock, Loader, Columns3, Combine, Database, DatabaseZap,
-  FileJson, FileSpreadsheet, Filter, Group, Merge, Rows3, ShieldCheck, Shuffle, Sigma, type LucideIcon,
+  ArrowDownToLine, ArrowDownUp, ArrowUpRight, Ban, Brain, Calculator, CheckCircle2, Circle, CircleX, Clock, Loader, Columns3, Combine, CopyMinus, Database, DatabaseZap,
+  Eraser, FileJson, FileSpreadsheet, Filter, Group, ListOrdered, ListTree, Merge, PencilLine, Rows3, ShieldCheck, Shuffle, Sigma, SplitSquareHorizontal, SquareDashed, SquareCheck, Type, type LucideIcon,
 } from 'lucide-react'
 import type { FlowNodeCategory, FlowNodeStatus } from './types'
 
@@ -14,7 +14,8 @@ const CATEGORY_ICON: Record<FlowNodeCategory, LucideIcon> = {
 const KIND_ICON: Record<string, LucideIcon> = {
   csv: FileSpreadsheet, tsv: FileSpreadsheet, xlsx: FileSpreadsheet, excel: FileSpreadsheet, parquet: Database, json: FileJson, jsonl: FileJson,
   filter: Filter, group_by: Group, aggregate: Sigma, join: Merge, union: Combine, unpivot: Rows3, pivot: Columns3,
-  select: Columns3, rename: Columns3, sort: ArrowDownUp,
+  select: SquareCheck, rename: PencilLine, sort: ArrowDownUp, derive: Calculator, cast: Type, dedupe: CopyMinus, drop_rows: Eraser, fill_down: ArrowDownToLine,
+  fill_missing: SquareDashed, split_header_token: SplitSquareHorizontal, window: ListOrdered, unpivot_groups: Rows3, parse_hierarchy: ListTree,
 }
 
 export function NodeIcon({ category, subkind, className }: { category: FlowNodeCategory; subkind?: string; className?: string }) {

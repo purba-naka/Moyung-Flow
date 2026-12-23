@@ -33,6 +33,7 @@ from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
 from moyung_flow import (
+    drafts,
     explore,
     host,
     notes,
@@ -115,6 +116,7 @@ class NewJob(BaseModel):
 class SpecBody(BaseModel):
     spec_json: str
     note: str = ""
+    base: int | None = None  # the version the edit started from; another one now is a conflict
 
 
 class Approve(BaseModel):
@@ -720,7 +722,10 @@ def create_app(
     @serialize_spec
     def put_spec(job_id: JobId, body: SpecBody) -> dict:
         t = tools(job_id)
-        before = t.get_spec().get("text", "") if t.job.state.history else ""
+        history = t.job.state.history
+        if body.base is not None and body.base != (now := history.current.number if history else 0):
+            raise HTTPException(409, f"versi tersimpan sekarang v{now}, bukan v{body.base}")
+        before = t.get_spec().get("text", "") if history else ""
         try:
             result = ok(t.save_spec(body.spec_json, body.note or "edited in the editor"))
         finally:
@@ -760,6 +765,18 @@ def create_app(
     @pools.heavy
     def validate(job_id: JobId, body: SpecBody | None = None) -> dict:
         return ok(tools(job_id).validate_spec(body.spec_json if body else ""))
+
+    @app.post("/api/jobs/{job_id}/draft/check")
+    @pools.heavy
+    def draft_check(job_id: JobId, body: SpecBody) -> dict:
+        """Columns and problems of a spec that is still being edited; nothing is saved."""
+        return host_call(drafts.check, tools(job_id), job_id, body.spec_json, ws.cache.tables)
+
+    @app.post("/api/jobs/{job_id}/draft/tables/{name}")
+    @pools.heavy
+    def draft_table(job_id: JobId, name: str, body: SpecBody) -> dict:
+        """Rows of one table of such a spec, computed in a temporary folder and thrown away."""
+        return host_call(drafts.table, tools(job_id), job_id, body.spec_json, name, ws.cache.tables)
 
     @app.post("/api/jobs/{job_id}/tools/{name}")
     @pools.heavy

@@ -1,10 +1,11 @@
 import { CheckCircle2, ChevronDown, ChevronUp, CircleAlert, RotateCw } from 'lucide-react'
-import { useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { DataGrid } from '@/components/discovery/DataGrid'
 import type { ParsedSample } from '@/discovery'
 import { cn } from '@/utils'
-import { api, type CheckResult, type FlowNode as ApiNode, type RunReport, type RunSummary, type TableSample } from '../../api'
+import { api, type CheckResult, type FlowNode as ApiNode, type NodeStat, type RunReport, type RunSummary, type TableSample } from '../../api'
+import type { Columns as TableColumns, SpecShape } from '../../draft'
 import { RUN_STATUS_LABEL } from '../../labels'
 import { fmtDur, fmtNum, fmtTime, useAsync, useNarrow, useStoredFlag, useStoredNumber } from '../../lib'
 import { splitColumn } from '../../nodeSummary'
@@ -17,9 +18,23 @@ import { typeMark } from '../FlowNode/typeMark'
 import { Fact, Facts } from '../inspector/Facts'
 import { RunPanel } from '../inspector/RunSummary'
 
+const DraftRows = lazy(() => import('./DraftRows'))
+
 export type FlowSummary = { nodes: FlowNodeType[]; waiting: number }
 export type Validation = { ok: boolean; text: string } | null
 type View = 'data' | 'columns' | 'stats'
+/** How to show a table the last run did not make, or made differently. */
+export type Preview = {
+  spec: SpecShape
+  columns: TableColumns
+  /** What the rows of a table depend on, when they have to be computed for looking; nothing when the last run has them. */
+  recipe: (table: string) => string | undefined
+  /** The first thing on the way to the table that is not filled in. */
+  problem: (table: string, node: string) => string | undefined
+  /** The node itself is new or edited. */
+  changed: (nodeId: string) => boolean
+  onStats: (spec: SpecShape, nodes: NodeStat[]) => void
+}
 
 type Props = {
   jobId: string
@@ -28,11 +43,14 @@ type Props = {
   /** The same node as drawn: category, state and metrics already derived. */
   view?: FlowNodeType
   report: RunReport | null
+  /** The last run as it was, without the draft. */
+  lastRun: RunReport | null
   checksOn: CheckResult[]
   validation: Validation
   summary: FlowSummary
   history: RunSummary[]
   onPick: (nodeId: string) => void
+  preview: Preview
 }
 
 const MIN_H = 140
@@ -94,7 +112,7 @@ export function DataDock(p: Props) {
       </div>
       {(open || leaving) && (
         <div inert={leaving} className="flex min-h-0 flex-1 flex-col overflow-auto">
-          {!node ? <Overview {...p} /> : view === 'data' ? <Rows key={node.id} {...p} node={node} /> : view === 'columns' ? <Columns key={node.id} {...p} node={node} /> : <Stats {...p} node={node} />}
+          {!node ? <Overview {...p} report={p.lastRun} /> : view === 'data' ? <Rows key={node.id} {...p} node={node} /> : view === 'columns' ? <Columns key={node.id} {...p} node={node} /> : <Stats {...p} node={node} />}
         </div>
       )}
     </section>
@@ -104,6 +122,13 @@ export function DataDock(p: Props) {
 const Note = ({ children }: { children: ReactNode }) => <p className="m-0 px-4 py-3 text-body text-t2">{children}</p>
 
 /* ---------------- rows ---------------- */
+
+/** The table whose rows a node is about. */
+function tableOf(node: ApiNode, spec: SpecShape): string {
+  if (node.zone === 'load') return String(spec.outputs?.[node.id.replace(/^load:/, '')]?.input ?? '')
+  if (node.zone === 'output') return String(node.data.input ?? '')
+  return node.kind === 'check' ? String(node.data.table ?? (node.data.left as { table?: string } | undefined)?.table ?? '') : node.label
+}
 
 /** Which table or file holds the rows of this node, as the last run left them. */
 function rowsSource(node: ApiNode, report: RunReport | null): { from: 'table' | 'output'; name: string } | { none: string } {
@@ -115,16 +140,20 @@ function rowsSource(node: ApiNode, report: RunReport | null): { from: 'table' | 
     const why = report.blocked?.[name]
     return { none: why ? `Tidak ada file: output ini dilewati karena ${why.join(', ')} gagal.` : 'Output ini tidak ditulis pada eksekusi terakhir.' }
   }
-  const side = node.data.left as { table?: string } | undefined
-  const name = node.kind === 'check' ? String(node.data.table ?? side?.table ?? '') : node.label
+  const name = tableOf(node, {})
   return report.nodes.some((n) => n.id === name) ? { from: 'table', name } : { none: 'Eksekusi terakhir tidak menghasilkan tabel ini.' }
 }
 
 /** A short pause before asking: the server computes a step again, so clicking through nodes should not queue work. */
 const WAIT_MS = 250
 
-function Rows({ jobId, node, report, specVersion }: Props & { node: ApiNode }) {
-  const src = rowsSource(node, report)
+function Rows({ jobId, node, report, specVersion, preview }: Props & { node: ApiNode }) {
+  const table = tableOf(node, preview.spec)
+  const recipe = node.zone === 'ml' ? undefined : preview.recipe(table)
+  if (recipe) {
+    return <Suspense fallback={<Note>Menyiapkan pratinjau…</Note>}><DraftRows jobId={jobId} spec={preview.spec} table={table} recipe={recipe} problem={preview.problem(table, node.label)} onStats={preview.onStats} /></Suspense>
+  }
+  const src = node.zone === 'output' && report && preview.changed(node.id) ? { from: 'table' as const, name: table } : rowsSource(node, report)
   if ('none' in src) return <Note>{src.none}</Note>
   return <RowGrid jobId={jobId} src={src} report={report!} specVersion={specVersion} tested={node.kind === 'check'} />
 }
@@ -162,14 +191,14 @@ function RowGrid({ jobId, src, report, specVersion, tested }: { jobId: string; s
 
 const PREVIEW_COLS = 24
 
-function Columns({ node, report }: Props & { node: ApiNode }) {
+function Columns({ node, report, preview }: Props & { node: ApiNode }) {
   const [all, setAll] = useState(false)
   const src = rowsSource(node, report)
   const name = 'name' in src ? src.name : node.label
   const spec = node.zone === 'output' ? String(node.data.input ?? '') : name
   const stat = report?.nodes.find((x) => x.id === spec)
-  const schema = stat?.schema_out ?? []
-  if (!report) return <Note>Kolom dicatat saat eksekusi. Jalankan pipeline dulu.</Note>
+  const schema = stat?.schema_out ?? preview.columns[spec]?.map((c) => `${c.name} ${c.type}`) ?? []
+  if (!report && !schema.length) return <Note>Kolom dicatat saat eksekusi. Jalankan pipeline dulu.</Note>
   if (!schema.length) return <Note>Eksekusi terakhir tidak melaporkan kolom untuk node ini.</Note>
   const shown = all ? schema : schema.slice(0, PREVIEW_COLS)
   return (

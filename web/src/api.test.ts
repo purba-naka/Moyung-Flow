@@ -29,7 +29,6 @@ const cases: Case[] = [
   ['scanLog', () => api.scanLog('rkap'), 'GET', '/api/jobs/rkap/scan-log', undefined],
   ['profile', () => api.profile('rkap', 'F1', 'F1.S1.R1'), 'GET', '/api/jobs/rkap/profile?file=F1&ref=F1.S1.R1', undefined],
   ['profile default ref', () => api.profile('rkap', 'F 1'), 'GET', '/api/jobs/rkap/profile?file=F%201&ref=', undefined],
-  ['nodes', () => api.nodes(), 'GET', '/api/nodes', undefined],
   ['settings', () => api.settings(), 'GET', '/api/settings', undefined],
   ['patchSpec', () => api.patchSpec('rkap', { steps: [] }, 'n'), 'PATCH', '/api/jobs/rkap/spec', { patch: { steps: [] }, note: 'n' }],
   ['knowledge', () => api.knowledge('rkap'), 'GET', '/api/jobs/rkap/knowledge', undefined],

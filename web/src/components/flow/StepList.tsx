@@ -1,10 +1,10 @@
 import type { Edge } from '@xyflow/react'
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { cn } from '@/utils'
 import { absolutePosition } from '../../flowLayout'
 import { TXT } from '../../labels'
 import { fmtNum } from '../../lib'
-import { CATEGORY_LABEL, STATUS_LABEL } from '../FlowNode/meta'
+import { CATEGORY_LABEL, stateOf } from '../FlowNode/meta'
 import { StatusIcon } from '../FlowNode/icons'
 import { KindMark } from '../FlowNode/KindMark'
 import type { FlowNodeType } from '../FlowNode'
@@ -13,7 +13,7 @@ import type { FlowNodeType } from '../FlowNode'
  * "Daftar langkah": the pipeline as an ordered table (left-to-right order of the diagram). The
  * accessible alternative to the diagram, and the default on phones where sheets would be tiny.
  */
-export function StepList({ nodes, edges, selected, onPick }: { nodes: FlowNodeType[]; edges: Edge[]; selected: string | null; onPick: (id: string) => void }) {
+export function StepList({ nodes, edges, selected, onPick, children }: { nodes: FlowNodeType[]; edges: Edge[]; selected: string | null; onPick: (id: string) => void; children?: ReactNode }) {
   const ordered = useMemo(() => {
     const byId = new Map(nodes.map((n) => [n.id, n]))
     const at = new Map(nodes.map((n) => [n.id, absolutePosition(byId.get(n.parentId ?? '') ?? n, (id) => byId.get(id))]))
@@ -47,13 +47,14 @@ export function StepList({ nodes, edges, selected, onPick }: { nodes: FlowNodeTy
                 <span className="min-w-0 truncate text-caption text-t3 max-md:col-start-3 max-md:row-start-3">{inputs && `dari ${inputs.join(', ')}`}</span>
                 <span className={cn('text-t1 tabular-nums max-md:col-start-3 max-md:row-start-4 md:text-right', bad && cat === 'check' && 'text-error')}>{d.rows != null && (cat === 'check' ? TXT.badRows(fmtNum(d.rows)) : `${fmtNum(d.rows)} ${TXT.rowsUnit}`)}</span>
                 <span className={cn('inline-flex items-center gap-1.5 text-caption max-md:col-start-4 max-md:row-start-1', bad ? 'font-semibold text-error' : status === 'waiting' ? 'text-warning' : status === 'ok' ? 'text-success' : 'text-t2')}>
-                  <StatusIcon status={status} className="size-3.5" />{STATUS_LABEL[status]}
+                  <StatusIcon status={status} className="size-3.5" />{stateOf(d)}
                 </span>
               </button>
             </li>
           )
         })}
       </ol>
+      {children}
     </div>
   )
 }

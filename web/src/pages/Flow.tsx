@@ -1,13 +1,16 @@
 import '@xyflow/react/dist/style.css'
 import { Background, BackgroundVariant, MiniMap, Panel, ReactFlow, useReactFlow, type Node, type NodeMouseHandler, type ReactFlowInstance, type Viewport } from '@xyflow/react'
-import { Braces, CheckCircle2, CircleAlert, ListOrdered, Lock, MessageSquareText, Play, Workflow, X } from 'lucide-react'
+import { Braces, CheckCircle2, CircleAlert, ListOrdered, Lock, MessageSquareText, Play, Plus, Workflow, X } from 'lucide-react'
 import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { cn } from '@/utils'
 import { confirm } from '@/confirm'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Tip } from '@/components/tip'
-import { api } from '../api'
+import { ApiError, api } from '../api'
+import { addOutput, addSource, addStep, applyPatch, duplicateStep, readersOf, removeOutput, removeSource, removeStep, stepOf, type SpecShape } from '../draft'
+import { operation } from '../operations'
+import { words } from '../plainSpec'
 import { countDecisions, go, runBlockers, type JobCtx } from '../route'
 import { buildSuggestionPatch, describeNotice, suggestionLabel } from '../runModel'
 import { clearSuggestion, peekSuggestion } from '../suggest'
@@ -17,23 +20,28 @@ import { lodZoom, useLite, virtualizeAbove } from '../deviceTuning'
 import { toast, toastError, useAsync, useKey, useNarrow, useRun } from '../lib'
 import { layout } from '../flowLayout'
 import { ErrorBox, Loading } from '../ui'
-import { FlowNode, type FlowNodeDensity, type FlowNodeStatus, type FlowNodeType } from '../components/FlowNode'
+import { FlowActions, FlowNode, type FlowNodeDensity, type FlowNodeStatus, type FlowNodeType } from '../components/FlowNode'
 import { FlowEdge } from '../components/FlowEdge'
 import { SideBar } from '../components/SideBar'
 import { Inspector, type InspectorTab } from '../components/inspector/Inspector'
-import type { Step } from '../components/NodeForm'
 import { CanvasBar } from '../components/flow/CanvasBar'
 import { DataDock, type Validation } from '../components/flow/DataDock'
+import { DraftBar } from '../components/flow/DraftBar'
 import { EmptyPipeline } from '../components/flow/EmptyPipeline'
 import { NodeSearch } from '../components/flow/NodeSearch'
+import { OperationPicker, type PickAt } from '../components/flow/OperationPicker'
 import { RunRequestBanner } from '../components/flow/RunRequestBanner'
+import { SourcePicker } from '../components/flow/SourcePicker'
 import { StepList } from '../components/flow/StepList'
 import { FIT_ALL, boxOfNode, openingView, panInto } from '../components/flow/fitView'
 import { useCanvasGraph, type PlacedNode } from '../components/flow/useCanvasGraph'
+import { useDraftCanvas } from '../components/flow/useDraftCanvas'
 import { TopActions } from '../components/shell/slot'
 
 const Copilot = lazy(() => import('../components/copilot/Copilot').then((m) => ({ default: m.Copilot })))
 const JsonEditor = lazy(() => import('../components/flow/JsonEditor').then((m) => ({ default: m.JsonEditor })))
+const StepEditor = lazy(() => import('../components/flow/StepEditor'))
+const OutputEditor = lazy(() => import('../components/flow/StepEditor').then((m) => ({ default: m.OutputEditor })))
 const nodeTypes = { flow: FlowNode }
 const edgeTypes = { labeled: FlowEdge }
 /** The minimap answers one question: where is the problem. */
@@ -42,14 +50,11 @@ const minimapColor = (n: Node) => {
   return s === 'failed' ? 'var(--state-failed)' : s === 'waiting' ? 'var(--state-waiting)' : 'var(--edge)'
 }
 
-type SpecShape = { steps?: Step[]; sources?: Record<string, Record<string, unknown>>; outputs?: Record<string, Record<string, unknown>> }
-
 export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const loadGate = allGates.find((g) => g.checkpoint === 'before_load')
   const data = useAsync(async () => {
-    const [graph, run, spec, nodes] = await Promise.all([api.flow(job.id), api.lastRun(job.id), api.spec(job.id), api.nodes()])
-    const parsed = spec.text ? (JSON.parse(spec.text) as SpecShape) : {}
-    return { graph, report: run.report, steps: parsed.steps ?? [], spec: parsed, catalog: nodes }
+    const [graph, run, spec] = await Promise.all([api.flow(job.id), api.lastRun(job.id), api.spec(job.id)])
+    return { graph, report: run.report, version: spec.version, spec: spec.text ? (JSON.parse(spec.text) as SpecShape) : {} }
   }, [job.id, job.spec_version, job.runs.length])
   const [sug, setSug] = useState(() => peekSuggestion(job.id))
   useEffect(() => { clearSuggestion() }, [])
@@ -59,34 +64,12 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const [panel, setPanel] = useState(() => !!sug)
   const [tab, setTab] = useState<InspectorTab>('detail')
   const [ctxCleared, setCtxCleared] = useState(false)
-  const formDirty = useRef(false)
-  const selectedNow = useRef(selected)
-  useEffect(() => { selectedNow.current = selected }, [selected])
-  const onDirtyChange = useCallback((d: boolean) => { formDirty.current = d }, [])
-  /** Resolves false when the user keeps unsaved edits (selection unchanged). */
-  const setSelected = useCallback(async (id: string | null): Promise<boolean> => {
-    if (id === selectedNow.current) return true
-    if (formDirty.current && !(await confirm({
-      title: 'Buang perubahan konfigurasi?',
-      description: 'Konfigurasi node ini punya perubahan yang belum disimpan sebagai versi baru.',
-      confirmLabel: 'Buang perubahan', tone: 'danger',
-    }))) return false
-    formDirty.current = false
-    selectedNow.current = id
-    setSelectedRaw(id); setCtxCleared(false)
-    return true
-  }, [])
-  const pickNode = useCallback(async (id: string) => {
-    const ok = await setSelected(id)
-    if (ok) { setTab('detail'); setPanel(true) }
-    return ok
-  }, [setSelected])
-  const onNode: NodeMouseHandler = useCallback((_, n) => { void pickNode(n.id) }, [pickNode])
+  const setSelected = useCallback((id: string | null) => { setSelectedRaw(id); setCtxCleared(false) }, [])
+  const pickNode = useCallback((id: string) => { setSelected(id); setTab('detail'); setPanel(true) }, [setSelected])
+  const onNode: NodeMouseHandler = useCallback((_, n) => pickNode(n.id), [pickNode])
   /** Leaves the node. The panel stays only when it is showing the co-pilot. */
-  const deselect = useCallback(async () => {
-    if (await setSelected(null)) setPanel((open) => open && tab === 'copilot')
-  }, [setSelected, tab])
-  const closePanel = useCallback(async () => { if (await setSelected(null)) setPanel(false) }, [setSelected])
+  const deselect = useCallback(() => { setSelected(null); setPanel((open) => open && tab === 'copilot') }, [setSelected, tab])
+  const closePanel = useCallback(() => { setSelected(null); setPanel(false) }, [setSelected])
   const openCopilot = useCallback(() => { setTab('copilot'); setPanel(true) }, [])
 
   const narrow = useNarrow()
@@ -104,10 +87,89 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const [editing, setEditing] = useState(false)
   const [validation, setValidation] = useState<Validation>(null)
 
+  /* ---------- the draft ---------- */
+  const [pickAt, setPickAt] = useState<PickAt | null>(null)
+  const canvasDraft = useDraftCanvas(job.id, data.data, !!pickAt || /^(step|out):/.test(selected ?? ''))
+  const { draft, spec, drafting, graph, report, problems } = canvasDraft
+  const [saving, setSaving] = useState(false)
+  const addAfter = (node: string, between: boolean) => {
+    const from = pickAt?.table
+    setPickAt(null)
+    if (!spec || !from) return
+    if (node === 'output') {
+      const made = addOutput(spec, from)
+      draft.set(made.spec); pickNode(`out:${made.name}`)
+      return
+    }
+    const op = operation(node)!
+    const made = addStep(spec, from, node, op.suffix, op.start?.(canvasDraft.columns[from] ?? []) ?? {}, between)
+    draft.set(made.spec); pickNode(`step:${made.id}`)
+  }
+  const addFrom = (name: string, source: Record<string, unknown>) => {
+    const made = addSource(spec ?? {}, name, source)
+    draft.set(made.spec); pickNode(`src:${made.name}`)
+  }
+  const duplicate = (id: string) => {
+    if (!spec) return
+    const made = duplicateStep(spec, id.replace(/^step:/, ''))
+    draft.set(made.spec); pickNode(`step:${made.id}`)
+  }
+  const remove = (id: string) => {
+    const [, kind, name] = /^(step|out|src):(.+)$/.exec(id) ?? []
+    if (!spec || !kind) return
+    let also = ''
+    if (kind === 'step') {
+      const gone = removeStep(spec, name, canvasDraft.columns)
+      if (gone.dropped.length) also = ` Pemeriksaan ${words(gone.dropped)} ikut dihapus.`
+      draft.set(gone.spec)
+    } else if (kind === 'out') draft.set(removeOutput(spec, name))
+    else {
+      const readers = readersOf(spec, name)
+      if (readers.length) { toast(`${name} masih dipakai ${words(readers, 3)}`, { error: true }); return }
+      draft.set(removeSource(spec, name))
+    }
+    deselect()
+    toast(`${name} dihapus.${also} Ctrl+Z untuk mengurungkan.`)
+  }
+  // The nodes keep the same functions while the draft changes, so an edit does not redraw all of them.
+  const now = useRef({ duplicate, remove })
+  useEffect(() => { now.current = { duplicate, remove } })
+  const nodeActions = useMemo(() => ({
+    add: (table: string, el: Element) => setPickAt({ table, el }), duplicate: (id: string) => now.current.duplicate(id), remove: (id: string) => now.current.remove(id),
+  }), [])
+  useKey('delete', useCallback(() => { if (selected) now.current.remove(selected) }, [selected]), !!selected && !editing)
+  const saveDraft = async () => {
+    const version = data.data!.version
+    if (draft.stale && !(await confirm({
+      title: `Simpan draf di atas v${version}?`,
+      description: `v${version} disimpan sejak draf ini dimulai dari v${draft.base}. Draf ini tidak berisi perubahan di v${version}. v${version} tetap ada di riwayat.`,
+      confirmLabel: `Simpan sebagai v${version + 1}`, tone: 'warning',
+    }))) return
+    setSaving(true)
+    try {
+      const r = await api.saveSpec(job.id, JSON.stringify(spec), canvasDraft.note(), version)
+      draft.settle()
+      toast(`Tersimpan sebagai v${r.version ?? version + 1}`)
+      reload()
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 409)) { toastError(e); return }
+      toast('Ada versi lain yang baru disimpan. Periksa dulu, lalu simpan lagi.', { error: true })
+      reload()
+    } finally { setSaving(false) }
+  }
+  const discardDraft = async () => {
+    if (await confirm({ title: 'Buang draf ini?', description: `${canvasDraft.summary}. Pipeline kembali ke versi yang tersimpan.`, confirmLabel: 'Buang draf', tone: 'danger' })) { draft.discard(); deselect() }
+  }
+  const showProblem = () => {
+    const [id, p] = [...problems][0]
+    if (graph?.nodes.some((n) => n.id === id)) pickNode(id)
+    else toast(p.detail ?? p.text, { error: true, ms: 8000 })
+  }
+
   /* ---------- canvas ---------- */
   const laid = useMemo(
-    () => (data.data ? layout(data.data.graph, data.data.report, !!loadGate?.blocking, density, { loads: job.loads, running: job.running }) : { nodes: [], edges: [] }),
-    [data.data, loadGate?.blocking, density, job.loads, job.running],
+    () => (graph ? layout(graph, report, !!loadGate?.blocking, density, { loads: job.loads, running: job.running, draft: canvasDraft.look }) : { nodes: [], edges: [] }),
+    [graph, report, loadGate?.blocking, density, job.loads, job.running, canvasDraft.look],
   )
   const lite = useLite()
   const { nodes, edges, onNodesChange, resetPositions, isMoved } = useCanvasGraph(job.id, laid, selected, lite)
@@ -139,41 +201,33 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
 
   const validate = useCallback(async () => {
     try {
-      const r = await api.validate(job.id)
+      const r = await api.validate(job.id, drafting ? JSON.stringify(spec) : undefined)
       setValidation(r)
       toast(r.ok ? 'validasi lolos' : 'validasi menemukan masalah')
     } catch (e) { toastError(e) }
-  }, [job.id])
-  useKey('v', validate, !!job.spec_version && !editing)
+  }, [job.id, drafting, spec])
+  useKey('v', validate, (!!job.spec_version || drafting) && !editing)
 
   /* ---------- what is selected ---------- */
   // The canvas highlight uses `selected` (first frame); the panels follow in an interruptible render.
   const inspected = useDeferredValue(selected)
-  const idx = useMemo(() => {
-    const d = data.data
-    if (!d) return null
-    return {
-      graph: new Map(d.graph.nodes.map((n) => [n.id, n])),
-      step: new Map(d.steps.map((st) => [`step:${st.id}`, st])),
-      catalog: new Map(d.catalog.map((c) => [c.name, c])),
-      view: new Map(laid.nodes.map((n) => [n.id, n])),
-    }
-  }, [data.data, laid.nodes])
+  const idx = useMemo(() => (graph ? { graph: new Map(graph.nodes.map((n) => [n.id, n])), view: new Map(laid.nodes.map((n) => [n.id, n])) } : null), [graph, laid.nodes])
   const selNode = inspected ? idx?.graph.get(inspected) : undefined
   const selView = inspected ? idx?.view.get(inspected) : undefined
-  const selStep = inspected ? idx?.step.get(inspected) : undefined
-  const report = data.data?.report ?? null
+  const selStep = spec && selNode?.zone === 'transform' ? stepOf(spec, selNode.label) : undefined
   const checksOn = useMemo(() => {
-    const d = data.data
-    if (!selNode || !d?.report) return []
-    const names = new Set(d.graph.nodes.filter((n) => n.kind === 'check' && n.data.table === selNode.label).map((n) => n.label))
-    return d.report.checks.filter((c) => names.has(c.name))
-  }, [data.data, selNode])
+    if (!selNode || !report || !graph) return []
+    const names = new Set(graph.nodes.filter((n) => n.kind === 'check' && n.data.table === selNode.label).map((n) => n.label))
+    return report.checks.filter((c) => names.has(c.name))
+  }, [graph, report, selNode])
+  const removable = selNode && (selNode.zone === 'transform' || selNode.zone === 'output' || (selNode.zone === 'ingest' && !!spec && !readersOf(spec, selNode.label).length))
+  const editorProps = selNode && spec ? { jobId: job.id, spec, columns: canvasDraft.columns, problem: problems.get(selNode.id), set: draft.set, onRenamed: setSelected } : undefined
 
+  const draftSet = draft.set
   const suggestionView = useMemo(() => {
-    if (!sug?.notice || !data.data || inspected !== sug.nodeId) return undefined
+    if (!sug?.notice || !spec || inspected !== sug.nodeId) return undefined
     const notice = sug.notice
-    const built = buildSuggestionPatch(data.data.spec, notice)
+    const built = buildSuggestionPatch(spec, notice)
     const d = describeNotice(notice)
     return {
       title: d.title,
@@ -183,6 +237,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
       error: 'error' in built ? built.error : undefined,
       onApply: async () => {
         if (!('patch' in built)) return built.error
+        if (drafting) { draftSet(applyPatch(spec, built.patch)); setSug(null); return null }
         try {
           const r = await api.patchSpec(job.id, built.patch, built.note)
           toast(String(r.text ?? 'tersimpan').split('\n')[0])
@@ -193,15 +248,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
       },
       onDismiss: () => setSug(null),
     }
-  }, [sug, data.data, inspected, job.id, reload])
-  const onSave = useCallback(async (st: Step, note: string) => {
-    try {
-      const r = await api.patchSpec(job.id, { steps: [st] }, note)
-      toast(String(r.text ?? 'tersimpan').split('\n')[0])
-      reload()
-      return null
-    } catch (e) { return (e as Error).message }
-  }, [job.id, reload])
+  }, [sug, spec, drafting, draftSet, inspected, job.id, reload])
 
   const gateKey = runBlockers(allGates).map((g) => g.checkpoint).join('\n')
   const gates = useMemo(() => (gateKey ? gateKey.split('\n') : []), [gateKey])
@@ -215,14 +262,14 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   )
   useEffect(() => { setCopilotSelection(copilotSel); return () => setCopilotSelection(null) }, [copilotSel])
   const clearNode = useCallback(() => setCtxCleared(true), [])
-  const selectFromCopilot = useCallback((id: string) => { void pickNode(id) }, [pickNode])
   const askAboutNode = useCallback(() => {
     if (selNode) setSeed((x) => ({ text: `Tentang node "${selNode.label}": `, n: (x?.n ?? 0) + 1 }))
     openCopilot()
   }, [selNode, openCopilot])
+  const lastReport = data.data?.report ?? null
   const copilot = useMemo(() => (
-    <Suspense fallback={<Loading />}><Copilot ctx={copilotCtx} seed={seed} report={report} onClearNode={clearNode} onSelectNode={selectFromCopilot} /></Suspense>
-  ), [copilotCtx, seed, report, clearNode, selectFromCopilot])
+    <Suspense fallback={<Loading />}><Copilot ctx={copilotCtx} seed={seed} report={lastReport} onClearNode={clearNode} onSelectNode={pickNode} /></Suspense>
+  ), [copilotCtx, seed, lastReport, clearNode, pickNode])
 
   const hasNodes = laid.nodes.length > 0
   const copilotOpen = panel && tab === 'copilot'
@@ -249,7 +296,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
         </Tip>
       )}
       <Tip content={<>Periksa spec terhadap file tanpa menjalankan <Kbd>V</Kbd></>}>
-        <Button variant="ghost" size="md" className="text-t2" onClick={validate} disabled={!job.spec_version}><CheckCircle2 /><span className="max-xl:sr-only">Validasi</span></Button>
+        <Button variant="ghost" size="md" className="text-t2" onClick={validate} disabled={!job.spec_version && !drafting}><CheckCircle2 /><span className="max-xl:sr-only">Validasi</span></Button>
       </Tip>
       <Tip content="Edit spec sebagai JSON">
         <Button variant="ghost" size="md" className="text-t2" onClick={() => setEditing(true)}><Braces /><span className="max-xl:sr-only">Edit JSON</span></Button>
@@ -268,13 +315,20 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
       <div className="flex min-h-0 min-w-0 flex-1 items-stretch">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {job.run_requests.length > 0 && <RunRequestBanner job={job} reload={reload} blockers={gates} />}
+          {(draft.active || draft.canRedo) && data.data && (
+            <DraftBar active={draft.active} summary={canvasDraft.summary} next={data.data.version + 1} problems={problems.size} checking={!canvasDraft.checked} busy={saving} stale={draft.stale ? data.data.version : undefined}
+              canUndo={draft.canUndo} canRedo={draft.canRedo} onUndo={draft.undo} onRedo={draft.redo} onProblem={showProblem} onDiscard={discardDraft} onSave={saveDraft} />
+          )}
           <div ref={canvas} className={cn('flow-wrap', lod && 'lod')} style={lod ? { '--lod-font': `${lodFont}px` } as CSSProperties : undefined}>
             {data.loading && !data.data ? <Loading /> : data.error ? <ErrorBox error={data.error} onRetry={data.reload} />
               : !hasNodes ? (
-                <EmptyPipeline files={job.files.length} onUpload={() => go(job.id, 'discovery')} onCopilot={openCopilot} onJson={() => setEditing(true)} />
+                <EmptyPipeline job={job} onSource={addFrom} onUpload={() => go(job.id, 'discovery')} onCopilot={openCopilot} onJson={() => setEditing(true)} />
               ) : view === 'list' ? (
-                <StepList nodes={laid.nodes} edges={laid.edges} selected={selected} onPick={pickNode} />
+                <StepList nodes={laid.nodes} edges={laid.edges} selected={selected} onPick={pickNode}>
+                  <SourcePicker job={job} onAdd={addFrom}><Button variant="ghost" size="md" className="mt-2 text-t2"><Plus />Tambah sumber</Button></SourcePicker>
+                </StepList>
               ) : (
+                <FlowActions value={nodeActions}>
                 <ReactFlow
                   nodes={nodes}
                   edges={edges}
@@ -286,14 +340,18 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                   onNodesChange={onNodesChange}
                   onViewportChange={onViewportChange}
                   nodesConnectable={false}
+                  deleteKeyCode={null}
                   nodesDraggable
                   minZoom={0.2}
                   maxZoom={2}
                   onlyRenderVisibleElements={laid.nodes.length > virtualizeAbove(lite)}
                 >
-                  <Framing nodes={laid.nodes} density={density} selected={selected} panel={panel} canvas={canvas} openAt={openAt} framed={framed} />
+                  <Framing nodes={laid.nodes} density={density} selected={selected} panel={panel} canvas={canvas} openAt={openAt} framed={framed} still={drafting} />
                   <CanvasKeys />
-                  <Panel position="top-left" className="!z-20 !m-3"><NodeSearch nodes={laid.nodes} onPick={pickNode} /></Panel>
+                  <Panel position="top-left" className="!z-20 !m-3 flex items-start gap-1.5">
+                    <NodeSearch nodes={laid.nodes} onPick={pickNode} />
+                    <SourcePicker job={job} onAdd={addFrom}><Button variant="outline" size="md" className="bg-surface text-t2"><Plus />Sumber</Button></SourcePicker>
+                  </Panel>
                   <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--grid-dot)" />
                   {minimap && !lite && (
                     <MiniMap position="bottom-right" className="!m-3" pannable zoomable maskColor="color-mix(in srgb, var(--canvas-deep) 70%, transparent)" nodeColor={minimapColor} nodeBorderRadius={12} />
@@ -302,35 +360,43 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
                     <CanvasBar minimap={minimap} onMinimap={toggleMinimap} dirty={isMoved} onAutoLayout={resetPositions} density={density} onDensity={toggleDensity} />
                   </Panel>
                 </ReactFlow>
+                </FlowActions>
               )}
           </div>
           {hasNodes && (
-            <DataDock jobId={job.id} specVersion={job.spec_version} node={selNode} view={selView} report={report} checksOn={checksOn}
-              validation={validation} summary={summary} history={job.runs} onPick={pickNode} />
+            <DataDock jobId={job.id} specVersion={job.spec_version} node={selNode} view={selView} report={report} lastRun={lastReport} checksOn={checksOn}
+              validation={validation} summary={summary} history={job.runs} onPick={pickNode} preview={canvasDraft.preview} />
           )}
         </div>
         <SideBar id="flow-panel" label="panel samping" ariaLabel="Panel samping" side="right" icon={MessageSquareText} defaultWidth="lg" open={panel} onOpenChange={(o) => { if (!o) void closePanel() }}>
           {({ close }) => (
             <Inspector
-              onDirtyChange={onDirtyChange}
               tab={tab}
               onTab={setTab}
               extra={<Button variant="ghost" size="icon-sm" className="text-t3" aria-label="Tutup panel samping" onClick={close}><X /></Button>}
               node={selNode}
               view={selView}
               report={report}
-              step={selStep}
-              info={selStep ? idx?.catalog.get(selStep.node) : undefined}
+              editor={editorProps && (selStep || (selNode?.zone === 'output' && spec?.outputs?.[selNode.label])) ? (
+                <Suspense fallback={<Loading />}>
+                  {selStep ? <StepEditor key={selNode!.id} step={selStep} {...editorProps} /> : <OutputEditor key={selNode!.id} name={selNode!.label} {...editorProps} />}
+                </Suspense>
+              ) : undefined}
+              actions={{
+                add: selNode && ['transform', 'ingest'].includes(selNode.zone) ? (el) => setPickAt({ table: selNode.label, el }) : undefined,
+                duplicate: selStep && (() => duplicate(selNode!.id)),
+                remove: removable ? () => remove(selNode.id) : undefined,
+              }}
               requests={job.run_requests.length}
               onAskCopilot={askAboutNode}
               copilot={copilot}
               suggestion={suggestionView}
-              onSave={onSave}
             />
           )}
         </SideBar>
       </div>
-      {editing && <Suspense fallback={null}><JsonEditor job={job} onClose={(saved) => { setEditing(false); if (saved) reload() }} /></Suspense>}
+      <OperationPicker at={pickAt} readers={pickAt && spec ? readersOf(spec, pickAt.table) : []} onPick={addAfter} onClose={() => setPickAt(null)} />
+      {editing && <Suspense fallback={null}><JsonEditor job={job} draft={drafting ? JSON.stringify(spec, null, 2) : undefined} onClose={(saved) => { setEditing(false); if (saved) { draft.settle(); reload() } }} /></Suspense>}
     </>
   )
 }
@@ -377,9 +443,11 @@ function CanvasKeys() {
  * user had not moved the view. A view the user chose is left alone, apart from the smallest pan that
  * keeps the selected node visible.
  */
-function Framing({ nodes, density, selected, panel, canvas, openAt, framed }: {
+function Framing({ nodes, density, selected, panel, canvas, openAt, framed, still }: {
   nodes: FlowNodeType[]; density: FlowNodeDensity; selected: string | null; panel: boolean
   canvas: RefObject<HTMLDivElement | null>; openAt: RefObject<string | undefined>; framed: RefObject<Viewport | null>
+  /** While the pipeline is being edited the view stays where it is. */
+  still: boolean
 }) {
   const rf = useReactFlow<PlacedNode>()
   const size = useCallback(() => ({ w: canvas.current?.clientWidth ?? 0, h: canvas.current?.clientHeight ?? 0 }), [canvas])
@@ -388,9 +456,10 @@ function Framing({ nodes, density, selected, panel, canvas, openAt, framed }: {
   useEffect(() => {
     if (drawn.current === shape) return
     drawn.current = shape
+    if (still) return
     const v = openingView(nodes, size(), openAt.current)
     if (v) { framed.current = v; void rf.setViewport(v, { duration: 200 }) }
-  }, [shape, nodes, rf, size, openAt, framed])
+  }, [shape, nodes, rf, size, openAt, framed, still])
   const lastPanel = useRef(panel)
   useEffect(() => {
     const t = window.setTimeout(() => {
