@@ -157,7 +157,7 @@ test('first-time user: create project, explore data, build a pipeline, get block
     await page.goto('/')
     const row = page.getByRole('row').filter({ hasText: id })
     await expect(row.getByText('Berhasil', { exact: true })).toBeVisible()
-    await expect(row.getByText('v2')).toBeVisible()
+    await expect(row.getByText(/^v2 · /)).toBeVisible()
     await row.getByRole('link').first().click()
     await expect(page.getByText('Eksekusi terakhir v2: Berhasil')).toBeVisible()
   })

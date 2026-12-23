@@ -48,7 +48,7 @@ test('mobile: projects list and settings fit the viewport', async ({ page, reque
   await approveBlocking(request, id)
   await runAndWait(request, id)
   await page.goto('/')
-  await expect(page.getByRole('list', { name: 'Daftar proyek' })).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Daftar proyek' })).toBeVisible()
   await fits(page)
   await page.goto('/#/settings')
   await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()

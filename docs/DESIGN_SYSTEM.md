@@ -116,6 +116,7 @@ Kirim        | Alur: data panel under the canvas
 | Shell (`components/shell`) | Rail, PageRow (phones), TopLine, ProjectSwitcher, TopActions |
 | Alur | `FlowNode/`, `FlowEdge`, `flow/DataDock`, `flow/CanvasBar`, `flow/NodeSearch`, `flow/StepList`, `flow/EmptyPipeline`, `flow/useCanvasGraph`, `flow/fitView`, `inspector/Inspector`, `flow/JsonEditor` |
 | Eksekusi | `runs/RunLedger` (model: `runLedger.ts`), `runs/NoticePanel`, `runs/RunLog`, comparison in `pages/Runs.tsx` |
+| Proyek | `pages/Projects.tsx` |
 | Data | `discovery/DataGrid` (`dense` for low panels), `discovery/Quality`, `ProfileTable`, `discovery/MapView`, `discovery/Files` |
 | Output | `load/OutputsPanel`, `load/LoadPanel`, `load/MlPanel` |
 
@@ -134,6 +135,7 @@ Pills (`Badge`) are for status only; versions, hashes, dates and sizes are plain
 | Loading | `role=status`, stable dimensions; refreshes keep old content |
 | Empty | what the section is, why it is empty, one next action |
 | Error | `ErrorBox` with message and "Coba lagi" |
+| Co-pilot stopped | "LLM gagal dipanggil" only when the call failed; otherwise "Belum selesai" with the reason |
 
 Status words: **Berhasil**, **Berhasil sebagian**, **Gagal**, **Dilewati**, **Menunggu persetujuan**,
 **Belum dijalankan**.
@@ -171,7 +173,14 @@ for added. Checks are written under their table. A failed run lists the step it 
 never ran. Older runs use the same ledger from what the history kept. Columns drop by the width of the
 table's container, not the window.
 
-## 10. Interaction and keyboard
+## 10. The index (Proyek)
+
+The home page answers one question first: what needs me? Every project appears once, under **Perlu
+Anda**, **Beres** or **Belum dijalankan**. A row shows the actual files in and outputs written, not
+counts of them. Each need (a failed run, a failed check, a waiting decision) is a line under the
+project with a link to the page where it is dealt with. There are no metric tiles.
+
+## 11. Interaction and keyboard
 
 | Key | Action | Scope |
 |---|---|---|
@@ -185,7 +194,7 @@ table's container, not the window.
 Single-key shortcuts never fire while typing, with modifiers, or inside dialogs (`useKey`). Dirty forms
 (node configuration, JSON editor, Pengetahuan) ask before being discarded.
 
-## 11. Accessibility
+## 12. Accessibility
 
 Target WCAG 2.2 AA: landmarks, named controls, labelled fields, visible focus, `aria-current` for
 navigation, live regions, a list alternative to the canvas (**Daftar langkah**), reduced motion.
@@ -193,7 +202,7 @@ navigation, live regions, a list alternative to the canvas (**Daftar langkah**),
 and includes a self-test. Automated checks do not prove compliance; manual screen-reader passes are
 still needed.
 
-## 12. Responsive
+## 13. Responsive
 
 | Width | Behaviour |
 |---|---|

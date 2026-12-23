@@ -462,8 +462,8 @@ test('juggling projects: two projects stay separate, links survive reload and ba
     await expect(page).toHaveURL(new RegExp(`#/${a}/discovery$`))
     await expect(page.getByRole('button', { name: /a\.csv/ })).toBeVisible()
     await page.goto('/')
-    await expect(page.getByRole('row').filter({ hasText: a }).getByText('F1 a.csv')).toBeVisible()
-    await expect(page.getByRole('row').filter({ hasText: b }).getByText('F1 a.csv')).toHaveCount(0)
+    await expect(page.getByRole('row').filter({ hasText: a }).getByText('a.csv')).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: b }).getByText('a.csv')).toHaveCount(0)
   })
 
   await test.step('peeks at Pengaturan and sees that models never get the run button', async () => {
