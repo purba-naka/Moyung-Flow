@@ -243,6 +243,24 @@ def test_watch_folder_registers_rebinds_and_queues_a_request(make, tmp_path):
     assert j["run_requests"][-1]["by"] == "watch" and j["runs"] == []
 
 
+def test_the_last_event_of_a_run_carries_the_token_the_view_settles_on(make):
+    import time
+
+    c = make()
+    job(c)
+    c.put("/api/jobs/j1/spec", json={"spec_json": json.dumps(SPEC)})
+    assert c.post("/api/jobs/j1/runs").status_code == 202
+    runner = c.app.state.runner
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        events = runner.snapshot_after("j1", -1)[0]
+        if events and events[-1]["kind"] == "job_changed":
+            break
+        time.sleep(0.02)
+    assert [e["kind"] for e in events][-2:] == ["run_finished", "job_changed"]
+    assert events[-1]["vtoken"] == c.get("/api/jobs/j1/view").json()["vtoken"]
+
+
 def test_tool_schemas_are_flat():
     import tempfile
 

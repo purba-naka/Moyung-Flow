@@ -53,6 +53,25 @@ def test_events_record_start_and_finish_with_on_done():
     assert done == [{"ok": True, "text": "t" * 5000}]
 
 
+def test_on_released_runs_after_the_job_is_free_even_when_on_done_raises(monkeypatch):
+    monkeypatch.setattr(threading, "excepthook", lambda args: None)
+    seen = []
+    r = Runner(FakeWs(lambda: {"ok": True}))
+
+    def on_done(_):
+        seen.append(("done", r.busy("a")))
+        raise RuntimeError("meta gone")
+
+    r.start(
+        "a",
+        "me",
+        on_done=on_done,
+        on_released=lambda: seen.append(("free", r.busy("a"))),
+        wait=True,
+    )
+    assert seen == [("done", True), ("free", False)]
+
+
 def test_a_refused_run_reports_its_error_text():
     r = Runner(FakeWs(lambda: {"error": "needs approval"}))
     r.start("a", "me", wait=True)

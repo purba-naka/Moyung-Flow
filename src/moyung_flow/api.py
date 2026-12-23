@@ -792,9 +792,13 @@ def create_app(
             if recovered:
                 telemetry.REG.inc("mf_run_recoveries_total")
             changed(job_id)
+
+        def settled() -> None:
+            """Sent after the job is free: the view token includes "a run is going", so an earlier
+            event would carry a token no later view has, and could be answered with a stale view."""
             runner.emit(job_id, "job_changed", changed=["job", "gates"])
 
-        if not runner.start(job_id, _user(), on_done=close):
+        if not runner.start(job_id, _user(), on_done=close, on_released=settled):
             raise HTTPException(409, "a run is already going for this job")
         return {"started": True, "by": _user()}
 
