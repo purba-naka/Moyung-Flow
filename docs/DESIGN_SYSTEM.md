@@ -194,7 +194,8 @@ Status words: **Berhasil**, **Berhasil sebagian**, **Gagal**, **Dilewati**, **Me
   hidden.
 * A join or union claims no row change: its reported rows in are the *sum* of its inputs.
 * The canvas opens at 85% or more, so text stays readable; long pipelines run off the edge. "Muat
-  semua" shows everything. Below 70% only names remain, enlarged as the zoom drops.
+  semua" shows everything. Zoomed out, a node is never an empty box: below 80% names grow and all else
+  stays; below 45% (55% in light mode) the columns give way to a large name and row count.
 * The user's view is left alone, apart from the smallest pan that keeps the selected node visible.
 
 **Data panel.** Follows the selection: rows, columns, statistics. Rows of sources and steps are

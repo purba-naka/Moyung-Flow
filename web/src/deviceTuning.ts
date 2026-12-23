@@ -11,8 +11,8 @@ export const useLiteSetting = () => useSyncExternalStore(
   readLiteSetting,
 )
 
-/** Zoom below which nodes are simplified, and the node count above which only visible elements render. */
-export const lodZoom = (lite: boolean) => (lite ? 0.8 : 0.7)
+/** Zoom below which the columns on a node are too small to be worth drawing, and the node count above which only visible elements render. */
+export const lodZoom = (lite: boolean) => (lite ? 0.55 : 0.45)
 export const virtualizeAbove = (lite: boolean) => (lite ? 60 : 150)
 
 export const useLite = () => useSyncExternalStore(

@@ -44,6 +44,8 @@ const StepEditor = lazy(() => import('../components/flow/StepEditor'))
 const OutputEditor = lazy(() => import('../components/flow/StepEditor').then((m) => ({ default: m.OutputEditor })))
 const nodeTypes = { flow: FlowNode }
 const edgeTypes = { labeled: FlowEdge }
+/** Zoom below which names are drawn larger, with everything else on the node still there. */
+const MID_ZOOM = 0.8
 /** The minimap answers one question: where is the problem. */
 const minimapColor = (n: Node) => {
   const s = (n.data as { status?: FlowNodeStatus }).status
@@ -175,13 +177,13 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
   const { nodes, edges, onNodesChange, resetPositions, isMoved } = useCanvasGraph(job.id, laid, selected, lite)
   const canvas = useRef<HTMLDivElement>(null)
   const [minimap, setMinimap] = useState(false)
-  const [lod, setLod] = useState(false)
-  const [lodFont, setLodFont] = useState(20)
+  const [far, setFar] = useState<'' | 'mid' | 'lod'>('')
+  const [lodFont, setLodFont] = useState(24)
   const onViewportChange = useCallback((vp: Viewport) => {
     const l = vp.zoom < lodZoom(lite)
-    setLod(l)
+    setFar(l ? 'lod' : vp.zoom < MID_ZOOM ? 'mid' : '')
     // Names keep about 11px on screen while zooming out, in steps so a pinch does not restyle every frame.
-    if (l) setLodFont(Math.min(40, Math.max(20, Math.ceil(11 / vp.zoom / 4) * 4)))
+    if (l) setLodFont(Math.min(36, Math.max(24, Math.ceil(11 / vp.zoom / 4) * 4)))
   }, [lite])
   const toggleMinimap = useCallback(() => setMinimap((m) => !m), [])
   const toggleDensity = useCallback(() => { setDensity((d) => (d === 'compact' ? 'detailed' : 'compact')); resetPositions() }, [resetPositions])
@@ -319,7 +321,7 @@ export function FlowPage({ job, gates: allGates, reload }: JobCtx) {
             <DraftBar active={draft.active} summary={canvasDraft.summary} next={data.data.version + 1} problems={problems.size} checking={!canvasDraft.checked} busy={saving} stale={draft.stale ? data.data.version : undefined}
               canUndo={draft.canUndo} canRedo={draft.canRedo} onUndo={draft.undo} onRedo={draft.redo} onProblem={showProblem} onDiscard={discardDraft} onSave={saveDraft} />
           )}
-          <div ref={canvas} className={cn('flow-wrap', lod && 'lod')} style={lod ? { '--lod-font': `${lodFont}px` } as CSSProperties : undefined}>
+          <div ref={canvas} className={cn('flow-wrap', far)} style={far === 'lod' ? { '--lod-font': `${lodFont}px` } as CSSProperties : undefined}>
             {data.loading && !data.data ? <Loading /> : data.error ? <ErrorBox error={data.error} onRetry={data.reload} />
               : !hasNodes ? (
                 <EmptyPipeline job={job} onSource={addFrom} onUpload={() => go(job.id, 'discovery')} onCopilot={openCopilot} onJson={() => setEditing(true)} />

@@ -80,7 +80,8 @@ test('kanvas: lineage, panel data dengan baris asli, kepadatan, zoom semantik, l
   await page.locator('.react-flow__pane').hover()
   for (let i = 0; i < 5; i++) { await page.getByRole('button', { name: 'Perkecil' }).click(); await page.waitForTimeout(250) }
   await expect(page.locator('.flow-wrap.lod')).toHaveCount(1)
-  await expect(page.locator('.fnode .more').first()).toBeHidden()
+  await expect(page.locator('.fnode .ncol').first()).toBeHidden()
+  await expect(page.locator('.fnode .nrows').first()).toBeVisible()
 
   await page.setViewportSize({ width: 820, height: 700 })
   await page.getByRole('button', { name: 'Muat semua' }).click()

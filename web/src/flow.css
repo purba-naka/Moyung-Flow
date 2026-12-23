@@ -118,13 +118,24 @@
 @media (prefers-reduced-motion: reduce) { .react-flow__edge.animated .react-flow__edge-path, .fnode.st-running .nstatus { animation: none; } }
 .react-flow__minimap { background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-card); overflow: hidden; }
 
-/* ---------- zoomed out: name and state only, large enough to read (class set by the page) ---------- */
-.flow-wrap.lod .fnode .more, .flow-wrap.lod .fnode .op-text, .flow-wrap.lod .fnode .rel, .flow-wrap.lod .fnode .stamp-why, .flow-wrap.lod .fnode .nadd, .flow-wrap.lod .fnode .nacts { visibility: hidden; }
+/* ---------- zoomed out (class set by the page). A node is never an empty box: ----------
+   mid: everything stays, names are larger. lod: columns are too small to read, so the name and the row count take their place. */
+.flow-wrap.mid .fnode.detailed .nhead .nname { font-size: 18px; }
+.flow-wrap.mid .fnode.detailed .nhead { gap: 6px; padding: 0 6px; }
+.flow-wrap.mid .fnode.detailed .tag .nname { font-size: 17px; }
+.flow-wrap:is(.mid, .lod) .fnode.detailed .tag-icon { display: none; }
+.flow-wrap.lod .fnode :is(.ncol, .ntab, .tag .more, .op-text, .rel, .stamp-why, .nadd, .nacts) { visibility: hidden; }
 .flow-wrap.lod .fnode.detailed .nhead { border-bottom-color: transparent; }
-.flow-wrap.lod .fnode.detailed .sheet .nname, .flow-wrap.lod .fnode.detailed .tag .nname { font-size: var(--lod-font, 20px); line-height: 1.1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
-.flow-wrap.lod .fnode.detailed .sheet .nhead, .flow-wrap.lod .fnode.detailed .tag .nhead { height: calc(var(--lod-font, 20px) * 2.4); margin-bottom: calc(30px - var(--lod-font, 20px) * 2.4); align-items: flex-start; padding-top: 5px; }
-.flow-wrap.lod .fnode .tag-icon { display: none; }
-.flow-wrap.lod .fnode .stamp .nname { font-size: min(var(--lod-font, 20px), 24px); line-height: 1; }
+.flow-wrap.lod .fnode.detailed :is(.sheet, .tag) .nname { font-size: var(--lod-font, 24px); line-height: 1.1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.flow-wrap.lod .fnode.detailed :is(.sheet, .tag) .nhead { height: calc(var(--lod-font, 24px) * 2.4); margin-bottom: calc(30px - var(--lod-font, 24px) * 2.4); align-items: flex-start; padding-top: 5px; }
+.flow-wrap.lod .fnode .sheet .nfoot { font-size: 21px; line-height: 1; align-items: flex-end; padding-bottom: 5px; }
+.flow-wrap.lod .fnode .sheet .nfoot > :not(.nrows, .nstate) { display: none; }
+/* Low boxes have room for two lines of name, up to this size, and nothing else. */
+.flow-wrap.lod .fnode .sheet:not(:has(.ncol)) .nfoot { visibility: hidden; }
+.flow-wrap.lod .fnode.detailed .sheet:not(:has(.ncol)) { --lod-font: 23px; }
+.flow-wrap.lod .fnode.detailed .tag { --lod-font: 26px; }
+.flow-wrap.lod .fnode.detailed :is(.tag, .sheet:not(:has(.ncol))) .nhead { padding-top: 2px; }
+.flow-wrap.lod .fnode .stamp .nname { font-size: 24px; line-height: 1; }
 
 /* ---------- category glyph (KindMark) for tables and lists ---------- */
 .kmark { display: inline-grid; place-items: center; flex: none; width: var(--s5); height: var(--s5); color: var(--t2); }
