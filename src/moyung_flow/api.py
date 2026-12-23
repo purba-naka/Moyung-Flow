@@ -32,7 +32,7 @@ from moyung.tools import _ERRORS as MOYUNG_TOOL_ERRORS
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
-from moyung_flow import host, outputs, pools, telemetry
+from moyung_flow import host, outputs, pools, tables, telemetry
 from moyung_flow.agent import NEVER_FOR_MODELS, SUBAGENT_TOOLS, Agent
 from moyung_flow.breaker import Breaker
 from moyung_flow.cache import _stat
@@ -717,6 +717,12 @@ def create_app(
         st = t.job.state
         report = st.last_run.model_dump(mode="json") if st.last_run else None
         return {"report": report, "text": t.last_run().get("text", "")}
+
+    @app.get("/api/jobs/{job_id}/tables/{name}/sample")
+    @pools.heavy
+    def table_sample(job_id: JobId, name: str, n: int = Query(50, ge=1, le=200)) -> dict:
+        """Rows of a source or step of the last run, computed again without touching the job."""
+        return host_call(tables.sample, tools(job_id), job_id, name, n, ws.cache.tables)
 
     # ---- outputs of the last run: read-only views (sample, profile, totals, download) ----
     @app.get("/api/jobs/{job_id}/outputs/{name}/sample")
