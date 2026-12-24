@@ -157,7 +157,7 @@ Kirim        | Alur: the panel under the canvas (Data | Eksekusi | Persetujuan)
 | Eksplorasi | `pages/Discovery.tsx`, `explore/TableExplorer` (shared with Hasil), `explore/SourceGrid`, `explore/ColumnShape`, `explore/ColumnPanel`, `explore/RepairNotice`, `explore/FileDetails` (model: `columnFacts.ts`) |
 | Pengetahuan | `pages/Knowledge.tsx`, `knowledge/Rows`, `knowledge/Questions` |
 | Hasil | `pages/Load.tsx`, `load/OutputCards`, `load/OutputRows`, `load/Held`, `load/Numbers`, `load/SendPanel`, `load/TargetForm`, `load/MlPanel` (models: `sendModel.ts`, `mlColumns.ts`) |
-| Otomasi, Pengaturan | `pages/Automation.tsx` (model: `watchModel.ts`), `pages/Settings.tsx`, `diagnostics/Diagnostics` |
+| Otomasi, Pengaturan | `pages/Automation.tsx` (model: `watchModel.ts`), `pages/Settings.tsx`, `settings/Connections`, `diagnostics/Diagnostics` |
 | Data | `discovery/DataGrid` (`dense` for low panels), `discovery/MapView`, `discovery/Files` |
 
 Labels and status words are centralised in `web/src/labels.ts` and `components/approvals/model.ts`.
@@ -326,10 +326,14 @@ by a check, or not made yet. The chosen one is shown below.
 * **Isi** is the same table as Eksplorasi (`explore/TableExplorer`): verdict, rows, column panel.
 * **Periksa angka** puts the sum of each number column next to its source, and the steps in plain words with the
   rows they removed beside it. A difference is a fact to compare with those steps, not an error.
-* **Kirim ke database** (`load/SendPanel`, `sendModel.ts`). The app cannot reach the database: it writes SQL, the
-  person runs it and records the result. What is in the way comes first, and nothing else until it is solved.
-  Then three steps, one open at a time. The SQL and the address are kept in this browser, because the server
-  does not keep them; opening the page again continues where the work stopped.
+* **Kirim ke database** (`load/SendPanel`, `sendModel.ts`, server: `sending.py`, `warehouse.py`). What is in the way
+  comes first, and nothing else until it is solved. Then the address and one main button, **Kirim sekarang**: only
+  a click sends, never a finished run, a watched folder or the co-pilot. Replacing a table is asked once more with
+  its full address. While it is on its way one line says what is happening; the result is recorded by itself.
+* **SQL by hand** stays for platforms without a login, and as **Buat SQL saja** for the others: three steps, one open
+  at a time. The SQL and the address are kept in this browser, because the server does not keep them; opening the
+  page again continues where the work stopped.
+* A platform never tried with a real account says so next to the button (`proven` in `warehouse.py`).
 * The engine's plan and refusals are English text. `sendModel.ts` and `mlColumns.ts` turn the known sentences into
   Indonesian and show an unknown one as it came, so nothing is hidden when moyung changes.
 * **Siapkan untuk ML** gives each column one advice and its reason, then writes the request for the co-pilot as a
@@ -352,6 +356,8 @@ First whether the folder is really being watched, then every file that was found
   write them and a copy button. A key is named, never shown and never guessed.
 * **Tampilan** is the only part that can be changed here; it works at once, in this browser. The choices are real
   radio buttons.
+* **Database tujuan** (`settings/Connections`): whether each platform has a login, a test that only looks, and for one
+  that is not set up the lines of `.env` still missing. A token is set or not, never shown.
 * Everything else says its value in words, with the exact variable beside it. The backend's names for tools and
   sub-agents are translated; an unknown one shows as it is.
 * Server performance numbers are read only when that part is opened.

@@ -29,7 +29,7 @@ from moyung.pipeline import SpecError, dump_spec, parse_spec
 from moyung.state import Job, JobState
 from moyung.tablefile import TableFileError
 from moyung.tools import _ERRORS as MOYUNG_TOOL_ERRORS
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
 from moyung_flow import (
@@ -43,6 +43,7 @@ from moyung_flow import (
     repair,
     tables,
     telemetry,
+    warehouse,
 )
 from moyung_flow.agent import NEVER_FOR_MODELS, SUBAGENT_TOOLS, Agent
 from moyung_flow.breaker import Breaker
@@ -60,7 +61,9 @@ from moyung_flow.graph import flow_graph
 from moyung_flow.gzip_api import ApiGZip
 from moyung_flow.jsonfast import FastJSONResponse as JSONResponse
 from moyung_flow.runner import Runner
+from moyung_flow.sending import Occupied, Refused, Sender
 from moyung_flow.spa_static import SpaStatic
+from moyung_flow.warehouse import SendError
 from moyung_flow.watch import Watcher, folder_state, scan_once
 from moyung_flow.workspace import (
     TABLE_EXTENSIONS,
@@ -171,6 +174,20 @@ class KnowledgePatch(BaseModel):
     target_schema: dict[str, str] | None = None
 
 
+class WarehouseTestBody(BaseModel):
+    platform: str
+    database: str = ""
+    schema_name: str = Field("", alias="schema")
+    stage: str = ""
+
+    def address(self) -> dict[str, str]:
+        return {"database": self.database, "schema": self.schema_name, "stage": self.stage}
+
+
+class SendBody(WarehouseTestBody):
+    output: str
+
+
 class LoadRecordBody(BaseModel):
     output: str
     status: str
@@ -255,6 +272,7 @@ def create_app(
     quality_loader: bool = False,
     fast_router: bool = False,
     quality_observer: Callable[[str, dict], None] | None = None,
+    warehouse_opener: warehouse.Connect | None = None,
 ) -> FastAPI:
     ws = Workspace(root or os.environ.get("MOYUNG_FLOW_HOME", Path.home() / ".moyung-flow"))
     runner = Runner(ws)
@@ -285,6 +303,14 @@ def create_app(
 
         return locked
 
+    def send_moved(job_id: str) -> None:
+        runner.emit(job_id, "job_changed", changed=["job"])
+
+    def send_settled(job_id: str) -> None:
+        changed(job_id)
+        runner.emit(job_id, "job_changed", changed=["job", "gates"])
+
+    sender = Sender(ws, send_settled, send_moved, warehouse_opener)
     cancels: dict[str, threading.Event] = {}
     breaker = Breaker()
     watcher = Watcher(ws, watch_interval, emit=runner.emit) if watch_interval else None
@@ -306,7 +332,7 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    app.state.ws, app.state.runner = ws, runner
+    app.state.ws, app.state.runner, app.state.sender = ws, runner, sender
 
     @app.exception_handler(WorkspaceBusy)
     async def workspace_busy(_: Request, exc: WorkspaceBusy) -> JSONResponse:
@@ -375,7 +401,12 @@ def create_app(
         """Changes whenever what the job/gates views show changes: the display-cache key
         (state file, uploaded files, generation), flow.json (stat) and whether a run is going."""
         raw = json.dumps(
-            [ws.cache.key(job_id), _stat(ws.job_dir(job_id) / "flow.json"), runner.busy(job_id)],
+            [
+                ws.cache.key(job_id),
+                _stat(ws.job_dir(job_id) / "flow.json"),
+                runner.busy(job_id),
+                sender.now(job_id),
+            ],
             default=str,
         )
         return hashlib.sha1(raw.encode()).hexdigest()[:16]
@@ -426,7 +457,7 @@ def create_app(
             },
             "never_for_models": sorted(
                 NEVER_FOR_MODELS
-                | {"approve", "answer", "add_file", "add_connection", "record_load"}
+                | {"approve", "answer", "add_file", "add_connection", "record_load", "send_load"}
             ),
             "subagents": {k: list(v) for k, v in SUBAGENT_TOOLS.items()},
             "watch_extensions": list(TABLE_EXTENSIONS),
@@ -552,6 +583,7 @@ def create_app(
             "runs": [dump(r) for r in st.runs],
             "run_requests": meta.get("run_requests", []),
             "running": runner.busy(job_id),
+            "sending": sender.now(job_id),
             "watch": meta.get("watch"),
             "loads": [dump(x) for x in st.loads],
             "planned": dump(st.planned) if st.planned else None,
@@ -665,6 +697,38 @@ def create_app(
             if k in ("platform", "output", "database", "schema", "stage", "existing_columns")
         }
         return ok(tools(job_id).plan_load(**args))
+
+    @app.get("/api/warehouse")
+    def warehouses() -> list[dict]:
+        """Which platforms can be sent to and what each still needs. Secrets are set or not."""
+        return sender.platforms()
+
+    @app.post("/api/warehouse/test")
+    def warehouse_test(body: WarehouseTestBody) -> dict:
+        """Logs in and looks; changes nothing there."""
+        try:
+            return sender.test(body.platform, body.address())
+        except Occupied as e:
+            raise HTTPException(409, str(e)) from None
+        except SendError as e:
+            raise HTTPException(422, e.text) from None
+
+    @app.post("/api/jobs/{job_id}/load/send", status_code=202)
+    @pools.heavy
+    def load_send(job_id: JobId, body: SendBody) -> dict:
+        """A person sends one output of the last run. The answer only says that it started; how it
+        went is a load record of the job, like one made by hand."""
+        try:
+            sender.start(job_id, body.platform, body.output, body.address())
+        except Occupied as e:
+            raise HTTPException(409, str(e)) from None
+        except Refused as e:
+            raise HTTPException(422, str(e)) from None
+        except SendError as e:
+            raise HTTPException(422, e.text) from None
+        finally:
+            changed(job_id)
+        return {"started": True, "by": _user()}
 
     @app.post("/api/jobs/{job_id}/load/record")
     def load_record(job_id: JobId, body: LoadRecordBody) -> dict:
@@ -862,6 +926,8 @@ def create_app(
     def confirm_run(job_id: JobId) -> dict:
         """A person confirms a run. Pending run requests are closed by it."""
         tools(job_id)
+        if sender.now(job_id):
+            raise HTTPException(409, "Hasilnya sedang dikirim ke database. Tunggu sampai selesai.")
 
         def close(result: dict) -> None:
             """A finished run closes the requests; a refused one keeps them and says why."""

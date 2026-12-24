@@ -38,8 +38,14 @@ dev = [
 moyung-flow = "moyung_flow.api:main"
 
 [project.optional-dependencies]
+databricks = [
+    "databricks-sql-connector>=4.11.0",
+]
 profile = [
     "pyinstrument>=5.1.4",
+]
+snowflake = [
+    "snowflake-connector-python>=5.4.0",
 ]
 
 [tool.ruff]

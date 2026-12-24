@@ -15,6 +15,17 @@ export interface RunSummary {
   nodes?: { id: string; rows_in: number; rows_out: number }[]
   outputs?: { name: string; path: string; format: string; rows: number; columns: number }[]
 }
+export type SendAddress = { platform: string; database: string; schema: string; stage: string }
+/** A platform this server can send to by itself, and what it still needs. A secret is only set or not. */
+export interface Warehouse {
+  platform: string; name: string; ready: boolean
+  driver: boolean; install: string; missing: string[]
+  /** A send to a real account has been seen to work. */
+  proven: boolean
+  settings: { env: string; what: string; example: string; secret: boolean; optional: boolean; set: boolean }[]
+  address: { database: string; schema: string; stage: string }
+}
+export interface ConnectionTest { ok: boolean; checks: { what: string; ok: boolean; text: string; detail?: string }[] }
 export interface Job {
   id: string; title: string; files: FileRef[]; spec_version: number | null
   /** Which file stands for each source name right now (file id by role). */
@@ -25,6 +36,8 @@ export interface Job {
   watch: { folder: string; role: string; seen: string[]; extensions?: string[]; last_scan?: string | null } | null
   loads: { output: string; platform: string; table: string; status: 'ok' | 'failed'; rows: number; note: string; at?: string; ref?: string }[]
   planned: { output: string; platform: string; table: string; ref: string } | null
+  /** The send that is going on right now, with the step it is at. */
+  sending?: { output: string; platform: string; phase: string; at: string } | null
   has_ml: boolean
   editor_usage: { saves?: number; sections?: Record<string, number> }
   last_run_error: { at: string; text: string } | null
@@ -329,6 +342,10 @@ export const api = {
     call<Knowledge>('PATCH', `${j(id)}/knowledge`, patch),
   planLoad: (id: string, body: { platform: string; output: string; database: string; schema: string; stage: string; existing_columns: string[] }) =>
     call<ToolResult>('POST', `${j(id)}/load/plan`, body),
+  warehouses: () => call<Warehouse[]>('GET', '/warehouse'),
+  testWarehouse: (body: SendAddress) => call<ConnectionTest>('POST', '/warehouse/test', body),
+  /** Only says that it started; how it went is a new entry in `job.loads`. */
+  sendLoad: (id: string, body: SendAddress & { output: string }) => call('POST', `${j(id)}/load/send`, body),
   recordLoad: (id: string, body: { output: string; status: 'ok' | 'failed'; rows: number; note: string }) =>
     call<ToolResult>('POST', `${j(id)}/load/record`, body),
   scanLog: (id: string) => call<ScanEntry[]>('GET', `${j(id)}/scan-log`),

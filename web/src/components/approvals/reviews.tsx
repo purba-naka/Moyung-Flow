@@ -57,7 +57,7 @@ export function GateReview({ job, gates, reload, gate, sameAs, detail, onDetail,
     }))) return
     const done = await act(async () => {
       await api.approve(job.id, cp, ref)
-      if (!thenRun) toast(gate.blocks === 'run' ? `${title} disetujui. Eksekusi dimulai dari Alur, tidak otomatis.` : `${title} disetujui. SQL-nya dibuat di Hasil.`)
+      if (!thenRun) toast(gate.blocks === 'run' ? `${title} disetujui. Eksekusi dimulai dari Alur, tidak otomatis.` : `${title} disetujui. Pengirimannya dimulai dari Hasil, tidak otomatis.`)
       reload()
     })
     if (done && thenRun) await run()

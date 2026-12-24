@@ -1,7 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Gate, Job, RunSummary } from '../api'
+import type { Gate, Job, RunSummary, Warehouse } from '../api'
+import { ConfirmHost } from '../components/confirm'
 import { TooltipProvider } from '../components/ui/tooltip'
 import { takeFixRequest } from '../fixRequest'
 import { setToastSink } from '../lib'
@@ -53,7 +54,7 @@ function setup(j = job(), { gates = [loadGate()], extra = [], report = REPORT as
   ])
   const reload = vi.fn()
   const user = userEvent.setup()
-  const view = (x: Job) => <TooltipProvider><LoadPage job={x} gates={gates} reload={reload} /></TooltipProvider>
+  const view = (x: Job) => <TooltipProvider><LoadPage job={x} gates={gates} reload={reload} /><ConfirmHost /></TooltipProvider>
   const r = render(view(j))
   return { user, reload, again: (x: Job) => r.rerender(view(x)), ...m }
 }
@@ -228,6 +229,88 @@ describe('Kirim ke database', () => {
     await user.selectOptions(screen.getByLabelText('Jenis database'), 'bigquery')
     expect(screen.getByLabelText('Project')).toBeInTheDocument()
     expect(screen.getByLabelText('Folder Cloud Storage')).toBeInTheDocument()
+  })
+
+  describe('straight from here', () => {
+    const DBX: Warehouse = {
+      platform: 'databricks', name: 'Databricks', ready: true, driver: true, install: '', missing: [], proven: false, settings: [],
+      address: { database: 'workspace', schema: 'default', stage: '/Volumes/workspace/default/m' },
+    }
+    const SNOW: Warehouse = { ...DBX, platform: 'snowflake', name: 'Snowflake', ready: false, missing: ['SNOWFLAKE_USER'], address: { database: '', schema: '', stage: '' } }
+    const ways = (list = [DBX, SNOW]): Route => ({ path: '/api/warehouse', body: list })
+    const started: Route = { method: 'POST', path: `${J}/load/send`, status: 202, body: { started: true } }
+    const address = { platform: 'databricks', database: 'workspace', schema: 'default', stage: '/Volumes/workspace/default/m' }
+    const record = { output: 'hasil', platform: 'databricks', table: 'T_HASIL', ref: 'v3', at: '2026-11-30T11:00:00Z' }
+
+    it('starts with the address from the settings, sends on one click, and follows it to the end', async () => {
+      const { user, calls, reload, again } = setup(job(), { extra: [ways(), started] })
+      await user.click(await tab('Kirim ke database'))
+      expect(await screen.findByLabelText('Catalog')).toHaveValue('workspace')
+      expect(screen.queryByRole('list', { name: 'Langkah pengiriman' })).toBeNull()
+      expect(screen.getByText(/Belum pernah dicoba ke akun Databricks sungguhan/)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Kirim sekarang' }))
+      await waitFor(() => expect(reload).toHaveBeenCalled())
+      expect(posts(calls, '/load/send')).toEqual([{ ...address, output: 'hasil' }])
+
+      again(job({ sending: { output: 'hasil', platform: 'databricks', phase: 'copy', at: '' } }))
+      expect(await card('hasil')).toHaveTextContent('Sedang dikirim ke T_HASIL')
+      expect(screen.getByText(/^Memasukkan isi file/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Kirim sekarang' })).toBeNull()
+
+      again(job({ loads: [{ ...record, status: 'ok', rows: 1200, note: '' }] }))
+      expect(await screen.findByText('Sudah masuk, 1.200 baris tercatat.')).toBeInTheDocument()
+    })
+
+    it('while one is being sent, another output waits its turn', async () => {
+      setup(job({ sending: { output: 'polos', platform: 'databricks', phase: 'copy', at: '' } }), { extra: [ways()] })
+      await userEvent.click(await tab('Kirim ke database'))
+      expect(await screen.findByText(/polos sedang dikirim/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Kirim sekarang' })).toBeNull()
+    })
+
+    it('replacing a whole table is asked once more, with its full address', async () => {
+      const replace = { ...SPEC, outputs: { ...SPEC.outputs, hasil: { input: 'besar', load: { table: 'T_HASIL', mode: 'replace' } } } }
+      const { user, calls } = setup(job(), { extra: [ways(), started, { path: `${J}/spec`, body: { version: 3, text: JSON.stringify(replace) } }] })
+      await user.click(await tab('Kirim ke database'))
+      await user.click(await screen.findByRole('button', { name: 'Kirim sekarang' }))
+      const ask = await screen.findByRole('alertdialog', { name: 'Ganti seluruh isi workspace.default.T_HASIL?' })
+      await user.click(within(ask).getByRole('button', { name: 'Batal' }))
+      expect(posts(calls, '/load/send')).toEqual([])
+      await user.click(screen.getByRole('button', { name: 'Kirim sekarang' }))
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Ganti dan kirim' }))
+      await waitFor(() => expect(posts(calls, '/load/send')).toHaveLength(1))
+    })
+
+    it('a refusal and a failure are told in words, and it can be tried again', async () => {
+      const { user, again } = setup(job(), { extra: [ways(), { ...started, status: 422, body: { detail: "output 'hasil' changed on disk since the last run; run_pipeline again before planning the load" } }] })
+      await user.click(await tab('Kirim ke database'))
+      await user.click(await screen.findByRole('button', { name: 'Kirim sekarang' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Tidak dikirim. File hasil berubah setelah pipeline dijalankan. Jalankan ulang dulu.')
+      const note = "the databricks table 'T_HASIL' does not fit the file, so merge would fail or lose data: | new column 'Qty' (BIGINT) is not in the table"
+      again(job({ loads: [{ ...record, status: 'failed', rows: 0, note }] }))
+      expect(await screen.findByText('Pengiriman terakhir gagal.')).toBeInTheDocument()
+      expect(screen.getAllByText('Qty (BIGINT) belum ada di tabel tujuan').length).toBeGreaterThan(0)
+      await user.click(screen.getByRole('button', { name: 'Coba kirim lagi' }))
+      expect(screen.getByRole('button', { name: 'Kirim sekarang' })).toBeInTheDocument()
+    })
+
+    it('SQL by hand stays possible, and is the only way for a platform without a login', async () => {
+      const { user, calls } = setup(job(), { extra: [ways(), { method: 'POST', path: `${J}/load/plan`, body: { text: PLAN } }] })
+      await user.click(await tab('Kirim ke database'))
+      await user.click(await screen.findByRole('button', { name: 'Buat SQL saja' }))
+      await waitFor(() => expect(posts(calls, '/load/plan')).toMatchObject([{ platform: 'databricks' }]))
+      await user.selectOptions(await screen.findByLabelText('Jenis database'), 'snowflake')
+      expect(screen.getByLabelText('Database')).toHaveValue('')
+      expect(screen.queryByRole('button', { name: 'Kirim sekarang' })).toBeNull()
+      expect(screen.getByRole('link', { name: 'Isi koneksi Snowflake' })).toHaveAttribute('href', '#/settings')
+    })
+
+    it('a send that never finished can simply be sent again', async () => {
+      const { user } = setup(job({ planned: { ...planned, platform: 'databricks' } }), { extra: [ways()] })
+      await user.click(await tab('Kirim ke database'))
+      expect(await screen.findByRole('button', { name: 'Kirim sekarang' })).toBeInTheDocument()
+      expect(screen.queryByText(/dibuat di browser lain/)).toBeNull()
+    })
   })
 
   it('an output without a table gets one here, saved as a new version of the pipeline', async () => {

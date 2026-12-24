@@ -36,7 +36,7 @@ export const TASK: Record<string, (ref: string) => string> = {
 
 export const RISK: Record<string, string> = {
   on_rebind_drift: 'Setelah eksekusi berikutnya berhasil, struktur ini menjadi acuan baru.',
-  before_load: 'Isi database berubah begitu SQL-nya dijalankan.',
+  before_load: 'Setelah ini, output bisa dikirim ke database dan mengubah isinya.',
 }
 
 /** Shown in the confirmation of high-risk decisions. */
@@ -46,5 +46,5 @@ export const EFFECT: Record<string, string[]> = {
     'Setelah eksekusi itu berhasil, struktur ini menjadi acuan yang baru.',
     'Pipeline tidak berubah. Kalau ada langkah yang memakai kolom lama, eksekusinya ditolak.',
   ],
-  before_load: ['SQL untuk memuat output ini bisa dibuat di Hasil.', 'Aplikasi ini tidak menjalankan SQL-nya. Anda yang menjalankan, lalu mencatat hasilnya.'],
+  before_load: ['Output ini boleh dikirim ke database dari halaman Hasil.', 'Belum ada yang terkirim sekarang. Pengiriman baru mulai kalau seseorang menekan Kirim sekarang, atau menjalankan sendiri SQL-nya.'],
 }

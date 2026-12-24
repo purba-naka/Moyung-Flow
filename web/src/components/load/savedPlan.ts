@@ -14,5 +14,5 @@ export function useSavedPlan(job: string): [SavedPlan | null, (p: SavedPlan) => 
 
 /** Names, not secrets: where the person sent things last time. */
 export type Address = { platform: Platform; database: string; schema: string; stage: string }
-export const lastAddress = (job: string): Address => ({ platform: 'snowflake', database: '', schema: '', stage: '', ...read<Address>(`mf-send:${job}`) })
+export const lastAddress = (job: string) => read<Address>(`mf-send:${job}`)
 export const keepAddress = (job: string, a: Address) => localStorage.setItem(`mf-send:${job}`, JSON.stringify(a))

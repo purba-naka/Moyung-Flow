@@ -1,4 +1,4 @@
-import { Check, CircleAlert, Clock, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { Check, CircleAlert, Clock, LoaderCircle, TriangleAlert, type LucideIcon } from 'lucide-react'
 import type { RunReport } from '@/api'
 import { fmtNum } from '@/lib'
 import type { SendState } from '@/sendModel'
@@ -14,6 +14,7 @@ function stateLine(i: Item): { text: string; tone?: string; icon?: LucideIcon } 
   switch (s.kind) {
     case 'done': return { text: `Sudah masuk ${s.record.table}`, tone: 'text-success', icon: Check }
     case 'failed': return { text: `Gagal masuk ke ${s.record.table}`, tone: 'text-error', icon: CircleAlert }
+    case 'sending': return { text: `Sedang dikirim ke ${i.table}`, icon: LoaderCircle }
     case 'waiting': return { text: 'Hasil pengiriman belum dicatat', tone: 'text-warning', icon: Clock }
     case 'old': return { text: `Yang ada di ${i.table ?? 'database'} masih hasil lama`, tone: 'text-warning', icon: TriangleAlert }
     case 'todo': return { text: `Belum dikirim ke ${i.table}` }
@@ -36,7 +37,7 @@ export function OutputCards({ items, chosen, onChoose }: { items: Item[]; chosen
               <span className="min-w-0 flex-1 truncate font-bold text-t1" title={i.name}>{i.name}</span>
               {i.out && <span className="text-t2 tabular-nums">{fmtNum(i.out.rows)} baris, {i.out.columns} kolom</span>}
             </span>
-            <span className={cn('mt-0.5 flex items-center gap-1.5', tone ?? 'text-t2')}>{Icon && <Icon className="size-3.5 flex-none" aria-hidden />}<span className="min-w-0 truncate">{text}</span></span>
+            <span className={cn('mt-0.5 flex items-center gap-1.5', tone ?? 'text-t2')}>{Icon && <Icon className={cn('size-3.5 flex-none', Icon === LoaderCircle && 'animate-spin')} aria-hidden />}<span className="min-w-0 truncate">{text}</span></span>
           </button>
         )
       })}

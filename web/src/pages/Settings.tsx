@@ -8,13 +8,14 @@ import { setTheme, useDensity, useTheme, type Density, type Theme } from '../the
 import { ErrorBox, Loading } from '../ui'
 import { every } from '../watchModel'
 import { Button } from '@/components/ui/button'
+import { Connections } from '@/components/settings/Connections'
 
 const Diagnostics = lazy(() => import('../components/diagnostics/Diagnostics'))
 
 /** What only a person can do, in the words of the pages where it is done. */
 const PERSON: Record<string, string> = {
   run_pipeline: 'Menjalankan pipeline', approve: 'Memberi persetujuan', answer: 'Menjawab pertanyaan untuk Anda',
-  add_file: 'Menambah file', add_connection: 'Menambah koneksi database', record_load: 'Mencatat hasil pengiriman',
+  add_file: 'Menambah file', add_connection: 'Menambah koneksi database', record_load: 'Mencatat hasil pengiriman', send_load: 'Mengirim hasil ke database',
 }
 const HELPER: Record<string, string> = {
   explorer: 'Memahami isi file', builder: 'Menyusun pipeline', quality: 'Memeriksa mutu data', ml_prep: 'Menyiapkan data untuk ML', loader: 'Menyiapkan pengiriman ke database',
@@ -42,6 +43,9 @@ export function SettingsPage() {
               <Row k="Kunci API" exact={d.model.api_key_set ? 'isinya tidak pernah ditampilkan' : undefined}>{d.model.api_key_set ? 'Terisi' : <span className="text-warning">Belum diisi, jadi Co-pilot tidak bisa menjawab</span>}</Row>
               {d.model.OPENAI_API_BASE && <Row k="Alamat layanan" exact="OPENAI_API_BASE">{d.model.OPENAI_API_BASE}</Row>}
               <Row k="Batas tiap pesan">{fmtNum(d.agent.max_steps)} langkah, {fmtNum(d.agent.max_parallel)} pembantu, {fmtNum(d.agent.token_budget)} token</Row>
+            </Group>
+            <Group title="Database tujuan" hint="Dibaca dari file .env saat aplikasi dinyalakan. Token dan password tidak pernah ditampilkan.">
+              <Connections />
             </Group>
             <Group title="Aplikasi">
               <Row k="Data disimpan di" exact="MOYUNG_FLOW_HOME">{d.workspace.MOYUNG_FLOW_HOME}</Row>

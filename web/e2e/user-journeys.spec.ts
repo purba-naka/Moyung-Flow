@@ -335,6 +335,7 @@ test('data engineer: output with a load target is approved, planned as SQL and r
     await page.getByRole('alertdialog').getByRole('button', { name: 'Setujui v1' }).click()
     await tab(page, 'Hasil').click()
     await page.getByRole('tab', { name: 'Kirim ke database' }).click()
+    await page.getByLabel('Jenis database').selectOption('snowflake')
     await page.getByLabel('Database', { exact: true }).fill('DB')
     await page.getByLabel('Schema', { exact: true }).fill('S')
     await page.getByLabel('Stage', { exact: true }).fill('@st')

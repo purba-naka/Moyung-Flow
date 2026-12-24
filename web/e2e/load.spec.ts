@@ -31,6 +31,7 @@ test('sending is refused before before_load approval; then SQL is made, survives
 
   await goJob(page, id, 'load')
   await page.getByRole('tab', { name: 'Kirim ke database' }).click()
+  await page.getByLabel('Jenis database').selectOption('snowflake')
   await page.getByLabel('Database', { exact: true }).fill('DB')
   await page.getByLabel('Schema', { exact: true }).fill('S')
   await page.getByLabel('Stage', { exact: true }).fill('@st')
@@ -54,6 +55,45 @@ test('sending is refused before before_load approval; then SQL is made, survives
   await expect(sent).toHaveCount(1)
   for (const t of ['T_ALL', 'Berhasil', 'Snowflake', '3 baris', 'dimuat manual']) await expect(sent).toContainText(t)
   expect((await getJob(request, id)).loads).toHaveLength(1)
+})
+
+test('an approved output is sent from here with one click, and its result is recorded by itself', async ({ page, request }, info) => {
+  const id = jobId(info)
+  const spec = { ...LOAD_SPEC, outputs: { all_out: { input: 'all', load: { table: `T_${Date.now()}`, mode: 'replace' } } } }
+  await jobWithSpec(request, id, spec)
+  await approve(request, id, 'after_propose_datasets')
+  await runAndWait(request, id)
+  const send = { platform: 'databricks', output: 'all_out' }
+  expect((await request.post(`${API}/jobs/${id}/load/send`, { data: send })).status()).toBe(422)
+  expect((await getJob(request, id)).loads).toHaveLength(0)
+  await approve(request, id, 'before_load')
+
+  await goJob(page, id, 'load')
+  await page.getByRole('tab', { name: 'Kirim ke database' }).click()
+  await expect(page.getByLabel('Catalog', { exact: true })).toHaveValue('workspace')
+  await page.getByRole('button', { name: 'Kirim sekarang' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Ganti dan kirim' }).click()
+  await expect(card(page, 'all_out')).toContainText('Sedang dikirim')
+  await expect(page.getByText('Sudah masuk, 3 baris tercatat.')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('list', { name: 'Riwayat pengiriman' }).getByRole('listitem')).toContainText('Databricks')
+  expect((await getJob(request, id)).loads).toMatchObject([{ output: 'all_out', status: 'ok', rows: 3 }])
+})
+
+test('a failed send says why in words, without the token, and can be tried again', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id, { ...LOAD_SPEC, outputs: { all_out: { input: 'all', load: { table: 'T_GAGAL', mode: 'append' } } } })
+  await approve(request, id, 'after_propose_datasets')
+  await runAndWait(request, id)
+  await approve(request, id, 'before_load')
+  await goJob(page, id, 'load')
+  await page.getByRole('tab', { name: 'Kirim ke database' }).click()
+  await page.getByRole('button', { name: 'Kirim sekarang' }).click()
+  await expect(page.getByText('Pengiriman terakhir gagal.')).toBeVisible({ timeout: 15_000 })
+  await expect(card(page, 'all_out')).toContainText('Gagal masuk ke T_GAGAL')
+  expect(await page.locator('body').innerText()).toContain('disk full')
+  expect(await page.locator('body').innerText()).not.toContain('dapi-e2e-rahasia')
+  await page.getByRole('button', { name: 'Coba kirim lagi' }).click()
+  await expect(page.getByRole('button', { name: 'Kirim sekarang' })).toBeVisible()
 })
 
 test('an output without a table gets one from this page, as a new version that has to be approved and run', async ({ page, request }, info) => {

@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Settings } from '../api'
+import type { Settings, Warehouse } from '../api'
 import { TooltipProvider } from '../components/ui/tooltip'
 import { mockFetch, type Route } from '../test/fetchMock'
 import { setTheme } from '../theme'
@@ -19,6 +19,38 @@ function setup(over: Partial<Settings> = {}, extra: Route[] = []) {
 }
 
 beforeEach(() => { localStorage.clear(); setTheme('light') })
+
+describe('Database tujuan', () => {
+  const set = (env: string, over = {}) => ({ env, what: env, example: 'contoh', secret: false, optional: false, set: false, ...over })
+  const W: Warehouse = {
+    platform: 'databricks', name: 'Databricks', ready: false, driver: false, install: 'uv sync --extra databricks', proven: false,
+    missing: ['DATABRICKS_HTTP_PATH', 'DATABRICKS_TOKEN'], address: { database: '', schema: '', stage: '' },
+    settings: [set('DATABRICKS_SERVER_HOSTNAME', { set: true }), set('DATABRICKS_HTTP_PATH', { example: '/sql/1.0/x' }), set('DATABRICKS_TOKEN', { secret: true }), set('DATABRICKS_CATALOG', { optional: true, example: 'workspace' })],
+  }
+
+  it('one that is not set up shows only the lines still missing, and how to get the driver', async () => {
+    const { user } = setup({}, [{ path: '/api/warehouse', body: [W] }])
+    const box = await screen.findByRole('region', { name: 'Databricks' })
+    expect(box).toHaveTextContent('Belum diatur')
+    expect(within(box).queryByRole('button', { name: 'Tes koneksi' })).toBeNull()
+    await user.click(within(box).getByText('Cara mengisi'))
+    expect(within(box).getByText('uv sync --extra databricks')).toBeInTheDocument()
+    const lines = box.querySelectorAll('pre')[1].textContent
+    expect(lines).toBe('DATABRICKS_HTTP_PATH=/sql/1.0/x\nDATABRICKS_TOKEN=\n# Boleh dikosongkan, bisa diisi saat mengirim:\n# DATABRICKS_CATALOG=workspace')
+  })
+
+  it('the test says part by part what works', async () => {
+    const ready = { ...W, ready: true, driver: true, missing: [], address: { database: 'workspace', schema: 'default', stage: '/Volumes/a' } }
+    const checks = [{ what: 'login', ok: true, text: 'Masuk sebagai budi' }, { what: 'stage', ok: false, text: 'Tempat menaruh filenya tidak ditemukan.', detail: 'VOLUME_DOES_NOT_EXIST' }]
+    const { user, calls } = setup({}, [{ path: '/api/warehouse', body: [ready] }, { method: 'POST', path: '/api/warehouse/test', body: { ok: false, checks } }])
+    const box = await screen.findByRole('region', { name: 'Databricks' })
+    expect(box).toHaveTextContent('Terisi, workspace.default lewat /Volumes/a')
+    await user.click(within(box).getByRole('button', { name: 'Tes koneksi' }))
+    const list = await screen.findByRole('status', { name: 'Hasil tes Databricks' })
+    expect(within(list).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Masuk sebagai budi', 'Tempat menaruh filenya tidak ditemukan.VOLUME_DOES_NOT_EXIST'])
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ platform: 'databricks', ...ready.address })
+  })
+})
 
 describe('Pengaturan', () => {
   it('a sound setup shows no warning, and values in words with their exact name', async () => {

@@ -51,8 +51,16 @@ export function awaitsRecord(job: Job, output: string, saved: SavedPlan | null):
   return !mine.some((l) => l.ref === p.ref && l.table === p.table)
 }
 
-export type SendState = { kind: 'file' | 'todo' | 'waiting' | 'old' } | { kind: 'done' | 'failed'; record: LoadRecord }
+/** What a send is doing, in the order it happens. */
+const PHASE: Record<string, string> = {
+  connect: 'Menyambung', check: 'Memeriksa tabel tujuan', upload: 'Mengunggah file', create: 'Menyiapkan tabel', copy: 'Memasukkan isi file',
+  merge: 'Memperbarui baris', cleanup: 'Membereskan', count: 'Mencocokkan jumlah baris',
+}
+export const phaseText = (phase: string) => PHASE[phase] ?? 'Mengirim'
+
+export type SendState = { kind: 'file' | 'todo' | 'waiting' | 'old' | 'sending' } | { kind: 'done' | 'failed'; record: LoadRecord }
 export function sendState(job: Job, output: string, target: Target | null | undefined, saved: SavedPlan | null): SendState {
+  if (job.sending?.output === output) return { kind: 'sending' }
   if (awaitsRecord(job, output, saved)) return { kind: 'waiting' }
   const last = recordsOf(job, output).at(-1)
   if (last && isCurrent(last, job.runs.at(-1))) return { kind: last.status === 'ok' ? 'done' : 'failed', record: last }
@@ -142,5 +150,7 @@ const REFUSED: [RegExp, string][] = [
   [/^output '(.+)' changed on disk since the last run.*/, 'File $1 berubah setelah pipeline dijalankan. Jalankan ulang dulu.'],
   [/^file '(.+)' changed since the last run.*/, 'File sumber $1 berubah setelah pipeline dijalankan. Jalankan ulang dulu.'],
 ]
+/** A note kept with a send: the server joins the lines of a refusal with a bar, because moyung keeps one line. */
+export const noteLines = (note: string): string[] => refusal(note.replaceAll(' | ', '\n'))
 /** Why the plan was refused, line by line; a message we do not know is shown as it came. */
 export const refusal = (message: string): string[] => message.split('\n').filter((l) => l.trim()).map((l) => translate(l.trim(), REFUSED))

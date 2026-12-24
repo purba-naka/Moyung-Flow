@@ -15,12 +15,14 @@ The fake model reads the last user message:
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import time
 from types import SimpleNamespace as NS
 
 import uvicorn
+from fake_warehouse import FakeWarehouse
 
 from moyung_flow.api import create_app
 
@@ -126,5 +128,18 @@ def fake_completion(**kw) -> NS:
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     home = tempfile.mkdtemp(prefix="mf-e2e-")
-    app = create_app(home, completion=fake_completion)
+    # A Databricks that lives in memory: sends really move rows, to nowhere. A table called T_GAGAL
+    # always fails, with the token in the driver's message, which must never reach the page.
+    os.environ |= {
+        "DATABRICKS_SERVER_HOSTNAME": "e2e.cloud.databricks.com",
+        "DATABRICKS_HTTP_PATH": "/sql/1.0/warehouses/e2e",
+        "DATABRICKS_TOKEN": "dapi-e2e-rahasia",
+        "DATABRICKS_CATALOG": "workspace",
+        "DATABRICKS_SCHEMA": "default",
+        "DATABRICKS_VOLUME": "/Volumes/workspace/default/moyung",
+    }
+    warehouse = FakeWarehouse()
+    warehouse.pause = 0.12
+    warehouse.fault(r"COPY INTO .*T_GAGAL", "disk full for Bearer dapi-e2e-rahasia", times=999)
+    app = create_app(home, completion=fake_completion, warehouse_opener=warehouse.connect)
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
