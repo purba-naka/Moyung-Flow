@@ -9,7 +9,6 @@ from typing import Any
 
 from moyung.inspect.encode import col_letters
 from moyung.inspect.regions import detect_regions
-from moyung.inspect.tables import region_cursor
 from moyung.nodes.base import connect, quote
 from moyung.nodes.source import read_table_file
 from moyung.pipeline import Source
@@ -37,7 +36,7 @@ def opened(tools: JobTools, file: str, ref: str = "") -> Iterator[tuple[Any, str
     else:
         if not ref or ref.upper() == fid:
             raise StateError(f"{fid} is a workbook: give a region id such as {fid}.S1.R1")
-        con, name = region_cursor(f, fid, ref), "profiled"
+        con, name = host.sheet_cursor(f, fid, ref), "profiled"
     try:
         yield con, name
     finally:

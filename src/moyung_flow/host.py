@@ -15,17 +15,22 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import duckdb
 from moyung.hitl import gate
+from moyung.inspect.encode import _region
+from moyung.inspect.tables import region_cursor
 from moyung.knowledge import Knowledge
 from moyung.nodes import base as nodes_base
-from moyung.nodes.base import connect
-from moyung.nodes.source import read_table_file
+from moyung.nodes.base import NodeError, connect
+from moyung.nodes.source import locate_all, matching_sheets, read_locations, read_table_file
 from moyung.pipeline import Source
 from moyung.profile import profile_table
 from moyung.rebind import rebind
 from moyung.state import StateError, open_ref
+from moyung.synth import source_from_region
 from moyung.tablefile import TableFile
 from moyung.tools import JobTools, _drift_ref
+from moyung.workbook import Workbook, WorkbookError
 
 from moyung_flow import telemetry
 from moyung_flow.cache import LRU, single_flight
@@ -132,6 +137,42 @@ def _file(tools: JobTools, file: str) -> tuple[str, Any]:
     raise StateError(f"no file {file!r}")
 
 
+def _single_sheet(wb: Workbook, fid: str, ref: str, entry: dict) -> dict:
+    _, name, _, _ = _region(wb, fid, ref)
+    return {**entry, "sheet": {"name": name}}
+
+
+def source_for_region(tools: JobTools, args: dict) -> dict:
+    result = tools.source_for_region(**args)
+    if not result.get("text") or result.get("truncated"):
+        return result
+    entry = json.loads(result["text"])
+    if not entry["sheet"].get("name_regex"):
+        return result
+    ref = args["region_id"]
+    fid, wb = tools._book(ref.split(".")[0])
+    single = _single_sheet(wb, fid, ref, entry)
+    sheets = matching_sheets(wb, Source.model_validate(entry))
+    return {
+        "text": json.dumps(single, ensure_ascii=False),
+        "combined": {"sheets": sheets, "source": entry},
+    }
+
+
+def sheet_cursor(wb: Workbook, fid: str, ref: str) -> duckdb.DuckDBPyConnection:
+    entry = source_from_region(wb, fid, ref, "profile")
+    if not entry["sheet"].get("name_regex"):
+        return region_cursor(wb, fid, ref)
+    source = Source.model_validate(_single_sheet(wb, fid, ref, entry))
+    con = connect()
+    try:
+        read_locations(locate_all(wb, source), source, con, "profiled")
+    except (NodeError, duckdb.Error) as exc:
+        con.close()
+        raise WorkbookError(f"{ref}: {str(exc).splitlines()[0]}") from None
+    return con
+
+
 def profile(tools: JobTools, file: str, ref: str = "", cache: LRU | None = None) -> dict[str, Any]:
     """Display-only profile cache keyed (sha, ref, file stat); never used by run/load gates."""
     if cache is None:
@@ -157,8 +198,6 @@ def profile(tools: JobTools, file: str, ref: str = "", cache: LRU | None = None)
 
 
 def _profile(tools: JobTools, file: str, ref: str = "") -> dict[str, Any]:
-    from moyung.inspect.tables import load_region
-
     fid, f = _file(tools, file)
     if isinstance(f, TableFile):
         if ref and ref.upper() != fid:
@@ -174,11 +213,10 @@ def _profile(tools: JobTools, file: str, ref: str = "") -> dict[str, Any]:
     else:
         if not ref or ref.upper() == fid:
             raise StateError(f"{fid} is a workbook: give a region id such as {fid}.S1.R1")
-        con = connect()
+        con = sheet_cursor(f, fid, ref)
         try:
-            table = load_region(f, fid, ref, con)
-            prof = profile_table(con, table)
-            add_bins(con, table, prof)
+            prof = profile_table(con, "profiled")
+            add_bins(con, "profiled", prof)
         finally:
             con.close()
         label = ref

@@ -1,9 +1,9 @@
-import { FileSpreadsheet, Table2 } from 'lucide-react'
+import { FileSpreadsheet, Layers, Table2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { NativeSelect } from '@/ui'
 import { api, type FileRef, type Job } from '../../api'
-import { fmtNum, toastError, useAction, useAsync } from '../../lib'
+import { fmtNum, useAction, useAsync } from '../../lib'
 
 type Add = (name: string, source: Record<string, unknown>) => void
 const ROW = 'flex w-full cursor-pointer items-center gap-3 rounded-control border-0 bg-transparent px-2 py-1.5 text-left text-body hover:bg-raised disabled:cursor-default disabled:opacity-60 max-md:min-h-11'
@@ -39,31 +39,44 @@ function Tables({ jobId, file, role, onAdd }: { jobId: string; file: FileRef; ro
   const [busy, act] = useAction()
   const res = useAsync(() => api.fileTables(jobId, file.id, sheet), [jobId, file.id, sheet])
   const sheets = res.data?.sheets ?? []
+  const current = res.loading || res.error ? undefined : res.data
+  const name = sheets.find((s) => s.id === current?.sheet)?.name
+  const first = current?.tables[0]?.ref
+  const options = useAsync(() => first && sheets.length > 1 ? api.sourceForRegion(jobId, first, role) : Promise.resolve(null), [jobId, first, role])
+  const ready = options.loading || options.error ? null : options.data
+  const combined = ready?.combined
   const pick = (ref: string) => act(async () => {
-    try {
-      const got = await api.tool(jobId, 'source_for_region', { region_id: ref, file_role: role })
-      if (got.error || !got.text) throw new Error(got.error ?? 'Tabel ini tidak bisa dibaca')
-      const name = sheets.find((s) => s.id === res.data?.sheet)?.name
-      onAdd(sheets.length > 1 && name ? name.toLowerCase() : role, JSON.parse(got.text))
-    } catch (e) { toastError(e) }
+    const got = ref === first && ready ? ready : await api.sourceForRegion(jobId, ref, role)
+    if (got.error || !got.text) throw new Error(got.error ?? 'Tabel ini tidak bisa dibaca')
+    const source = JSON.parse(got.text)
+    if (!name || source.sheet?.name !== name) throw new Error('Lembar berubah. Pilih ulang tabelnya.')
+    onAdd(sheets.length > 1 ? name.toLowerCase() : role, source)
   })
   return (
     <>
       <div className="truncate px-2 pt-1.5 pb-1.5 text-body font-medium text-t1">{file.filename}</div>
       {sheets.length > 1 && (
         <div className="px-2 pb-1.5">
-          <NativeSelect aria-label="Lembar" value={res.data?.sheet ?? sheet} onChange={(e) => setSheet(e.target.value)}>{sheets.map((s) => <option key={s.id} value={s.id}>{s.name}{s.hidden ? ' (tersembunyi)' : ''}</option>)}</NativeSelect>
+          <NativeSelect aria-label="Lembar" disabled={busy} value={sheet || res.data?.sheet || ''} onChange={(e) => setSheet(e.target.value)}>{sheets.map((s) => <option key={s.id} value={s.id}>{s.name}{s.hidden ? ' (tersembunyi)' : ''}</option>)}</NativeSelect>
         </div>
       )}
       {res.error ? <p className="m-0 p-2 text-body text-error">{(res.error as Error).message}</p>
-        : !res.data ? <p className="m-0 p-2 text-body text-t2" role="status">Mencari tabel di lembar ini…</p>
-          : res.data.tables.map((t) => (
+        : !current ? <p className="m-0 p-2 text-body text-t2" role="status">Mencari tabel di lembar ini…</p>
+          : current.tables.map((t) => (
             <button key={t.ref} type="button" className={ROW} disabled={busy} onClick={() => pick(t.ref)}>
               <Table2 className="size-4 flex-none text-t2" aria-hidden />
               <span className="min-w-0"><span className="block font-medium text-t1">{t.range}</span><span className="block text-caption text-t3">{fmtNum(t.rows)} baris, {t.columns} kolom</span></span>
             </button>
           ))}
-      {res.data && !res.data.tables.length && <p className="m-0 p-2 text-body text-t2">Tidak ada tabel di lembar ini.</p>}
+      {combined && current && (
+        <button type="button" className={ROW} disabled={busy} onClick={() => onAdd(role, combined.source)}>
+          <Layers className="size-4 flex-none text-t2" aria-hidden />
+          <span className="min-w-0"><span className="block font-medium text-t1">Gabungkan {fmtNum(combined.sheets.length)} lembar</span>
+            <span className="block text-caption break-words text-t3">{combined.sheets.map((n) => sheets.some((s) => s.name === n && s.hidden) ? `${n} (tersembunyi)` : n).join(', ')}</span>
+          </span>
+        </button>
+      )}
+      {current && !current.tables.length && <p className="m-0 p-2 text-body text-t2">Tidak ada tabel di lembar ini.</p>}
     </>
   )
 }

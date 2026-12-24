@@ -100,6 +100,43 @@ test('Excel analyst: messy workbook with a title row and a Total row is mapped, 
   expect(errors).toEqual([])
 })
 
+test('Excel analyst: one sheet stays separate from the explicit combined source', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await createJob(request, id, 'Produksi per lembar')
+  await goJob(page, id, 'discovery')
+  const book = makeXlsx(`
+ws.title = 'Catatan'
+ws.append(['Keterangan'])
+for name, value in [('Unit A', 40), ('Produksi', 100), ('Unit B', 60)]:
+    sheet = wb.create_sheet(name)
+    sheet.append(['Periode', 'Produk', 'Ton'])
+    for month in ['Jan', 'Feb']:
+        sheet.append([month, 'Urea', value])`)
+  await uploadViaUi(page, 'buku.xlsx', book, 'rkap', 'application/octet-stream')
+  await page.getByRole('combobox', { name: 'Lembar' }).selectOption({ label: 'Produksi' })
+  const grid = page.getByRole('table', { name: 'Isi buku.xlsx' })
+  await expect(grid.getByRole('cell', { name: '100', exact: true })).toHaveCount(2)
+  await expect(grid).not.toContainText('Unit A')
+  await tab(page, 'Alur').click()
+  const picker = page.getByRole('dialog', { name: 'Tambah sumber' })
+  const chooseProduction = async () => {
+    await picker.getByRole('button', { name: /buku.xlsx/ }).click()
+    await picker.getByLabel('Lembar').selectOption({ label: 'Produksi' })
+    await expect(picker.getByRole('button', { name: /Gabungkan 3 lembar/ })).toContainText('Unit B')
+  }
+  await page.getByRole('button', { name: 'Susun sendiri' }).click()
+  await chooseProduction()
+  await picker.getByRole('button', { name: /A1:C3/ }).click()
+  await expect(node(page, 'src:produksi')).toContainText('2 baris')
+  await expect(dock(page)).not.toContainText('source_sheet')
+  await page.getByRole('button', { name: 'Sumber', exact: true }).click()
+  await chooseProduction()
+  await picker.getByRole('button', { name: /Gabungkan 3 lembar/ }).click()
+  await expect(node(page, 'src:rkap')).toContainText('6 baris')
+  await expect(dock(page)).toContainText('source_sheet')
+  await expect(node(page, 'src:produksi')).toContainText('2 baris')
+})
+
 test('careful reviewer: failing check holds the output, user relaxes it, re-approves and compares both runs', async ({ page, request }, info) => {
   const id = jobId(info)
   await jobWithSpec(request, id, PARTIAL_SPEC)

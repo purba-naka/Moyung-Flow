@@ -847,6 +847,8 @@ def create_app(
     def call_tool(job_id: JobId, name: str, args: dict = Body(default={})) -> dict:  # noqa: B008
         if name not in UI_TOOLS:
             raise HTTPException(403, f"tool {name!r} is not open to the UI")
+        if name == "source_for_region":
+            return host_call(host.source_for_region, tools(job_id), args)
         if name in {"edit_spec", "save_spec"}:
             with ws.exclusive(job_id, "spec"):
                 reconcile_apply(job_id)

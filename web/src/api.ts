@@ -317,6 +317,10 @@ export const api = {
   profile: (id: string, file: string, ref = '') =>
     call<Profile>('GET', `${j(id)}/profile?file=${encodeURIComponent(file)}&ref=${encodeURIComponent(ref)}`),
   fileTables: (id: string, file: string, sheet = '') => call<FileTables>('GET', `${j(id)}/files/${file}/tables${sheet ? `?sheet=${encodeURIComponent(sheet)}` : ''}`),
+  sourceForRegion: (id: string, ref: string, role: string) =>
+    call<ToolResult & { combined?: { sheets: string[]; source: Record<string, unknown> } }>(
+      'POST', `${j(id)}/tools/source_for_region`, { region_id: ref, file_role: role },
+    ),
   fileRows: (id: string, file: string, q: { ref: string; strategy: string; n: number; column?: string; where?: string }) => {
     const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
     return call<FileRows>('GET', `${j(id)}/files/${file}/rows?${p}`)
