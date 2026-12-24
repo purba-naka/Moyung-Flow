@@ -67,7 +67,12 @@ One family, IBM Plex, bundled locally (`fonts.css`, 80 KB of an 88 KB budget).
 | `text-body` | 14 | body, data |
 | `text-sm` | 15 | emphasis |
 | `text-title` | 17 | panel titles, figures |
-| `text-xl` / `text-2xl` | 20 / 24 | page title / leading figure |
+| `text-xl` / `text-2xl` | 20 / 24 | title of a run / page title, leading figure |
+
+Sizes are for a laptop. They are written in rem, and the size of `html` is the scale of the whole
+interface (`tokens.css`): 16px, 17px from 1800px of window width, 18.5px from 2300px. Never write a text,
+control or column size in px; a script that needs one multiplies by `uiScale()` (`uiStyle.ts`). Only the
+canvas nodes stay in px: there the zoom does it, and the opening zoom follows `uiScale()`.
 
 Nothing is smaller than 13px. Hierarchy comes from size and weight, never capitals. Copy is
 Indonesian, sentence case. Truncated values keep the full text in `title` or a detail view.
@@ -82,8 +87,8 @@ Indonesian, sentence case. Truncated values keep the full text in `title` or a d
 | Mode | `--control-h` | `--row-h` |
 |---|---|---|
 | Ringkas | 28px | 28px |
-| Standar | 30px | 32px |
-| Lega | 34px | 40px |
+| Standar | 32px | 32px |
+| Lega | 36px | 40px |
 
 Buttons with `size="md"` / `icon-md` and the data grid follow these. The canvas detail toggle is
 separate (`flow-density`).
@@ -111,23 +116,28 @@ CSS only.
 ## 5. Layout
 
 ```
-Rail (144)   | Top line (44)  project · spec version · last run            page actions
+Rail         | Top line       project · spec version · last run            page actions
 Data         +--------------------------------------------------------------------------
-Susun        | [left panel]   workspace                                    [right panel]
-Jalankan     |                                                             Alur only
-Kirim        | Alur: data panel under the canvas
+Susun dan    | workspace                                                   [right panel]
+  jalankan   |
+Kirim        | Alur: the panel under the canvas (Data | Eksekusi | Persetujuan)
 ```
 
-* **Rail** (`components/shell/Rail.tsx`): the seven project pages as words, grouped by stage of work.
+* **Rail** (`components/shell/Rail.tsx`): the five project pages as words, grouped by stage of work,
+  184px wide with 36px lines of 15px text (all scaled as in section 3).
   Collapses to icons, starts collapsed under 1100px, and remembers the choice.
 * **Top line** (`TopLine.tsx`): part of the layout, never floating. A page puts its actions there with
-  `<TopActions>` (`shell/slot.ts`). Eksekusi leaves the last-run text out, since the page opens with it.
-* **Two kinds of page.** A page to read or decide on (Proyek, Persetujuan, Pengetahuan, Otomasi, Pengaturan)
-  scrolls as a whole, with a second column on the right from 1200px of page width, so no monitor shows an empty
-  strip. A page to look through (Alur, Eksplorasi, Hasil) fills the window and its table or canvas scrolls.
-* **Side panels** (`SideBar`): Eksekusi has its history on the left, resizable (drag, arrow keys, double-click
-  resets) and collapsible; width and state are remembered. Alur, Eksplorasi and Hasil use a *controlled* panel
-  on the right that exists only while something is selected.
+  `<TopActions>` (`shell/slot.ts`).
+* **Two kinds of page.** A page to read (Proyek, Pengetahuan, Otomasi, Pengaturan) scrolls as a whole, with a
+  second column on the right from 1200px of page width, so no monitor shows an empty strip. A page to look
+  through (Alur, Eksplorasi, Hasil) fills the window and its table or canvas scrolls.
+* **Runs and decisions are not pages.** They are tabs of the panel under the canvas, next to the pipeline they
+  are about. The addresses `#/<job>/runs` and `/approvals` still work and open that tab (`DOCK_TABS`, `pageOf`
+  in `route.ts`).
+* **Side panels** (`SideBar`): on the right, only while something is selected. Resizable (drag, arrow keys,
+  double-click resets); the width is remembered.
+* **Low panels.** `.dock` (under the canvas) and `.side` (right) in `index.css` lower the controls and rows and
+  set 13px text from 48rem of window width. On phones both keep the normal sizes and 44px targets.
 * Below 768px the rail becomes a scrollable row of pages and panels become drawers.
 
 ## 6. Components (where they live)
@@ -135,16 +145,19 @@ Kirim        | Alur: data panel under the canvas
 | Area | Components |
 |---|---|
 | Primitives (`components/ui`) | Button (`default` ink, `outline`, `secondary`, `ghost`, `link`, `destructive`, `blocked`), Badge, Input, Textarea, Checkbox, Tabs, Dialog, AlertDialog, Popover, Tooltip, Command, Kbd, Table |
-| Shared blocks | `ui.tsx`: Field, NativeSelect, Callout, Empty, ErrorBox, Loading, Status, MetaLine, PanelHeader, Toaster. On their own, to stay out of the main bundle: `TabRow`, `PageHeader` |
+| Shared blocks | `ui.tsx`: Field, NativeSelect, Callout, Empty, ErrorBox, Loading, Status, MetaLine, PanelHeader, Toaster. On its own, to stay out of the main bundle: `TabRow` |
 | Shell (`components/shell`) | Rail, PageRow (phones), TopLine, ProjectSwitcher, TopActions |
-| Alur | `FlowNode/`, `FlowEdge`, `flow/DataDock`, `flow/CanvasBar`, `flow/NodeSearch`, `flow/StepList`, `flow/EmptyPipeline`, `flow/useCanvasGraph`, `flow/fitView`, `inspector/Inspector`, `flow/JsonEditor` |
-| Eksekusi | `runs/RunLedger` (model: `runLedger.ts`), `runs/NoticePanel`, `runs/RunLog`, comparison in `pages/Runs.tsx` |
+| Alur, canvas | `FlowNode/`, `FlowEdge`, `flow/CanvasBar`, `flow/NodeSearch`, `flow/StepList`, `flow/EmptyPipeline`, `flow/fitView`, `flow/JsonEditor` |
+| Alur, draft | `draft.ts` (pure edits of the spec), `flow/useDraft` (undo, redo, kept in the browser), `flow/useDraftCanvas`, `flow/DraftRows`, server: `drafts.py` |
+| Alur, right panel | `inspector/Inspector`, `flow/NameTitle`, `flow/StepEditor` (fields per operation: `stepFields.ts`, controls: `fields.tsx`), `flow/Prop`, `condition.ts` |
+| Alur, panel under the canvas | `flow/DataDock`, `flow/DockBar`, `flow/DockList`, `flow/DockGrid` |
+| Eksekusi (tab) | `flow/RunsTab`, `flow/RunLines` (model: `runLedger.ts`), `runs/runParts`, `runs/RunLog` |
 | Proyek | `pages/Projects.tsx` |
-| Persetujuan | `pages/Approvals.tsx`, `approvals/DecisionCard`, `approvals/reviews`, `approvals/SpecEvidence`, `approvals/SampleRows`, `approvals/ChangeFlow` (model: `specChanges.ts`, wording: `plainSpec.ts`) |
+| Persetujuan (tab) | `flow/ApprovalsTab`, `approvals/Decision`, `approvals/reviews`, `approvals/SpecEvidence`, `approvals/ResultRows` (model: `specChanges.ts`, wording: `plainSpec.ts`) |
 | Eksplorasi | `pages/Discovery.tsx`, `explore/TableExplorer` (shared with Hasil), `explore/SourceGrid`, `explore/ColumnShape`, `explore/ColumnPanel`, `explore/RepairNotice`, `explore/FileDetails` (model: `columnFacts.ts`) |
 | Pengetahuan | `pages/Knowledge.tsx`, `knowledge/Rows`, `knowledge/Questions` |
 | Hasil | `pages/Load.tsx`, `load/OutputCards`, `load/OutputRows`, `load/Held`, `load/Numbers`, `load/SendPanel`, `load/TargetForm`, `load/MlPanel` (models: `sendModel.ts`, `mlColumns.ts`) |
-| Otomasi, Pengaturan | `pages/Automation.tsx` (model: `watchModel.ts`), `pages/Settings.tsx`, `diagnostics/Diagnostics` |
+| Otomasi, Pengaturan | `pages/Automation.tsx` (model: `watchModel.ts`), `pages/Settings.tsx`, `settings/Connections`, `diagnostics/Diagnostics` |
 | Data | `discovery/DataGrid` (`dense` for low panels), `discovery/MapView`, `discovery/Files` |
 
 Labels and status words are centralised in `web/src/labels.ts` and `components/approvals/model.ts`.
@@ -162,7 +175,7 @@ A sentence none of them knows is shown as it came, never hidden or guessed at.
 | Focus | 2px blue ring, never removed |
 | Current / selected | a sheet in the rail, a tinted rounded row in lists and tabs, blue outline on the canvas |
 | Disabled | 45% opacity, `cursor-not-allowed` |
-| Blocked | `variant="blocked"`: amber outline and lock; the click leads to Persetujuan |
+| Blocked | `variant="blocked"`: amber outline and lock; the click opens the Persetujuan tab |
 | Loading | `role=status`, stable dimensions; refreshes keep old content |
 | Empty | what the section is, why it is empty, one next action |
 | Error | `ErrorBox` with message and "Coba lagi" |
@@ -188,21 +201,53 @@ Status words: **Berhasil**, **Berhasil sebagian**, **Gagal**, **Dilewati**, **Me
   hidden.
 * A join or union claims no row change: its reported rows in are the *sum* of its inputs.
 * The canvas opens at 85% or more, so text stays readable; long pipelines run off the edge. "Muat
-  semua" shows everything. Below 70% only names remain, enlarged as the zoom drops.
+  semua" shows everything. Zoomed out, a node is never an empty box: below 80% names grow and all else
+  stays; below 45% (55% in light mode) the columns give way to a large name and row count.
 * The user's view is left alone, apart from the smallest pan that keeps the selected node visible.
+* A version that waits for approval is marked on the canvas itself: new and changed nodes say so, against the
+  version approved last. There is no second, smaller drawing of the same change.
 
-**Data panel.** Follows the selection: rows, columns, statistics. Rows of sources and steps are
-recomputed from the last run (`GET /api/jobs/{id}/tables/{name}/sample`) and labelled so; the server
-refuses when a source file changed or the row count does not match. With nothing selected it shows the
-last run, problems first.
+**Editing is a draft.** Every change on the canvas or in the right panel is local until it is saved as a new
+version. It can be undone, survives a reload, and shows rows computed for looking ("Pratinjau, belum
+dijalankan"). When someone else saved a version meanwhile, saving is refused, never overwritten.
+
+**The right panel** says what a node is and lets it be changed, in as few lines as that takes.
+
+* The name is the heading and is edited in place. Under it one line: the operation and its rows.
+* A label of one to three words stands beside its control (`flow/Prop`), above it when the control is made of
+  parts. The explanation waits behind an icon; on phones, which have no hover, it is plain text.
+* A node without a form (source, check, load) says what it does in a sentence, not in JSON.
+* An operation this app has no form for falls back to its raw settings.
+
+**The panel under the canvas** has up to three tabs on one line, and that line stays when it is closed.
+
+* **Data** follows the selection: rows, columns, statistics. Rows of sources and steps are recomputed from the
+  last run (`GET /api/jobs/{id}/tables/{name}/sample`) and labelled so; the server refuses when a source file
+  changed or the row count does not match.
+* **Eksekusi** and **Persetujuan** (sections 9 and 11). Persetujuan is there only while something waits.
+* A tab puts its summary on the tab line (`DockBar`), so the first row under it is already content.
+* A click on the canvas shows the data of that node; a click on a name in the panel points at the node and stays
+  on the tab.
 
 ## 9. The ledger (Eksekusi)
 
-A run is an account of rows: **Dibaca**, **Diolah**, **Ditulis**, and a double-ruled total. Each line has
-rows in, change, rows out and a bar on one shared scale: solid for kept, hatched for dropped, outlined
-for added. Checks are written under their table. A failed run lists the step it stopped at and what
-never ran. Older runs use the same ledger from what the history kept. Columns drop by the width of the
-table's container, not the window.
+A run is an account of rows: read, processed, written. The list on the left picks the run. Each line says what
+was done to a table, how many rows came out and what changed, with a bar on one shared scale: solid for kept,
+hatched for dropped, outlined for added. A failed run lists the step it stopped at and what never ran. Older runs use the same ledger from what the history kept, and say what differs from the latest run.
+
+**Quiet by default.** The tab opens on what someone needs to decide: the outcome and one line of facts on the tab
+line, then the ledger. What went wrong is always written out, with its fix when there is one; what went right is
+a mark. **Rincian** adds the rest and is remembered: rows in, time, passed checks with their rule, hashes, the
+raw log.
+
+* No fact is written twice. Rows in equal the line above, so they are a detail.
+* Number and word together ("2 output ditulis"), no label column; "1 dari 2" only when they differ.
+* Groups are told apart by a gap and one soft line, not by headings.
+* Rules are in everyday words (`plainSpec.ts`), never `row_count ≥ 20`.
+
+Behind it: NN/g heuristic 8 and progressive disclosure, Linear's 2026 refresh (not everything carries equal
+weight), "Designing Tables to be Read" (A List Apart), "Labels are a last resort" (Refactoring UI), Primer's
+and Carbon's data tables.
 
 ## 10. The index (Proyek)
 
@@ -213,26 +258,31 @@ project with a link to the page where it is dealt with. There are no metric tile
 
 ## 11. The decisions (Persetujuan)
 
-Nobody can approve what they cannot see, so evidence comes before the button. Decisions are listed in
-working order: what holds the run, questions, the run, the load. **One is open at a time** (`DecisionCard`),
-the first unless another is picked; the rest are a title and one line. Answering opens the next and moves the
-focus there, so there is one main button on the screen.
+Nobody can approve what they cannot see, so the evidence is on the screen with the button, and the canvas above
+marks what is new. Decisions are listed in working order: what holds the run, questions, the run, the load.
+**One is shown at a time**, the first unless another is picked. Answering brings up the next and moves the focus
+there, so there is one main button on the screen.
 
-* A title asks for something ("Setujui dataset v3?"); the line under it says what it is about ("2 langkah dan
-  1 output baru").
-* Each change is a sentence anyone can read (`plainSpec.ts`). A changed setting also shows its old value. The
-  rule exactly as written in the spec opens under the sentence, with every setting; no change may be hidden.
+* A title asks for something ("Setujui pipeline v3?"), one line beside it says what it is about, and the answers
+  stand on the same row. That row stays in place while the evidence scrolls.
+* **Setujui dan jalankan** is the main answer only when this decision is the last thing that holds the run;
+  **Setujui saja** stands beside it. Otherwise approving never starts anything.
+* Each change is a sentence anyone can read (`plainSpec.ts`). A changed setting also shows its old value.
+  **Rincian** adds the name and the rule exactly as written in the spec, with every setting; no change may be
+  hidden.
   A new step type needs a sentence there; until then it falls back to its technical name.
-* The small flow draws the changed parts and their direct neighbours.
-* **Lihat data** loads a few rows of the tables that feed the changes, from the last run, only when asked.
-* **Minta perbaikan** is the other answer: the note goes to the Co-pilot on Alur as a draft the person sends.
+* A changed part is a link to its node on the canvas.
+* **Lihat hasilnya** computes a few rows of what the waiting version makes (`drafts.py`, a temporary folder),
+  only when asked. Seeing the result says more than any description of it.
+* Ways to look closer stand under the evidence, away from the answers.
+* What an approver needs in the first seconds: what is asked, what changed since the last yes, what waits for
+  it, what happens after. Everything else is one click away (UX Signal Studio, "Design for the approver who has
+  four seconds"; agentconsent.dev, "Action preview"; NN/g heuristic 8).
+* **Minta perbaikan** is the other answer: the note goes to the Co-pilot as a draft the person sends.
   It approves nothing and is not recorded, because the server can only record approvals.
 * Say a thing once. Risk is mentioned only when high; its effects are in the confirmation.
 * Two gates on the same version show the changes once; the second refers to the first.
-* From 1200px of page width (laptops too), past decisions move to a column on the right; when a decision
-  itself has 1400px for its evidence, the flow sits beside the changes. Text lines never stretch to fill a
-  wide monitor.
-* **Keputusan sebelumnya** lists the latest approval of each kind, which is all the server keeps.
+* Who approved the version before is under **Rincian**; there is no list of past approvals.
 
 ## 12. The file (Eksplorasi)
 
@@ -276,10 +326,14 @@ by a check, or not made yet. The chosen one is shown below.
 * **Isi** is the same table as Eksplorasi (`explore/TableExplorer`): verdict, rows, column panel.
 * **Periksa angka** puts the sum of each number column next to its source, and the steps in plain words with the
   rows they removed beside it. A difference is a fact to compare with those steps, not an error.
-* **Kirim ke database** (`load/SendPanel`, `sendModel.ts`). The app cannot reach the database: it writes SQL, the
-  person runs it and records the result. What is in the way comes first, and nothing else until it is solved.
-  Then three steps, one open at a time. The SQL and the address are kept in this browser, because the server
-  does not keep them; opening the page again continues where the work stopped.
+* **Kirim ke database** (`load/SendPanel`, `sendModel.ts`, server: `sending.py`, `warehouse.py`). What is in the way
+  comes first, and nothing else until it is solved. Then the address and one main button, **Kirim sekarang**: only
+  a click sends, never a finished run, a watched folder or the co-pilot. Replacing a table is asked once more with
+  its full address. While it is on its way one line says what is happening; the result is recorded by itself.
+* **SQL by hand** stays for platforms without a login, and as **Buat SQL saja** for the others: three steps, one open
+  at a time. The SQL and the address are kept in this browser, because the server does not keep them; opening the
+  page again continues where the work stopped.
+* A platform never tried with a real account says so next to the button (`proven` in `warehouse.py`).
 * The engine's plan and refusals are English text. `sendModel.ts` and `mlColumns.ts` turn the known sentences into
   Indonesian and show an unknown one as it came, so nothing is hidden when moyung changes.
 * **Siapkan untuk ML** gives each column one advice and its reason, then writes the request for the co-pilot as a
@@ -302,6 +356,8 @@ First whether the folder is really being watched, then every file that was found
   write them and a copy button. A key is named, never shown and never guessed.
 * **Tampilan** is the only part that can be changed here; it works at once, in this browser. The choices are real
   radio buttons.
+* **Database tujuan** (`settings/Connections`): whether each platform has a login, a test that only looks, and for one
+  that is not set up the lines of `.env` still missing. A token is set or not, never shown.
 * Everything else says its value in words, with the exact variable beside it. The backend's names for tools and
   sub-agents are translated; an unknown one shows as it is.
 * Server performance numbers are read only when that part is opened.
@@ -315,6 +371,7 @@ First whether the folder is really being watched, then every file that was found
 | `V` | Validasi | Alur |
 | `R` | Jalankan (only without blockers) | Alur |
 | `F`, `+`, `-` | show everything, zoom in, zoom out | Alur |
+| Ctrl/Cmd+Z, Ctrl/Cmd+Y, Delete | undo and redo in the draft, remove the selected step | Alur |
 | Arrow keys, Enter, Esc | lists, search results, data grid cells | contextual |
 
 Single-key shortcuts never fire while typing, with modifiers, or inside dialogs (`useKey`). Dirty forms

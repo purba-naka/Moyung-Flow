@@ -1,6 +1,7 @@
 import type { FlowGraph, FlowNode as ApiNode, NodeStat, RunReport } from './api'
 import { FIELD_LABEL, TXT } from './labels'
 import { fmtNum, fmtPct } from './lib'
+import { plainExpr } from './plainSpec'
 
 export type SummaryLine = { text: string; tone?: 'ok' | 'warn' | 'error' | 'muted' }
 export type NodeDelta = { from: number; to: number; dropped?: string }
@@ -184,6 +185,8 @@ export function summarize(n: ApiNode, ctx: Ctx): NodeSummary {
   } else if (n.zone === 'load') {
     lines = [{ text: [n.data.mode ?? 'replace', ...strs(n.data.keys)].join(' · ') }]
   } else if (n.kind === 'filter') lines = filterLines(n)
+  else if (n.kind === 'derive') lines = n.data.name ? [{ text: `${n.data.name} = ${plainExpr(String(n.data.expr ?? ''))}` }] : []
+  else if (n.kind === 'join') lines = [{ text: `${FIELD_LABEL.on}: ${(Array.isArray(n.data.on) ? n.data.on : []).map((o) => (typeof o === 'string' ? o : `${o?.left} = ${o?.right}`)).join(', ')}` }]
   else if (n.kind === 'unpivot') lines = unpivot(n, ctx).lines
   else {
     lines = Object.entries(n.data).slice(0, 2).map(([k, v]) => ({ text: `${FIELD_LABEL[k] ?? k}: ${fmtVal(v)}` }))

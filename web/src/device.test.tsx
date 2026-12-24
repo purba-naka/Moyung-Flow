@@ -24,7 +24,7 @@ describe('lite mode', () => {
     setLiteSetting('auto'); expect(localStorage.getItem(LITE_KEY)).toBeNull()
   })
   it('thresholds and kept tabs', () => {
-    expect(lodZoom(true)).toBe(0.8); expect(lodZoom(false)).toBe(0.7)
+    expect(lodZoom(true)).toBe(0.55); expect(lodZoom(false)).toBe(0.45)
     expect(virtualizeAbove(true)).toBe(60); expect(virtualizeAbove(false)).toBe(150)
     let k = { id: 'a', tabs: ['flow'] as never[] } as ReturnType<typeof nextKept>
     keep.max = LITE_KEEP_TABS; k = nextKept(k, 'a', 'runs'); keep.max = KEEP_TABS

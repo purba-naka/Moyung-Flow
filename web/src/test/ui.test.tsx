@@ -4,7 +4,6 @@ import { Boxes, History } from 'lucide-react'
 import { describe, expect, it, vi } from 'vitest'
 import { toast } from '../lib'
 import { Callout, Empty, ErrorBoundary, ErrorBox, Field, Loading, MetaLine, NativeSelect, PanelHeader, Status, Toaster } from '../ui'
-import { PageHeader } from '@/components/PageHeader'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { SideBar } from '../components/SideBar'
 import { Tabs } from '../components/TabRow'
@@ -90,14 +89,12 @@ describe('ui building blocks', () => {
 
   it('layout pieces render their content', () => {
     render(<TooltipProvider>
-      <PageHeader title="Judul" kicker="kick" description="desk" actions={<button>aksi</button>}>anak</PageHeader>
       <Empty title="Kosong" icon={Boxes} center action={<button>buat</button>}>penjelasan</Empty>
       <Empty title="Kosong2" />
       <Callout tone="info" icon={Boxes}>c</Callout>
       <Callout>c2</Callout>
       <NativeSelect aria-label="pilih"><option>a</option></NativeSelect>
     </TooltipProvider>)
-    expect(screen.getByRole('heading', { level: 1, name: 'Judul' })).toBeInTheDocument()
     expect(screen.getByText('Kosong')).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'pilih' })).toBeInTheDocument()
   })

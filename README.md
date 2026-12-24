@@ -5,7 +5,7 @@ kanvas flow, co-pilot dengan sub-agent, dan persetujuan manusia. Semua keputusan
 library [moyung](https://github.com/purba-naka/Moyung-ETL); Moyung Flow hanya lapisan UI dan agen di atasnya.
 
 Aturan keras: agen tidak pernah memegang `run_pipeline`. Run hanya mulai dari klik orang; agen
-hanya bisa `request_run`.
+hanya bisa `request_run`. Hal yang sama berlaku untuk mengirim hasil ke database.
 
 ## Menjalankan
 
@@ -21,6 +21,8 @@ uv run moyung-flow
 Buka http://127.0.0.1:8000. Satu proses menyajikan UI dan API.
 
 Tanpa API key, semuanya jalan kecuali co-pilot.
+
+Untuk mengirim hasil langsung ke Databricks atau Snowflake: [docs/KIRIM_KE_DATABRICKS.md](docs/KIRIM_KE_DATABRICKS.md).
 
 ## Konfigurasi
 
@@ -38,6 +40,10 @@ Pengaturan dan saat server mulai.
 | `MOYUNG_FLOW_MODEL` | model LiteLLM, mis. `anthropic/claude-sonnet-4-5` atau `openai/<model>` | `anthropic/claude-sonnet-4-5` |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | key sesuai penyedia | - |
 | `OPENAI_API_BASE` | gateway yang kompatibel dengan OpenAI | - |
+| `DATABRICKS_SERVER_HOSTNAME`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN` | login untuk mengirim hasil ke Databricks; butuh `uv sync --extra databricks` | - |
+| `DATABRICKS_CATALOG`, `DATABRICKS_SCHEMA`, `DATABRICKS_VOLUME` | isian awal alamat tujuan | - |
+| `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_USER`, `SNOWFLAKE_PASSWORD`, `SNOWFLAKE_WAREHOUSE`, `SNOWFLAKE_ROLE` | login untuk mengirim hasil ke Snowflake; butuh `uv sync --extra snowflake` | - |
+| `SNOWFLAKE_DATABASE`, `SNOWFLAKE_SCHEMA`, `SNOWFLAKE_STAGE` | isian awal alamat tujuan | - |
 | `MOYUNG_FLOW_HOME` | folder data (job, state, upload, watch) | `~/.moyung-flow` |
 | `MOYUNG_FLOW_USER` | nama approver di jejak audit | `local` |
 | `MOYUNG_FLOW_WEB` | folder build UI | `web/dist` |

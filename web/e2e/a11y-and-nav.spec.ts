@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { PARTIAL_SPEC, approve, collectErrors, goJob, jobId, jobWithSpec, runAndWait } from './helpers'
 
 const TABS: [string, string][] = [
-  ['Alur', 'flow'], ['Eksplorasi', 'discovery'], ['Eksekusi', 'runs'], ['Persetujuan', 'approvals'],
+  ['Alur', 'flow'], ['Eksplorasi', 'discovery'],
   ['Pengetahuan', 'knowledge'], ['Otomasi', 'automation'], ['Hasil', 'load'],
 ]
 
@@ -29,11 +29,11 @@ test('hash deep link survives reload', async ({ page, request }, info) => {
   const id = jobId(info)
   await jobWithSpec(request, id)
   await page.goto(`/#/${id}/runs`)
-  await expect(page.getByRole('link', { name: 'Eksekusi', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Halaman proyek' }).getByRole('link', { name: /^Alur/ })).toHaveAttribute('aria-current', 'page')
   await page.reload()
   await expect(page).toHaveURL(new RegExp(`#/${id}/runs$`))
-  await expect(page.getByRole('link', { name: 'Eksekusi', exact: true })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('button', { name: 'Buka riwayat eksekusi' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Halaman proyek' }).getByRole('link', { name: /^Alur/ })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('region', { name: 'Panel data' }).getByRole('tab', { name: 'Eksekusi' })).toHaveAttribute('aria-selected', 'true')
   await page.goto('/#/settings')
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()
@@ -56,11 +56,12 @@ test('no console errors or uncaught exceptions on any page', async ({ page, requ
   await expect(page.getByRole('heading', { name: 'Proyek', level: 1 })).toBeVisible()
   await page.goto('/#/settings')
   await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()
-  for (const [label, tab] of TABS) {
+  for (const [label, tab] of [...TABS, ['Alur', 'runs'], ['Alur', 'approvals']]) {
     await goJob(page, id, tab)
     await expect(page.getByRole('navigation', { name: 'Halaman proyek' }).getByRole('link', { name: new RegExp(`^${label}`) })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('status').filter({ hasText: 'Memuat' })).toHaveCount(0, { timeout: 10_000 })
   }
+  await goJob(page, id, 'load')
   await page.getByRole('tab', { name: 'Siapkan untuk ML' }).click()
   await expect(page.getByRole('heading', { name: 'Kolom apa yang ingin diprediksi?' })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Memuat' })).toHaveCount(0, { timeout: 10_000 })
@@ -84,7 +85,7 @@ for (const theme of ['light', 'dark'] as const) {
     await jobWithSpec(request, id)
     await page.addInitScript((t) => localStorage.setItem('mf-theme', t), theme)
     await page.goto(`/#/${id}/approvals`)
-    const badge = page.locator('nav a[href$="/approvals"] span.bg-warning')
+    const badge = page.locator('nav a[href$="/flow"] span.bg-warning')
     await expect(badge).toBeVisible()
     const ratio = await badge.evaluate((e) => {
       const lum = (c: string) => {

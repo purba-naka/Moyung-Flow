@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeGraph, compareSpecs, exactRule, fmtValue, versionOf } from './specChanges'
+import { compareSpecs, exactRule, fmtValue, versionOf } from './specChanges'
 
 const V2 = {
   sources: { jual: { kind: 'csv', file_role: 'jual' } },
@@ -76,24 +76,6 @@ describe('compareSpecs', () => {
 
   it('without an earlier version everything is added', () => {
     expect(new Set(compareSpecs(null, V2).map((i) => i.change))).toEqual(new Set(['added']))
-  })
-})
-
-describe('changeGraph', () => {
-  it('keeps the changed parts and their neighbours only', () => {
-    const g = changeGraph(compareSpecs(V2, { ...V2, steps: [...V2.steps, REKAP] }))
-    expect(g.nodes.map((n) => n.id)).toEqual(['steps:terjual', 'steps:rekap'])
-    expect(g.edges).toEqual([{ source: 'steps:terjual', target: 'steps:rekap' }])
-  })
-
-  it('a removed step keeps the line it had', () => {
-    const g = changeGraph(compareSpecs({ ...V2, steps: [...V2.steps, REKAP] }, V2))
-    expect(g.nodes.find((n) => n.id === 'steps:rekap')?.change).toBe('removed')
-    expect(g.edges).toContainEqual({ source: 'steps:terjual', target: 'steps:rekap' })
-  })
-
-  it('nothing changed: nothing to draw', () => {
-    expect(changeGraph(compareSpecs(V2, V2)).nodes).toEqual([])
   })
 })
 

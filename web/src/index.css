@@ -88,7 +88,7 @@
   --text-title: var(--fs-title);
   /* Tailwind's own small steps follow the scale, so text-xs is never smaller than a caption. */
   --text-xs: var(--fs-meta);
-  --text-sm: 15px;
+  --text-sm: 0.9375rem;
 }
 
 /* A sheet of paper on the desk: the one look for a block of content. `note-*` tints it when it says something. */
@@ -128,12 +128,11 @@ details[open]::details-content { height: auto; opacity: 1; }
   /* A chevron that turns, instead of the browser's black triangle. */
   summary:not(.flex) { list-style: none; }
   summary:not(.flex)::-webkit-details-marker { display: none; }
-  summary:not(.flex)::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; background: currentColor; transition: rotate var(--move);
+  summary:not(.flex)::before { content: ''; display: inline-block; width: 0.875rem; height: 0.875rem; margin-right: 6px; vertical-align: -2px; background: currentColor; transition: rotate var(--move);
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat; }
   details[open] > summary::before { rotate: 90deg; }
   /* Lucide icons: 1.5px stroke everywhere; default size can be overridden by size-* utilities. */
-  .lucide { stroke-width: 1.5; width: 15px; height: 15px; flex: none; }
-  .btn .lucide { width: 14px; height: 14px; }
+  .lucide { stroke-width: 1.5; width: 0.9375rem; height: 0.9375rem; flex: none; }
   /* Preflight strips list markers; the app relies on them in Markdown and approval effects. */
   ol { list-style: decimal; }
   ul { list-style: disc; }
@@ -172,6 +171,13 @@ details[open]::details-content { height: auto; opacity: 1; }
   summary:not(.flex) { padding-block: 13px; }
   .tap-inset::after { content: ''; position: absolute; inset: -14px; }
   [data-slot='tabs-list'] { height: 45px; }
+}
+
+/* The panels around the canvas are read at a glance, so they are denser than a page: 13px text, low controls and rows. */
+@media (width >= 48rem) {
+  .dock { --fs-body: 0.8125rem; --text-body: 0.8125rem; --control-h: 1.625rem; --row-h: 1.5rem; --s5: 20px; font-size: var(--fs-body); }
+  .side { --fs-body: 0.8125rem; --text-body: 0.8125rem; --control-h: 1.75rem; font-size: var(--fs-body); }
+  .side :is(select, input[data-slot='input']) { height: var(--control-h); }
 }
 
 .scrollbar-none { scrollbar-width: none; }

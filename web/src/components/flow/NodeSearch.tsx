@@ -7,7 +7,7 @@ import { Tip } from '@/components/tip'
 import { cn } from '@/utils'
 import { absolutePosition } from '../../flowLayout'
 import { useKey } from '../../lib'
-import { CATEGORY_LABEL, STATUS_LABEL } from '../FlowNode/meta'
+import { CATEGORY_LABEL, stateOf } from '../FlowNode/meta'
 import { NodeIcon, StatusIcon } from '../FlowNode/icons'
 import type { FlowNodeType } from '../FlowNode'
 
@@ -21,9 +21,9 @@ function haystack(n: FlowNodeType) {
 
 /**
  * Search over the whole graph (including nodes virtualized off-screen). Enter selects and centres the
- * match; selection goes through `onPick`, which keeps the dirty-form confirmation of the page.
+ * match.
  */
-export function NodeSearch({ nodes, onPick }: { nodes: FlowNodeType[]; onPick: (id: string) => Promise<boolean> | boolean | void }) {
+export function NodeSearch({ nodes, onPick }: { nodes: FlowNodeType[]; onPick: (id: string) => void }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
@@ -43,9 +43,8 @@ export function NodeSearch({ nodes, onPick }: { nodes: FlowNodeType[]; onPick: (
   const close = useCallback(() => { setOpen(false); setQ(''); window.setTimeout(() => trigger.current?.focus(), 0) }, [])
   useKey('/', show, !open)
 
-  const pick = async (n: FlowNodeType) => {
-    const ok = await onPick(n.id)
-    if (ok === false) return
+  const pick = (n: FlowNodeType) => {
+    onPick(n.id)
     const at = absolutePosition(n, (id) => nodes.find((m) => m.id === id))
     rf.setCenter(at.x + (n.data.size?.w ?? 0) / 2, at.y + (n.data.size?.h ?? 0) / 2, { zoom: Math.max(rf.getZoom(), 0.9), duration: 250 })
     setOpen(false); setQ('')
@@ -66,10 +65,10 @@ export function NodeSearch({ nodes, onPick }: { nodes: FlowNodeType[]; onPick: (
     if (e.key === 'Escape') { e.preventDefault(); close() }
     else if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, shown.length - 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)) }
-    else if (e.key === 'Enter' && shown[active]) { e.preventDefault(); void pick(shown[active]) }
+    else if (e.key === 'Enter' && shown[active]) { e.preventDefault(); pick(shown[active]) }
   }
   return (
-    <div className="w-[min(360px,calc(100vw-32px))] overflow-hidden paper shadow-[var(--shadow-pop)]" role="search" aria-label="Cari node">
+    <div className="w-[min(22.5rem,calc(100vw-32px))] overflow-hidden paper shadow-[var(--shadow-pop)]" role="search" aria-label="Cari node">
       <div className="flex items-center gap-2 border-b px-2.5">
         <Search className="size-4 text-t3" aria-hidden />
         <input
@@ -86,14 +85,14 @@ export function NodeSearch({ nodes, onPick }: { nodes: FlowNodeType[]; onPick: (
         <ul id={listId} role="listbox" aria-label="Hasil pencarian node" className="m-0 max-h-72 list-none overflow-auto p-1">
           {shown.map((n, i) => (
             <li key={n.id} id={`${listId}-${i}`} role="option" aria-selected={i === active}
-              onMouseEnter={() => setActive(i)} onMouseDown={(e) => { e.preventDefault(); void pick(n) }}
+              onMouseEnter={() => setActive(i)} onMouseDown={(e) => { e.preventDefault(); pick(n) }}
               className={cn('flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5', i === active && 'bg-raised')}>
               <span className="grid size-5 flex-none place-items-center text-t2"><NodeIcon category={n.data.category ?? 'step'} subkind={n.data.subkind ?? ''} /></span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-body font-medium text-t1">{n.data.label}</span>
                 <span className="block truncate text-caption text-t3">{CATEGORY_LABEL[n.data.category ?? 'step']}{n.data.detail ? ` · ${n.data.detail}` : ''}</span>
               </span>
-              <span className="flex-none" style={{ color: `var(--state-${n.data.status ?? 'idle'})` }}><StatusIcon status={n.data.status ?? 'idle'} label={STATUS_LABEL[n.data.status ?? 'idle']} className="size-4" /></span>
+              <span className="flex-none" style={{ color: `var(--state-${n.data.status ?? 'idle'})` }}><StatusIcon status={n.data.status ?? 'idle'} label={stateOf(n.data)} className="size-4" /></span>
             </li>
           ))}
           {results.length > MAX && <li className="px-2 py-1 text-caption text-t3">{results.length - MAX} hasil lain, perjelas kata kunci.</li>}

@@ -1,7 +1,7 @@
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ChatMsg, FlowGraph, Gate, Job, NodeInfo, RunReport } from '../api'
+import type { ChatMsg, FlowGraph, Gate, Job, RunReport } from '../api'
 import { ConfirmHost } from '../components/confirm'
 import { TooltipProvider } from '../components/ui/tooltip'
 import { setToastSink } from '../lib'
@@ -44,8 +44,13 @@ const REPORT: RunReport = {
   outputs: [],
   checks: [{ name: 'pos', kind: 'range', severity: 'error', passed: false, bad_rows: 2, message: '2 baris negatif' }],
 }
-const SPEC = { version: 3, text: JSON.stringify({ sources: {}, steps: [{ id: 'clean', node: 'filter', inputs: ['rkap'], config: { where: 'nilai > 0' } }], outputs: {} }) }
-const NODES: NodeInfo[] = [{ name: 'filter', doc: 'Keep rows.', min_inputs: 1, max_inputs: 1, schema: { type: 'object', required: ['where'], properties: { where: { type: 'string' } } } }]
+const COLUMNS = [{ name: 'unit', type: 'VARCHAR' }, { name: 'nilai', type: 'DOUBLE' }]
+const CHECK = { ok: true, issues: [], columns: { rkap: COLUMNS, clean: COLUMNS } }
+const ROWS = { table: 'clean', columns: COLUMNS, rows: [['A', 5]], total: 1, profile: [], nodes: [] }
+const SPEC = { version: 3, text: JSON.stringify({
+  sources: { rkap: { kind: 'csv', file_role: 'rkap' } }, steps: [{ id: 'clean', node: 'filter', inputs: ['rkap'], config: { where: 'nilai > 0' } }],
+  checks: { pos: { kind: 'range', table: 'clean' } }, outputs: { hasil: { format: 'csv', input: 'clean' } },
+}) }
 
 function routes(over: { chat?: ChatMsg[]; graph?: FlowGraph; extra?: Route[] } = {}): Route[] {
   return [
@@ -53,7 +58,8 @@ function routes(over: { chat?: ChatMsg[]; graph?: FlowGraph; extra?: Route[] } =
     { path: '/api/jobs/rkap/flow', body: over.graph ?? GRAPH },
     { path: '/api/jobs/rkap/runs/last', body: { report: REPORT, text: '' } },
     { path: '/api/jobs/rkap/spec', body: SPEC },
-    { path: '/api/nodes', body: NODES },
+    { method: 'POST', path: '/api/jobs/rkap/draft/check', body: CHECK },
+    { method: 'POST', path: '/api/jobs/rkap/draft/tables/clean', body: ROWS },
     { path: '/api/jobs/rkap/chat', body: over.chat ?? [] },
     { path: '/api/jobs/rkap/chat/page', body: { messages: over.chat ?? [], total: (over.chat ?? []).length, next_before: null } },
   ]
@@ -150,13 +156,18 @@ describe('FlowPage run and validate', () => {
     await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && c.url === '/api/jobs/rkap/runs')).toHaveLength(2))
   })
 
-  it('a blocking run gate turns Run into a link to approvals', async () => {
+  it('a blocking run gate turns Run into the way to the decision, in the panel under the canvas', async () => {
+    localStorage.setItem('mf-flag:flow-dock', '0')
     const { user, calls } = setup(job(), [runGate])
     await screen.findByLabelText(/rkap/)
+    expect(dock().getByRole('tab', { name: /^Persetujuan/ })).toHaveTextContent('1 menunggu')
     await user.click(screen.getByRole('button', { name: /Jalankan v3/ }))
     expect(location.hash).toBe('#/rkap/approvals')
+    expect(await dock().findByRole('article', { name: 'Setujui pipeline v3?' })).toBeInTheDocument()
+    // Opened by a button, not a choice to remember.
+    expect(localStorage.getItem('mf-flag:flow-dock')).toBe('0')
     fireEvent.keyDown(document.body, { key: 'r' })
-    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/runs'))).toBe(false)
   })
 
   it('Run is disabled while running', async () => {
@@ -164,127 +175,158 @@ describe('FlowPage run and validate', () => {
     expect(await screen.findByRole('button', { name: /Berjalan/ })).toBeDisabled()
   })
 
-  it('run request banner: run and decline', async () => {
+  it('a run request opens the panel on it: run and decline', async () => {
     const { user, calls } = setup(job({ run_requests: [{ reason: 'spec v3 siap', spec_version: 3 }] }), [], routes({ extra: [
       { method: 'POST', path: '/api/jobs/rkap/runs', body: { started: true } }, { method: 'DELETE', path: '/api/jobs/rkap/run-requests' },
     ] }))
-    const banner = await screen.findByRole('region', { name: 'Permintaan eksekusi' })
-    expect(within(banner).getByText('Agent meminta eksekusi v3')).toBeInTheDocument()
-    await user.click(within(banner).getByRole('button', { name: 'Jalankan' }))
+    const ask = await screen.findByRole('article', { name: 'Jalankan v3?' })
+    expect(ask).toHaveTextContent('spec v3 siap')
+    await user.click(within(ask).getByRole('button', { name: 'Jalankan v3' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/runs'))).toBe(true))
-    await user.click(within(banner).getByRole('button', { name: 'Tolak' }))
+    await user.click(within(ask).getByRole('button', { name: 'Tolak' }))
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Tolak' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
   })
 
-  it('run request banner from the watch folder is held by gates', async () => {
-    setup(job({ run_requests: [{ reason: 'a', by: 'watch' }, { reason: 'b', by: 'watch' }] }), [runGate])
-    const banner = await screen.findByRole('region', { name: 'Permintaan eksekusi' })
-    expect(within(banner).getByText('Folder pantauan meminta eksekusi')).toBeInTheDocument()
-    expect(within(banner).queryByRole('button', { name: 'Jalankan' })).toBeNull()
-    expect(within(banner).getByRole('button', { name: 'Tolak semua (2)' })).toBeInTheDocument()
-    fireEvent.click(within(banner).getByRole('button', { name: 'Setujui dulu: Persetujuan spesifikasi pipeline' }))
-    expect(location.hash).toBe('#/rkap/approvals')
+  it('approving and running is one answer, and what the version changed is marked on the canvas', async () => {
+    const V2 = JSON.stringify({ ...JSON.parse(SPEC.text), steps: [{ id: 'clean', node: 'filter', inputs: ['rkap'], config: { where: 'nilai > 5' } }] })
+    const gate: Gate = { ...runGate, checkpoint: 'after_propose_datasets', approval: { by: 'budi', at: '2026-11-01T10:00:00Z', ref: 'v2' } }
+    const { user, calls } = setup(job(), [gate], routes({ extra: [
+      { path: /\/spec\?version=2$/, body: { version: 2, text: V2 } }, { path: /\/spec\?version=3$/, body: SPEC },
+      { method: 'POST', path: '/api/jobs/rkap/approve', body: {} }, { method: 'POST', path: '/api/jobs/rkap/runs', body: { started: true } },
+    ] }))
+    expect(await screen.findByLabelText(/clean, diubah/)).toHaveClass('own')
+    const ask = await screen.findByRole('article', { name: 'Setujui pipeline v3?' })
+    await user.click(await within(ask).findByRole('button', { name: 'Hanya menyimpan baris dengan nilai > 0' }))
+    expect(screen.getByLabelText(/clean, diubah/)).toHaveClass('sel')
+    expect(ask).toBeInTheDocument()
+    await user.click(within(ask).getByRole('button', { name: 'Setujui dan jalankan v3' }))
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST' && /approve|runs$/.test(c.url)).map((c) => c.url)).toEqual(['/api/jobs/rkap/approve', '/api/jobs/rkap/runs']))
+  })
+
+  it('two decisions are a list; asking for a fix opens the co-pilot with the note', async () => {
+    const load: Gate = { ...runGate, checkpoint: 'before_load', blocks: 'load', outputs: ['hasil'] }
+    const { user } = setup(job(), [runGate, load])
+    const list = await screen.findByRole('navigation', { name: 'Menunggu keputusan' })
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(['Pipeline v3', 'Pemuatan data v3'])
+    await user.click(within(list).getAllByRole('button')[1])
+    expect(screen.getByRole('article', { name: 'Izinkan pemuatan data v3?' })).toHaveTextContent('Risiko tinggi.')
+    await user.click(within(list).getAllByRole('button')[0])
+    await user.click(screen.getByRole('button', { name: 'Minta perbaikan' }))
+    await user.keyboard('kurangi diskon')
+    await user.click(screen.getByRole('button', { name: 'Lanjut ke Co-pilot' }))
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Pesan untuk co-pilot' })).value).toContain('Yang perlu diperbaiki: kurangi diskon')
   })
 })
 
 describe('FlowPage inspector', () => {
-  it('without selection the right panel is closed and the data panel shows the last run, problems first', async () => {
-    setup(job(), [runGate])
+  it('without selection the panel shows the last run: outcome, figures, and what failed under its table', async () => {
+    const { user } = setup()
     await screen.findByLabelText(/rkap/)
     expect(screen.queryByRole('complementary', { name: 'Panel samping' })).toBeNull()
-    expect(dock().getByRole('heading', { name: 'Eksekusi terakhir' })).toBeInTheDocument()
-    expect(screen.getByText('Pilih node')).toBeInTheDocument()
-    const fact = (l: string) => screen.getByText(l, { selector: 'dt' }).nextElementSibling?.textContent
-    expect(fact('Sumber')).toBe('1')
-    expect(fact('Persetujuan tertunda')).toBe('1')
-    const problems = within(screen.getByRole('list', { name: 'Masalah pada eksekusi terakhir' })).getAllByRole('button')
-    expect(problems.map((b) => b.textContent)).toEqual(['pos2 baris bermasalah', 'hasildilewati: validasi pos gagal'])
-    expect(screen.getByLabelText('Hasil eksekusi')).toBeInTheDocument()
-    fireEvent.click(problems[0])
-    expect(await screen.findByText('2 baris negatif')).toBeInTheDocument()
+    expect(dock().getAllByRole('tab').map((t) => t.textContent)).toEqual(['Data', 'Eksekusi'])
+    const facts = await dock().findByRole('group', { name: 'Ringkasan eksekusi' })
+    expect(facts).toHaveTextContent(/19\s*baris dibaca/)
+    expect(facts).toHaveTextContent(/0 dari 1\s*output ditulis/)
+    const table = dock().getByRole('table', { name: 'Hasil per tabel' })
+    expect(table).toHaveTextContent('pos')
+    // One run is nothing to choose from.
+    expect(dock().queryByRole('navigation')).toBeNull()
+    await user.click(within(table).getByRole('button', { name: 'pos' }))
+    expect(screen.getByLabelText(/Validasi, pos/)).toHaveClass('sel')
+    expect(dock().getByRole('tab', { name: 'Eksekusi' })).toHaveAttribute('aria-selected', 'true')
+    await showTab(user, 'Data pos')
+    expect(await dock().findByText(/Menghitung ulang tabel/)).toBeInTheDocument()
   })
 
-  it('zero counts are not listed: no problem or "persetujuan tertunda" when there is nothing', async () => {
-    setup(job(), [], routes({ extra: [{ path: '/api/jobs/rkap/runs/last', body: { report: { ...REPORT, status: 'ok', blocked: {}, checks: [{ ...REPORT.checks[0], passed: true, bad_rows: 0 }] }, text: '' } }] }))
-    await screen.findByLabelText(/rkap/)
-    await waitFor(() => expect(screen.getByLabelText('Ringkasan pipeline')).toBeInTheDocument())
-    expect(screen.queryByText('Persetujuan tertunda')).toBeNull()
-    expect(screen.queryByRole('list', { name: 'Masalah pada eksekusi terakhir' })).toBeNull()
+  it('older runs are listed beside the last one and say what is different now', async () => {
+    const old = { ...job().runs[0], at: '2026-11-29T10:00:00Z', ref: 'v2', rows: { hasil: 9 } }
+    const { user } = setup(job({ runs: [old, ...job().runs] }))
+    const list = await screen.findByRole('navigation', { name: 'Riwayat eksekusi' })
+    expect(within(list).getAllByRole('button').map((b) => b.getAttribute('aria-current'))).toEqual(['true', null])
+    await user.click(within(list).getByRole('button', { name: /v2/ }))
+    expect(dock().getByRole('list', { name: 'Yang berubah di eksekusi terakhir' })).toHaveTextContent('hasil dari 9 menjadi 12 baris')
   })
 
-  it('"Persetujuan tertunda" counts what the Persetujuan tab badge counts: gates, questions and run requests', async () => {
-    const gate: Gate = { checkpoint: 'before_load', mode: 'required', blocking: true, reason: '', ref: 'v3', blocks: 'load', approval: null }
-    setup(job({ pending: [{ id: 'q1', kind: 'confirm', question: 'Lanjut?', options: [], ref: null }] }), [gate])
-    await screen.findByLabelText(/rkap/)
-    expect((await screen.findByText('Persetujuan tertunda', { selector: 'dt' })).nextElementSibling?.textContent).toBe('2')
+  it('a warning is one line with its fix, which opens the node with the change ready', async () => {
+    const notice = { code: 'source_rows_unread', where: 'sources.rkap', node: 'rkap', text: 't', params: { unread_rows: 243, blank_gap: 2 }, suggestion: { action: 'set_region_end', params: { end: 'until_blank_rows(3)' } } }
+    const { user } = setup(job(), [], routes({ extra: [{ path: '/api/jobs/rkap/runs/last', body: { report: { ...REPORT, notices: [notice] }, text: '' } }] }))
+    const notes = await screen.findByRole('list', { name: 'Perlu diperhatikan' })
+    expect(notes).toHaveTextContent('243 baris di bawah tabel tidak terbaca')
+    await user.click(within(notes).getByRole('button', { name: 'Tambah until_blank_rows(3)' }))
+    expect(await screen.findByRole('region', { name: 'Saran dari peringatan' })).toBeInTheDocument()
   })
 
-  it('run history lists version, time, duration and status', async () => {
-    setup()
-    await screen.findByLabelText(/rkap/)
-    const row = within(screen.getByRole('list', { name: 'Riwayat eksekusi terakhir' })).getAllByRole('listitem')[0]
-    expect(within(row).getByText('v3')).toBeInTheDocument()
-    expect(within(row).getByText(/^1,5/)).toBeInTheDocument()
-    expect(within(row).getByText('Berhasil')).toBeInTheDocument()
-    expect(row.textContent).toMatch(/\d{2}/)
-  })
-
-  it('clicking a step shows run stats, schema and an editable form that saves through PATCH spec', async () => {
-    const { user, calls, reload } = setup(job(), [], routes({ extra: [{ method: 'PATCH', path: '/api/jobs/rkap/spec', body: { text: 'saved v4\nmore' } }] }))
+  it('clicking a step shows run stats, schema and a form; the edit is a draft until it is saved as one version', async () => {
+    const { user, calls, reload } = setup(job(), [], routes({ extra: [{ method: 'PUT', path: '/api/jobs/rkap/spec', body: { version: 4, text: 'saved v4' } }] }))
     fireEvent.click(await screen.findByLabelText(/clean/))
-    expect(await screen.findByText('Transformasi · filter')).toBeInTheDocument()
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Data', 'Kolom', 'Statistik', 'Detail', 'Co-pilot'])
+    expect(await screen.findByText('Saring baris')).toBeInTheDocument()
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Data clean', 'Eksekusi', 'Baris', 'Kolom', 'Statistik', 'Detail', 'Co-pilot'])
     await showTab(user, 'Statistik')
     expect(screen.getByText('Catatan mesin: dua baris dibuang')).toBeInTheDocument()
     expect(screen.getByText('0,12 s')).toBeInTheDocument()
     await showTab(user, 'Kolom')
     expect(within(screen.getByRole('list', { name: 'Kolom tabel' })).getByText('nilai')).toBeInTheDocument()
-    const where = screen.getByLabelText('where *')
-    await user.clear(where)
-    await user.type(where, 'nilai >= 0')
-    await user.click(screen.getByRole('button', { name: 'Simpan versi baru' }))
+
+    expect(screen.queryByRole('region', { name: 'Draf' })).not.toBeInTheDocument()
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Nilai' }), { target: { value: '7' } })
+    expect(within(await screen.findByRole('region', { name: 'Draf' })).getByText('1 langkah diubah')).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+    const save = await screen.findByRole('button', { name: 'Simpan sebagai v4' })
+    await waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
     await waitFor(() => expect(reload).toHaveBeenCalled())
-    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({
-      patch: { steps: [{ id: 'clean', node: 'filter', inputs: ['rkap'], config: { where: 'nilai >= 0' } }] }, note: 'ubah filter clean dari inspector',
-    })
+    const body = calls.find((c) => c.method === 'PUT')!.body as { spec_json: string; note: string; base: number }
+    expect(JSON.parse(body.spec_json).steps[0].config).toEqual({ where: '"nilai" > 7' })
+    expect([body.base, body.note]).toEqual([3, 'Diubah: Hanya menyimpan baris dengan nilai > 7'])
   })
 
-  it('a rejected PATCH shows the server message in the form', async () => {
-    const { user } = setup(job(), [], routes({ extra: [{ method: 'PATCH', path: '/api/jobs/rkap/spec', status: 400, body: { detail: 'kolom nilai2 tidak ada' } }] }))
+  it('a refused save keeps the draft and says why', async () => {
+    const { user, sink } = setup(job(), [], routes({ extra: [{ method: 'PUT', path: '/api/jobs/rkap/spec', status: 422, body: { detail: 'kolom nilai2 tidak ada' } }] }))
     fireEvent.click(await screen.findByLabelText(/clean/))
-    await user.type(await screen.findByLabelText('where *'), '2')
-    await user.click(screen.getByRole('button', { name: 'Simpan versi baru' }))
-    expect(await screen.findByText('kolom nilai2 tidak ada')).toBeInTheDocument()
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Nilai' }), { target: { value: '7' } })
+    const save = await screen.findByRole('button', { name: 'Simpan sebagai v4' })
+    await waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
+    await waitFor(() => expect(sink).toHaveBeenCalledWith(expect.objectContaining({ text: 'kolom nilai2 tidak ada', error: true })))
+    expect(screen.getByRole('region', { name: 'Draf' })).toBeInTheDocument()
   })
 
-  it('unsaved config edits survive a tab switch and ask before switching node', async () => {
+  it('a draft survives choosing another node and leaving the page, and undo brings the saved version back', async () => {
     const { user } = setup()
     fireEvent.click(await screen.findByLabelText(/clean/))
-    await user.type(await screen.findByLabelText('where *'), '9')
-    await user.click(screen.getByRole('tab', { name: 'Co-pilot' }))
-    await user.click(screen.getByRole('tab', { name: 'Detail' }))
-    expect(screen.getByLabelText('where *')).toHaveValue('nilai > 09')
-
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Nilai' }), { target: { value: '7' } })
     fireEvent.click(screen.getByLabelText(/pos/))
-    const dlg = await screen.findByRole('alertdialog', { name: 'Buang perubahan konfigurasi?' })
-    await user.click(within(dlg).getByRole('button', { name: 'Batal' }))
-    expect(screen.getByText('Transformasi · filter')).toBeInTheDocument()
-    expect(screen.getByLabelText('where *')).toHaveValue('nilai > 09')
-
-    fireEvent.click(screen.getByLabelText(/pos/))
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Buang perubahan' }))
-    expect(await screen.findByText('2 baris negatif')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText(/clean/))
+    expect(await screen.findByRole('textbox', { name: 'Nilai' })).toHaveValue('7')
+    expect(JSON.parse(localStorage.getItem('flow-draft:rkap')!).base).toBe(3)
+    await user.click(screen.getByRole('button', { name: 'Urungkan' }))
+    expect(await screen.findByRole('textbox', { name: 'Nilai' })).toHaveValue('0')
+    expect(screen.getByText('Tidak ada perubahan')).toBeInTheDocument()
+    expect(localStorage.getItem('flow-draft:rkap')).toBeNull()
   })
 
-  it('clicking a failed check shows its message; a blocked output shows what holds it', async () => {
+  it('+ on a table adds a connected step from the searchable list', async () => {
+    const { user } = setup()
+    await screen.findByLabelText(/clean/)
+    fireEvent.click(screen.getAllByLabelText('Tambah langkah')[1])
+    await user.type(await screen.findByRole('combobox', { name: 'Cari operasi' }), 'vlookup')
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    await user.keyboard('{Enter}')
+    expect(await screen.findByLabelText(/rkap_gabung.*belum lengkap/)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '1 belum lengkap' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Simpan sebagai v4' })).toBeDisabled()
+  })
+
+  it('a check says what it wants, what happens when it fails and what it found; a blocked output says what holds it', async () => {
     setup()
-    fireEvent.click(await screen.findByLabelText(/pos/))
-    expect(await screen.findByText('2 baris negatif')).toBeInTheDocument()
-    expect(screen.getByText(/"kind": "range"/)).toBeInTheDocument()
-    expect(await screen.findByText('gagal, 2 baris')).toBeInTheDocument()
+    fireEvent.click(await screen.findByLabelText(/Validasi, pos/))
+    const panel = within(await screen.findByRole('complementary', { name: 'Panel samping' }))
+    expect(await panel.findByText('gagal, 2 baris')).toBeInTheDocument()
+    expect(panel.getByText('Kalau gagal, output yang memakainya tidak ditulis.')).toBeInTheDocument()
+    expect(panel.getByText('2 baris negatif')).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText(/Keluaran, hasil/))
-    expect(await screen.findByText('dilewati karena pos')).toBeInTheDocument()
+    expect(await panel.findByText(/Tidak ditulis karena/)).toHaveTextContent('Tidak ditulis karena pos gagal.')
   })
 })
 
@@ -440,13 +482,6 @@ describe('FlowPage redesign', () => {
     await waitFor(() => expect(screen.getByLabelText(/Keluaran, hasil/)).not.toHaveClass('st-dim'))
   })
 
-  it('a node staged by Eksekusi (Buka node) opens selected, with no fix offered', async () => {
-    sessionStorage.setItem('mf-suggestion', JSON.stringify({ job: 'rkap', nodeId: 'step:clean' }))
-    setup()
-    expect(await screen.findByLabelText('Transformasi · filter, clean, Berhasil, 17 baris')).toHaveClass('sel')
-    expect(screen.queryByRole('button', { name: /Terapkan/ })).toBeNull()
-  })
-
   it('selection tags upstream and downstream nodes in words, not only colour', async () => {
     setup()
     fireEvent.click(await screen.findByLabelText(/clean/))
@@ -530,7 +565,7 @@ describe('FlowPage redesign', () => {
       fireEvent.click(await screen.findByLabelText(/clean/))
       expect(await dock().findByRole('cell', { name: 'Gresik' })).toBeInTheDocument()
       expect(dock().getByText('kosong')).toBeInTheDocument()
-      expect(dock().getByText('2 dari 17 baris · dihitung ulang dari eksekusi v3')).toBeInTheDocument()
+      expect(dock().getByText('2 dari 17 baris · dari eksekusi v3')).toBeInTheDocument()
     })
 
     it('says when the spec on screen is newer than the rows', async () => {
@@ -561,28 +596,31 @@ describe('FlowPage redesign', () => {
       await screen.findByLabelText(/clean/)
       await user.click(screen.getByRole('button', { name: 'Tutup panel data' }))
       fireEvent.click(screen.getByLabelText(/clean/))
-      await screen.findByText('Transformasi · filter')
+      await screen.findByText('Saring baris')
       await new Promise((r) => setTimeout(r, 400))
       expect(calls.some((c) => c.url.includes('/tables/'))).toBe(false)
       expect(localStorage.getItem('mf-flag:flow-dock')).toBe('0')
     })
   })
 
-  it('"Tanya co-pilot" on a node opens the co-pilot with the node named', async () => {
+  it('the co-pilot tab talks about the selected node', async () => {
     const { user } = setup()
     fireEvent.click(await screen.findByLabelText(/clean/))
-    await user.click(await screen.findByRole('button', { name: 'Tanya co-pilot' }))
-    expect(screen.getByRole('tab', { name: 'Co-pilot' })).toHaveAttribute('aria-selected', 'true')
-    expect(await screen.findByRole('textbox', { name: 'Pesan untuk co-pilot' })).toHaveValue('Tentang node "clean": ')
+    await user.click(await screen.findByRole('tab', { name: 'Co-pilot' }))
+    expect(await screen.findByText(/membahas node clean/)).toBeInTheDocument()
   })
 
-  it('closing the panel with unsaved edits asks first', async () => {
+  it('the name is changed where it is read, and everything that reads the table follows', async () => {
     const { user } = setup()
     fireEvent.click(await screen.findByLabelText(/clean/))
-    await user.type(await screen.findByLabelText('where *'), '9')
-    await user.click(screen.getByRole('button', { name: 'Tutup panel samping' }))
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Batal' }))
-    expect(screen.getByLabelText('where *')).toHaveValue('nilai > 09')
+    const name = await screen.findByRole('textbox', { name: 'Nama tabel' })
+    await user.clear(name)
+    await user.type(name, 'bersih{Enter}')
+    expect(await screen.findByLabelText(/filter, bersih/)).toHaveClass('sel')
+    const draft = JSON.parse(localStorage.getItem('flow-draft:rkap')!).now
+    expect([draft.steps[0].id, draft.outputs.hasil.input, draft.checks.pos.table]).toEqual(['bersih', 'bersih', 'bersih'])
+    await user.type(screen.getByRole('textbox', { name: 'Nama tabel' }), 'xx{Escape}')
+    expect(screen.getByRole('textbox', { name: 'Nama tabel' })).toHaveValue('bersih')
   })
 })
 
@@ -595,28 +633,30 @@ describe('FlowPage: a fix proposed by a run warning', () => {
       outputs: { hasil: { input: 'clean', format: 'csv' } },
     }),
   }
-  const stage = (notice: object, nodeId: string) => sessionStorage.setItem('mf-suggestion', JSON.stringify({ job: 'rkap', nodeId, notice }))
   const READ = { code: 'source_rows_unread', where: 'sources.rkap', node: 'rkap', text: 't', params: { unread_rows: 243, blank_gap: 2 }, suggestion: { action: 'set_region_end', params: { end: 'until_blank_rows(3)' } } }
   const TOTAL = { code: 'output_total_label', where: 'outputs.hasil', node: 'hasil', text: 't', params: { rows: 70, column: 'unit' }, suggestion: { action: 'add_drop_rows', params: { column: 'unit', drop_regex: '(?i)^total' } } }
-  const withSpec = (extra: Route[] = []) => routes({ extra: [{ path: '/api/jobs/rkap/spec', body: SPEC_WITH }, ...extra] })
-
-  afterEach(() => sessionStorage.clear())
+  /** The last run warned about this; its fix is picked in the panel under the canvas. */
+  const propose = async (notice: { suggestion: { action: string } }, extra: Route[] = []) => {
+    const m = setup(job(), [], routes({ extra: [
+      { path: '/api/jobs/rkap/spec', body: SPEC_WITH }, { path: '/api/jobs/rkap/runs/last', body: { report: { ...REPORT, notices: [notice] }, text: '' } }, ...extra,
+    ] }))
+    const label = notice.suggestion.action === 'set_region_end' ? 'Tambah until_blank_rows(3)' : 'Tambah langkah drop_rows (drop_regex)'
+    await m.user.click(within(await screen.findByRole('list', { name: 'Perlu diperhatikan' })).getByRole('button', { name: label }))
+    return { ...m, card: await screen.findByRole('region', { name: 'Saran dari peringatan' }), label }
+  }
 
   it('opens on the node the warning is about, with the change prefilled and nothing saved yet', async () => {
-    stage(READ, 'src:rkap')
-    const { calls } = setup(job(), [], withSpec())
-    const card = await screen.findByRole('region', { name: 'Saran dari peringatan' })
+    const { calls, card, label } = await propose(READ)
+    expect(screen.getByLabelText(/Sumber · .*rkap/)).toHaveClass('sel')
     expect(within(card).getByText('243 baris di bawah tabel tidak terbaca')).toBeInTheDocument()
     expect(JSON.parse(within(card).getByLabelText('Perubahan yang diusulkan').textContent!)).toEqual({ sources: { rkap: { region: { end: 'until_blank_rows(3)' } } } })
-    expect(within(card).getByRole('button', { name: 'Tambah until_blank_rows(3)' })).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: label })).toBeInTheDocument()
     expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
-    expect(sessionStorage.getItem('mf-suggestion')).toBeNull()
   })
 
   it('applying sends one patch that keeps the rest of the source, then reloads', async () => {
-    stage(READ, 'src:rkap')
-    const { user, calls, reload } = setup(job(), [], withSpec([{ method: 'PATCH', path: '/api/jobs/rkap/spec', body: { text: 'saved v4' } }]))
-    await user.click(await screen.findByRole('button', { name: 'Tambah until_blank_rows(3)' }))
+    const { user, calls, reload, card, label } = await propose(READ, [{ method: 'PATCH', path: '/api/jobs/rkap/spec', body: { text: 'saved v4' } }])
+    await user.click(within(card).getByRole('button', { name: label }))
     await waitFor(() => expect(reload).toHaveBeenCalled())
     expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({
       patch: { sources: { rkap: { file_role: 'rkap', region: { header_rows: 1, end: 'until_blank_rows(3)' } } } },
@@ -625,9 +665,8 @@ describe('FlowPage: a fix proposed by a run warning', () => {
   })
 
   it('the total-label fix adds a drop_rows step before the output and rewires only that output', async () => {
-    stage(TOTAL, 'out:hasil')
-    const { user, calls } = setup(job(), [], withSpec([{ method: 'PATCH', path: '/api/jobs/rkap/spec', body: { text: 'saved v4' } }]))
-    await user.click(await screen.findByRole('button', { name: 'Tambah langkah drop_rows (drop_regex)' }))
+    const { user, calls, card, label } = await propose(TOTAL, [{ method: 'PATCH', path: '/api/jobs/rkap/spec', body: { text: 'saved v4' } }])
+    await user.click(within(card).getByRole('button', { name: label }))
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
     expect(calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({
       patch: {
@@ -637,17 +676,9 @@ describe('FlowPage: a fix proposed by a run warning', () => {
     })
   })
 
-  it('dismissing removes the card; a fix for another job or none at all shows no card', async () => {
-    stage(READ, 'src:rkap')
-    const { user } = setup(job(), [], withSpec())
-    await user.click(await screen.findByRole('button', { name: 'Abaikan' }))
+  it('dismissing removes the card', async () => {
+    const { user, card } = await propose(READ)
+    await user.click(within(card).getByRole('button', { name: 'Abaikan' }))
     expect(screen.queryByRole('region', { name: 'Saran dari peringatan' })).toBeNull()
-  })
-
-  it('says so when the node is gone from the spec', async () => {
-    stage({ ...READ, node: 'hilang' }, 'src:rkap')
-    setup(job(), [], withSpec())
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sumber "hilang" tidak ada di spec sekarang.')
-    expect(screen.getByRole('button', { name: 'Tambah until_blank_rows(3)' })).toBeDisabled()
   })
 })

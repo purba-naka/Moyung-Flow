@@ -12,7 +12,8 @@
 .react-flow__handle { width: 1px; height: 1px; min-width: 0; min-height: 0; border: 0; background: transparent; pointer-events: none; }
 
 /* ---------- shared ---------- */
-.fnode { --line: var(--edge); position: relative; display: flex; align-items: flex-start; box-sizing: border-box; cursor: pointer; font-family: var(--sans); color: var(--t1); }
+/* A node is drawn in canvas px (flowLayout.ts), so its text does not follow the page: the zoom of the canvas does that. */
+.fnode { --fs-meta: 13px; --fs-body: 14px; --icon: 16px; --icon-sm: 14px; --line: var(--edge); position: relative; display: flex; align-items: flex-start; box-sizing: border-box; cursor: pointer; font-family: var(--sans); color: var(--t1); }
 .react-flow__node:focus-visible { outline: none; }
 .react-flow__node:focus-visible .fnode { outline: 2px solid var(--link); outline-offset: var(--s1); }
 .fnode.st-dim { opacity: 0.6; }
@@ -24,6 +25,7 @@
 .fnode .s-failed { font-weight: 600; color: var(--state-failed); }
 .fnode .s-waiting { font-weight: 600; color: var(--state-waiting); }
 .fnode .s-running { font-weight: 600; color: var(--state-running); }
+.fnode .s-own { font-weight: 600; color: var(--link); }
 .fnode .rel { position: absolute; right: 0; bottom: 100%; font-size: var(--fs-meta); line-height: 18px; color: var(--link); }
 .fnode.k-tag .rel { right: auto; left: 0; }
 .fnode .st-running .nstatus, .fnode.st-running .nstatus { animation: spin 1s linear infinite; }
@@ -46,6 +48,8 @@
 .fnode.st-running .nstatus { color: var(--state-running); }
 .fnode.st-idle .sheet { border-style: dashed; }
 .fnode.st-idle .nname { color: var(--t2); }
+.fnode.own .sheet, .fnode.own .tag { border-color: var(--link); }
+.fnode.own .nname { color: var(--t1); }
 
 /* ---------- operation: a stamp on the line, before the sheet it makes ---------- */
 .fnode .op { position: relative; flex: none; width: 108px; }
@@ -85,6 +89,16 @@
 .fnode.k-tag.st-waiting .tag { border-color: var(--state-waiting); }
 .fnode.k-tag.st-failed .tag { border-color: var(--state-failed); }
 
+/* ---------- editing: continue from a table, copy it, take it out ---------- */
+.fnode .nadd, .fnode .nacts button { display: grid; place-items: center; padding: 0; cursor: pointer; color: var(--t2); background: var(--node-bg); transition: opacity var(--ease), background-color var(--ease), color var(--ease); }
+.fnode .nadd { position: absolute; z-index: 1; top: 3px; right: -12px; width: 24px; height: 24px; border: 1px solid var(--border-strong); border-radius: 50%; box-shadow: var(--shadow-card); opacity: 0; }
+.fnode:hover .nadd, .fnode.sel .nadd, .fnode.loose .nadd, .fnode .nadd:focus-visible { opacity: 1; }
+.fnode .nadd:hover { color: var(--on-primary); background: var(--primary-fill); border-color: var(--primary-fill); }
+.fnode .nadd .lucide, .fnode .nacts .lucide { width: var(--icon-sm); height: var(--icon-sm); }
+.fnode .nacts { position: absolute; right: 0; bottom: calc(100% + 6px); display: flex; overflow: hidden; border-radius: 9px; background: var(--node-bg); box-shadow: var(--shadow-pop); animation: page-in var(--move) backwards; }
+.fnode .nacts button { position: relative; width: 28px; height: 26px; border: 0; }
+.fnode .nacts button:hover { color: var(--t1); background: var(--node-bg-hover); }
+
 /* ---------- selection and lineage ---------- */
 .fnode.sel .sheet, .fnode.sel .tag { outline: 2px solid var(--link); outline-offset: 0; }
 .fnode.k-check.sel { outline: 2px solid var(--link); }
@@ -107,13 +121,24 @@
 @media (prefers-reduced-motion: reduce) { .react-flow__edge.animated .react-flow__edge-path, .fnode.st-running .nstatus { animation: none; } }
 .react-flow__minimap { background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-card); overflow: hidden; }
 
-/* ---------- zoomed out: name and state only, large enough to read (class set by the page) ---------- */
-.flow-wrap.lod .fnode .more, .flow-wrap.lod .fnode .op-text, .flow-wrap.lod .fnode .rel, .flow-wrap.lod .fnode .stamp-why { visibility: hidden; }
+/* ---------- zoomed out (class set by the page). A node is never an empty box: ----------
+   mid: everything stays, names are larger. lod: columns are too small to read, so the name and the row count take their place. */
+.flow-wrap.mid .fnode.detailed .nhead .nname { font-size: 18px; }
+.flow-wrap.mid .fnode.detailed .nhead { gap: 6px; padding: 0 6px; }
+.flow-wrap.mid .fnode.detailed .tag .nname { font-size: 17px; }
+.flow-wrap:is(.mid, .lod) .fnode.detailed .tag-icon { display: none; }
+.flow-wrap.lod .fnode :is(.ncol, .ntab, .tag .more, .op-text, .rel, .stamp-why, .nadd, .nacts) { visibility: hidden; }
 .flow-wrap.lod .fnode.detailed .nhead { border-bottom-color: transparent; }
-.flow-wrap.lod .fnode.detailed .sheet .nname, .flow-wrap.lod .fnode.detailed .tag .nname { font-size: var(--lod-font, 20px); line-height: 1.1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
-.flow-wrap.lod .fnode.detailed .sheet .nhead, .flow-wrap.lod .fnode.detailed .tag .nhead { height: calc(var(--lod-font, 20px) * 2.4); margin-bottom: calc(30px - var(--lod-font, 20px) * 2.4); align-items: flex-start; padding-top: 5px; }
-.flow-wrap.lod .fnode .tag-icon { display: none; }
-.flow-wrap.lod .fnode .stamp .nname { font-size: min(var(--lod-font, 20px), 24px); line-height: 1; }
+.flow-wrap.lod .fnode.detailed :is(.sheet, .tag) .nname { font-size: var(--lod-font, 24px); line-height: 1.1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.flow-wrap.lod .fnode.detailed :is(.sheet, .tag) .nhead { height: calc(var(--lod-font, 24px) * 2.4); margin-bottom: calc(30px - var(--lod-font, 24px) * 2.4); align-items: flex-start; padding-top: 5px; }
+.flow-wrap.lod .fnode .sheet .nfoot { font-size: 21px; line-height: 1; align-items: flex-end; padding-bottom: 5px; }
+.flow-wrap.lod .fnode .sheet .nfoot > :not(.nrows, .nstate) { display: none; }
+/* Low boxes have room for two lines of name, up to this size, and nothing else. */
+.flow-wrap.lod .fnode .sheet:not(:has(.ncol)) .nfoot { visibility: hidden; }
+.flow-wrap.lod .fnode.detailed .sheet:not(:has(.ncol)) { --lod-font: 23px; }
+.flow-wrap.lod .fnode.detailed .tag { --lod-font: 26px; }
+.flow-wrap.lod .fnode.detailed :is(.tag, .sheet:not(:has(.ncol))) .nhead { padding-top: 2px; }
+.flow-wrap.lod .fnode .stamp .nname { font-size: 24px; line-height: 1; }
 
 /* ---------- category glyph (KindMark) for tables and lists ---------- */
 .kmark { display: inline-grid; place-items: center; flex: none; width: var(--s5); height: var(--s5); color: var(--t2); }

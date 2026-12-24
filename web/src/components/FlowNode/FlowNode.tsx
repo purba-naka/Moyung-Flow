@@ -1,11 +1,13 @@
 import { Handle, Position } from '@xyflow/react'
-import { memo } from 'react'
+import { Copy, Plus, Trash2 } from 'lucide-react'
+import { memo, useContext, type MouseEvent } from 'react'
 import { fmtNum } from '../../lib'
 import { KIND_LABEL, TXT } from '../../labels'
 import { bareRule } from '../../nodeSummary'
 import { cn } from '@/utils'
 import { NodeIcon, StatusIcon } from './icons'
-import { CATEGORY_LABEL, STATUS_LABEL } from './meta'
+import { FlowActions } from './actions'
+import { CATEGORY_LABEL, STATUS_LABEL, stateOf } from './meta'
 import { typeMark } from './typeMark'
 import type { FlowNodeCategory, FlowNodeData, FlowNodeProps, FlowNodeStatus } from './types'
 
@@ -18,7 +20,7 @@ const SHAPE: Record<FlowNodeCategory, 'k-sheet' | 'k-step' | 'k-check' | 'k-tag'
 }
 
 /** States said in words on the drawing. A result needs no word: its row count is there. */
-const stateWord = (s: FlowNodeStatus) => (s === 'ok' ? '' : STATUS_LABEL[s])
+const stateWord = (d: FlowNodeData, s: FlowNodeStatus) => d.word ?? (s === 'ok' ? '' : STATUS_LABEL[s])
 
 type PartProps = { data: FlowNodeData; status: FlowNodeStatus; detailed: boolean }
 
@@ -53,10 +55,10 @@ function Operation({ data, detailed }: PartProps) {
 /** A table, drawn as the corner of a spreadsheet: name, first columns, row count. */
 function Sheet({ data, status, detailed }: PartProps) {
   const cols = data.metrics?.columns
-  const word = stateWord(status)
+  const word = stateWord(data, status)
   return (
     <div className="sheet">
-      <div className="nhead"><span className="nname" title={data.label}>{data.label}</span>{status !== 'ok' && status !== 'idle' && <StatusIcon status={status} className="nstatus" />}</div>
+      <div className="nhead"><span className="nname" title={data.label}>{data.label}</span>{status !== 'ok' && status !== 'idle' && !data.word && <StatusIcon status={status} className="nstatus" />}</div>
       {detailed && (
         <div className="more">
           {data.columns?.map(([name, type]) => (
@@ -64,7 +66,7 @@ function Sheet({ data, status, detailed }: PartProps) {
           ))}
           <div className="nfoot">
             {data.rows != null && <span className="nrows">{fmtNum(data.rows)} {TXT.rowsUnit}</span>}
-            {word ? <span className={`nstate s-${status}`}>{word}</span> : cols != null && <span>{cols} kolom</span>}
+            {word ? <span className={cn('nstate', data.own ? 's-own' : `s-${status}`)}>{word}</span> : cols != null && <span>{cols} kolom</span>}
           </div>
           {data.category === 'source' && <div className="ntab" title={whatOf(data)}><span>{whatOf(data) ?? data.subkind}</span></div>}
         </div>
@@ -87,7 +89,7 @@ function Stamp({ data, status, detailed }: PartProps) {
 /** Where data leaves the pipeline. Solid ink once it is really written; an outline until then. */
 function Tag({ data, status, detailed }: PartProps) {
   const what = whatOf(data)
-  const word = stateWord(status)
+  const word = stateWord(data, status)
   return (
     <div className="tag">
       <div className="nhead"><NodeIcon category={data.category ?? 'output'} subkind="" className="tag-icon" /><span className="nname" title={data.label}>{data.label}</span></div>
@@ -96,7 +98,7 @@ function Tag({ data, status, detailed }: PartProps) {
           {what && <div className="tag-what" title={what}>{what}</div>}
           <div className="nfoot">
             {data.rows != null && <span className="nrows">{fmtNum(data.rows)} {TXT.rowsUnit}</span>}
-            {word && <span className={`nstate s-${status}`}>{word}</span>}
+            {word && <span className={cn('nstate', data.own ? 's-own' : `s-${status}`)}>{word}</span>}
           </div>
         </div>
       )}
@@ -109,7 +111,8 @@ function Tag({ data, status, detailed }: PartProps) {
  * a stamp on the line plus the sheet it makes, checks hang under their table, outputs are tags.
  * Status is never identity: only what failed is red, and it always has an icon or a word too.
  */
-function FlowNodeImpl({ data, selected }: FlowNodeProps) {
+function FlowNodeImpl({ id, data, selected }: FlowNodeProps) {
+  const act = useContext(FlowActions)
   const { label, detail, rows, inputs = 1, outputs = 1, dim, rel, size } = data
   const category = data.category ?? 'step'
   const subkind = (data.subkind ?? '').toLowerCase()
@@ -118,15 +121,17 @@ function FlowNodeImpl({ data, selected }: FlowNodeProps) {
   const shape = SHAPE[category]
   const kindText = `${CATEGORY_LABEL[category]}${subkind && subkind !== category ? ` · ${subkind}` : ''}`
   const rowsText = rows != null && (category === 'check' ? TXT.badRows(fmtNum(rows)) : `${fmtNum(rows)} ${TXT.rowsUnit}`)
+  const isTable = category === 'source' || category === 'step'
+  const doing = (fn: (el: Element) => void) => (e: MouseEvent) => { e.stopPropagation(); fn(e.currentTarget) }
   const part: PartProps = { data, status, detailed: density === 'detailed' }
 
   return (
     <div
-      className={cn('fnode', shape, density, `st-${status}`, selected && 'sel', dim && !selected && 'st-dim', rel && `r-${rel}`)}
+      className={cn('fnode', shape, density, `st-${status}`, selected && 'sel', data.loose && 'loose', data.own && 'own', dim && !selected && 'st-dim', rel && `r-${rel}`)}
       style={size && { width: size.w, height: size.h }}
       data-category={category}
       role="group"
-      aria-label={[kindText, label, STATUS_LABEL[status], rowsText].filter(Boolean).join(', ')}
+      aria-label={[kindText, label, stateOf({ ...data, status }), rowsText].filter(Boolean).join(', ')}
       title={detail ? `${label}: ${detail}` : label}
     >
       {INPUT_TOP[inputs].map((top, i) => <Handle key={i} id={`in-${i}`} type="target" position={Position.Left} style={{ top }} />)}
@@ -134,6 +139,15 @@ function FlowNodeImpl({ data, selected }: FlowNodeProps) {
       {shape === 'k-step' && <Operation {...part} />}
       {shape === 'k-check' ? <Stamp {...part} /> : shape === 'k-tag' ? <Tag {...part} /> : <Sheet {...part} />}
       {outputs > 0 && <Handle id="out" type="source" position={Position.Right} style={{ top: HANDLE_TOP }} />}
+      {act && isTable && (
+        <button type="button" className="nadd nodrag nopan tap-inset" aria-label="Tambah langkah" title="Tambah langkah" onClick={doing((el) => act.add(label, el))}><Plus aria-hidden /></button>
+      )}
+      {act && selected && (isTable || category === 'output') && (
+        <div className="nacts nodrag nopan">
+          {category === 'step' && <button type="button" className="tap-inset" aria-label="Gandakan" title="Gandakan" onClick={doing(() => act.duplicate(id))}><Copy aria-hidden /></button>}
+          <button type="button" className="tap-inset" aria-label="Hapus" title="Hapus" onClick={doing(() => act.remove(id))}><Trash2 aria-hidden /></button>
+        </div>
+      )}
     </div>
   )
 }

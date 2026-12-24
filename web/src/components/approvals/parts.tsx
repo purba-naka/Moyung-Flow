@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 
-export function Evidence({ title, children }: { title: string; children: ReactNode }) {
+/** `quiet`: the only evidence on its card needs no heading, the card has just said what it is. */
+export function Evidence({ title, quiet, children }: { title: string; quiet?: boolean; children: ReactNode }) {
   return (
-    <section className="border-t px-4 py-3 sm:px-5" aria-label={title}>
-      <h3 className="m-0 mb-1.5 text-body font-bold text-t1">{title}</h3>
+    <section className="px-4 pb-2" aria-label={title}>
+      {!quiet && <h3 className="m-0 mb-1.5 text-body font-semibold text-t1">{title}</h3>}
       {children}
     </section>
   )

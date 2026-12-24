@@ -159,7 +159,7 @@ export function riskOf(checkpoint: string) {
 /** JobShell provides this so a Run click can show "running" before the server answers. */
 export const RunningContext = createContext<(on: boolean) => void>(() => {})
 
-/** The one way to start a run: optimistic "running" at once, undone if the request fails. */
+/** The one way to start a run: optimistic "running" at once, undone if the request fails. An empty `text` says nothing, where the run is in view. */
 export function useRun(job: { id: string; spec_version: number | null }, reload: () => void, text?: string) {
   const mark = useContext(RunningContext)
   const [busy, act] = useAction()
@@ -167,7 +167,7 @@ export function useRun(job: { id: string; spec_version: number | null }, reload:
     () => act(async () => {
       mark(true)
       try { await api.run(job.id) } catch (e) { mark(false); throw e }
-      toast(text ?? `eksekusi v${job.spec_version} dimulai`)
+      if (text !== '') toast(text ?? `eksekusi v${job.spec_version} dimulai`)
       reload()
     }),
     [act, mark, job.id, job.spec_version, reload, text],

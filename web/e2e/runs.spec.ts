@@ -1,9 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
-import { PARTIAL_SPEC, approve, goJob, jobId, jobWithSpec, openHistory, pollPause, runAndWait } from './helpers'
+import { expect, test } from '@playwright/test'
+import { PARTIAL_SPEC, approve, dock, expectRun, goJob, jobId, jobWithSpec, node, pollPause, runAndWait, runHistory, runLine, runSummary, runTable } from './helpers'
 
-const kpi = (page: Page, label: string) => page.getByText(label, { exact: true }).locator('..')
-
-test('runs page shows metrics, timeline, checks and history', async ({ page, request }, info) => {
+test('the run in the panel: figures, a line per table, what failed under its table, and older runs', async ({ page, request }, info) => {
   const id = jobId(info)
   await jobWithSpec(request, id, PARTIAL_SPEC)
   await approve(request, id, 'after_propose_datasets')
@@ -11,37 +9,41 @@ test('runs page shows metrics, timeline, checks and history', async ({ page, req
   while (new Date().toISOString().slice(0, 19) <= first.slice(0, 19)) await pollPause()
   const { job } = await runAndWait(request, id)
   expect(job.runs).toHaveLength(2)
-  expect(job.runs[1].at).not.toBe(job.runs[0].at)
   await goJob(page, id, 'runs')
 
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('output dilewati')
-  await expect(kpi(page, 'baris dibaca')).toContainText('3')
-  await expect(kpi(page, 'baris ditulis')).toContainText('3')
-  await expect(kpi(page, 'output ditulis')).toContainText('1 / 2')
-  await expect(kpi(page, 'pemeriksaan lolos')).toContainText('0 / 1')
-
-  const ledger = page.getByRole('table', { name: 'Buku besar eksekusi' })
-  for (const n of ['sales', 'big', 'all', 'big_out', 'all_out']) {
-    await expect(ledger.getByRole('row').filter({ has: page.getByRole('button', { name: n, exact: true }) })).toHaveCount(1)
-  }
-  await expect(ledger.getByRole('row').filter({ has: page.getByRole('button', { name: 'big_out', exact: true }) })).toContainText('dilewati: few gagal')
-
-  const few = ledger.locator('tr[data-check]').filter({ hasText: 'few' })
+  await expect(runSummary(page)).toContainText('output dilewati')
+  await expect(runSummary(page)).toContainText(/3\s*baris dibaca/)
+  await expect(runSummary(page)).toContainText(/1 dari 2\s*output ditulis/)
+  await expect(runSummary(page)).toContainText(/0 dari 1\s*pemeriksaan lolos/)
+  for (const n of ['sales', 'big', 'all', 'big_out', 'all_out']) await expect(runLine(page, n)).toHaveCount(1)
+  await expect(runLine(page, 'big_out')).toContainText('dilewati: few gagal')
+  const few = runTable(page).locator('[data-check]').filter({ hasText: 'few' })
   await expect(few).toContainText('gagal')
-  await expect(few).toContainText('row_count')
-  await expect(few).toContainText('expected at least 10')
+  await expect(few).toContainText('minimal 10 baris')
 
-  await openHistory(page)
-  const history = page.getByRole('navigation', { name: 'Riwayat eksekusi' })
-  await expect(history.getByRole('button')).toHaveCount(2)
-  await expect(history.getByRole('button').first()).toContainText('terakhir')
-  await expect(history.getByRole('button').nth(1)).toContainText('1 pemeriksaan gagal')
-  await history.getByRole('button').nth(1).click()
-  await expect(page.getByText('ringkasan eksekusi lama')).toBeVisible()
-  await expect(page.getByRole('row').filter({ hasText: 'big_out' }).last()).toContainText('dilewati')
-  await page.getByRole('button', { name: 'Ke eksekusi terakhir' }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
+  await dock(page).getByRole('button', { name: 'Rincian' }).click()
+  await expect(runTable(page).getByRole('columnheader', { name: 'Waktu' })).toBeVisible()
+  await expect(dock(page)).toContainText(/sha [0-9a-f]{8}/)
+  await dock(page).getByRole('button', { name: 'Rincian' }).click()
+
+  await expect(runHistory(page).getByRole('listitem')).toHaveCount(2)
+  await expect(runHistory(page).getByRole('button').nth(1)).toContainText('output dilewati')
+  await runHistory(page).getByRole('button').nth(1).click()
+  await expect(dock(page).getByText('Hasilnya sama dengan eksekusi terakhir.')).toBeVisible()
+  await expect(runLine(page, 'big_out')).toContainText('dilewati')
+})
+
+test('a name in the run points at its node on the canvas, and the panel stays on the run', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id, PARTIAL_SPEC)
+  await approve(request, id, 'after_propose_datasets')
+  await runAndWait(request, id)
+  await goJob(page, id, 'runs')
+  await runTable(page).getByRole('button', { name: 'few', exact: true }).click()
+  await expect(node(page, 'check:few').locator('.fnode')).toHaveClass(/sel/)
+  await expect(node(page, 'check:few')).toBeInViewport()
+  await expect(dock(page).getByRole('tab', { name: /^Eksekusi/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('complementary', { name: 'Panel samping' })).toHaveCount(0)
 })
 
 test('BUG-E005 an older run started in the same second as the latest cannot be opened', async ({ page, request }, info) => {
@@ -55,18 +57,17 @@ test('BUG-E005 an older run started in the same second as the latest cannot be o
   }
   expect(runs.at(-1)!.at).toBe(runs.at(-2)!.at)
   await goJob(page, id, 'runs')
-  await openHistory(page)
-  const history = page.getByRole('navigation', { name: 'Riwayat eksekusi' })
-  await expect(history.getByRole('button')).toHaveCount(runs.length)
-  await history.getByRole('button').nth(1).click()
-  await expect(page.getByText('ringkasan eksekusi lama')).toBeVisible({ timeout: 3_000 })
+  await expect(runHistory(page).getByRole('listitem')).toHaveCount(runs.length)
+  await runHistory(page).getByRole('button').nth(1).click()
+  await expect(runHistory(page).getByRole('button').nth(1)).toHaveAttribute('aria-current', 'true')
+  await expect(dock(page).getByText(/eksekusi terakhir/i).first()).toBeVisible({ timeout: 3_000 })
 })
 
-test('runs page empty state before any run', async ({ page, request }, info) => {
+test('before any run the panel says where the result will be', async ({ page, request }, info) => {
   const id = jobId(info)
   await jobWithSpec(request, id)
   await goJob(page, id, 'runs')
-  await expect(page.getByText('Belum ada eksekusi', { exact: true }).first()).toBeVisible()
+  await expect(dock(page).getByText(/^Belum ada eksekusi/)).toBeVisible()
 })
 
 test('revisiting a loaded tab shows no skeleton (stale-while-revalidate)', async ({ page, request }, info) => {
@@ -75,11 +76,12 @@ test('revisiting a loaded tab shows no skeleton (stale-while-revalidate)', async
   await approve(request, id, 'after_propose_datasets')
   await runAndWait(request, id)
   await goJob(page, id, 'runs')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
-  await page.getByRole('link', { name: /^Pengetahuan/ }).click()
-  await expect(page.getByRole('link', { name: /^Pengetahuan/ })).toHaveAttribute('aria-current', 'page')
-  await page.getByRole('link', { name: 'Eksekusi', exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
+  await expectRun(page, 'v1', 'output dilewati')
+  const nav = page.getByRole('navigation', { name: 'Halaman proyek' })
+  await nav.getByRole('link', { name: /^Pengetahuan/ }).click()
+  await expect(nav.getByRole('link', { name: /^Pengetahuan/ })).toHaveAttribute('aria-current', 'page')
+  await nav.getByRole('link', { name: /^Alur/ }).click()
+  await expectRun(page, 'v1', 'output dilewati')
   await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0)
 })
 

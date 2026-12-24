@@ -30,7 +30,7 @@ export function MlPanel({ job, out, report, input }: { job: Job; out: RunReport[
   const ask = () => { stageDraft(job.id, mlRequest(input ?? out.name, target, t.columns)); go(job.id, 'flow') }
   return (
     <div className="@container min-h-0 flex-1 overflow-auto">
-      <div className="page-in px-4 py-5 sm:px-6 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_340px] @min-[1000px]:items-start @min-[1000px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
+      <div className="page-in px-4 py-5 sm:px-8 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_21.25rem] @min-[1000px]:items-start @min-[1000px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_27.5rem]">
         <section aria-labelledby="ml-goal" className="min-w-0 @min-[1000px]:order-2">
           <h2 id="ml-goal" className="m-0 text-title font-bold text-t1">Kolom apa yang ingin diprediksi?</h2>
           <NativeSelect aria-labelledby="ml-goal" className="mt-2 h-[var(--control-h)] bg-surface max-md:h-11" value={target} onChange={(e) => setTarget(e.target.value)}>

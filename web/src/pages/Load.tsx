@@ -70,8 +70,8 @@ function Results({ report: r, spec, ...ctx }: JobCtx & { report: RunReport; spec
   const download = out && <DownloadMenu jobId={job.id} name={out.name} rows={out.rows} />
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex-none px-4 pt-4 pb-3 sm:px-6">
-        <div className="flex items-center gap-3"><h1 className="m-0 flex-1 text-xl leading-tight font-bold tracking-tight text-t1">Hasil</h1>{narrow && download}</div>
+      <header className="flex-none px-4 pt-5 pb-3 sm:px-8">
+        <div className="flex items-center gap-3"><h1 className="m-0 flex-1 text-2xl leading-tight font-bold tracking-tight text-t1">Hasil</h1>{narrow && download}</div>
         <p className="m-0 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-body text-t2">
           <span>Dari eksekusi {r.ref}{run ? `, ${fmtTime(run.at)}` : ''}</span>
           {stale && <Warn>Pipeline sudah v{job.spec_version} sejak itu. <a className="tap inline-flex items-center font-medium" href={`#/${encodeURIComponent(job.id)}/flow`}>Jalankan ulang di Alur</a></Warn>}
@@ -83,7 +83,7 @@ function Results({ report: r, spec, ...ctx }: JobCtx & { report: RunReport; spec
         : !out ? <Held jobId={job.id} name={at.name} held={at.held} report={r} version={job.spec_version} />
         : (
           <>
-            <div className="flex flex-none items-center gap-3 md:pr-6">
+            <div className="flex flex-none items-center gap-3 md:pr-8">
               <Tabs value={tab} onChange={setTab} page className="min-w-0 flex-1"
                 tabs={[['rows', 'Isi'], ['numbers', 'Periksa angka'], ['send', 'Kirim ke database'], ['ml', 'Siapkan untuk ML']]} />
               {!narrow && download}

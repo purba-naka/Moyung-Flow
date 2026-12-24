@@ -13,6 +13,16 @@ test('settings shows model and key status without any key value', async ({ page,
   expect(body).not.toMatch(/(OPENAI_API_KEY|ANTHROPIC_API_KEY)[ \t]*[=:][ \t]*\S/)
 })
 
+test('the connection to a database can be tested, and its token is never on the page', async ({ page }) => {
+  await page.goto('/#/settings')
+  const box = page.getByRole('region', { name: 'Databricks' })
+  await expect(box).toContainText('workspace.default')
+  await box.getByRole('button', { name: 'Tes koneksi' }).click()
+  await expect(page.getByRole('status', { name: 'Hasil tes Databricks' })).toContainText('Masuk sebagai tester@example.com')
+  await expect(page.getByRole('region', { name: 'Snowflake' })).toContainText('Belum diatur')
+  expect(await page.locator('body').innerText()).not.toContain('dapi-e2e-rahasia')
+})
+
 test('running and approving are listed as things only a person can do', async ({ page }) => {
   await page.goto('/#/settings')
   const list = page.getByRole('list', { name: 'Hanya Anda yang bisa' })

@@ -1,7 +1,7 @@
 import { Settings, Table2 } from 'lucide-react'
 import type { Ref } from 'react'
 import type { Job } from '../../api'
-import type { Tab } from '../../route'
+import { pageOf, type Tab } from '../../route'
 import { WorkflowStatus } from '../flow/WorkflowStatus'
 import { ProjectSwitcher } from './ProjectSwitcher'
 
@@ -12,7 +12,7 @@ export function TopLine({ id, job, tab, slotRef }: { id: string; job?: Job; tab:
       <ProjectSwitcher current={id} />
       {job && <WorkflowStatus job={job} quiet={tab === 'runs'} />}
       {/* Always mounted: a page kept alive in the background still owns what it put here. */}
-      <div ref={slotRef} hidden={tab !== 'flow'} className="ml-auto flex-none max-md:w-full" />
+      <div ref={slotRef} hidden={pageOf(tab) !== 'flow'} className="ml-auto flex-none max-md:w-full" />
       <a href="#/settings" aria-label="Pengaturan" className="tap ml-auto hidden size-11 items-center justify-center text-t2 max-md:inline-flex max-md:[order:-1] max-md:ml-0"><Settings className="size-4" aria-hidden /></a>
     </header>
   )

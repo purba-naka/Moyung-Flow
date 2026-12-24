@@ -6,6 +6,6 @@ export function prefetchOnIdle(): void {
   const idle = (window as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 2000))
   idle(() => import('./device').then((d) => {
     if (d.isLite()) return
-    for (const load of [prefetchFlow, () => import('./pages/Runs'), () => import('./pages/Approvals'), () => import('./pages/Knowledge')]) load().catch(() => {})
+    for (const load of [prefetchFlow, () => import('./components/flow/RunsTab'), () => import('./components/flow/ApprovalsTab'), () => import('./pages/Knowledge')]) load().catch(() => {})
   }))
 }

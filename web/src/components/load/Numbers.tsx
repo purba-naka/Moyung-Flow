@@ -18,7 +18,7 @@ export function Numbers({ jobId, out, report, run }: { jobId: string; out: Out; 
   const t = res.data
   return (
     <div className="@container min-h-0 flex-1 overflow-auto">
-      <div className="page-in px-4 py-5 sm:px-6 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(340px,38%)] @min-[1000px]:items-start @min-[1000px]:gap-x-8">
+      <div className="page-in px-4 py-5 sm:px-8 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(21.25rem,38%)] @min-[1000px]:items-start @min-[1000px]:gap-x-8">
         <section aria-labelledby="sums" className="min-w-0">
           <h2 id="sums" className="m-0 text-title font-bold text-t1">Jumlah tiap kolom angka</h2>
           <Totals t={t} />

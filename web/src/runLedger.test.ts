@@ -26,16 +26,16 @@ const SPEC: LedgerSpec = {
 describe('buildLedger', () => {
   it('splits a run into read, processed and written', () => {
     const l = buildLedger(report(), SPEC)
-    expect(l.read.map((r) => [r.node, r.operation, r.out])).toEqual([['src:jual', 'csv', 100], ['src:stok', 'excel', 30]])
+    expect(l.read.map((r) => [r.node, r.operation, r.out])).toEqual([['src:jual', 'Dibaca dari CSV', 100], ['src:stok', 'Dibaca dari Excel', 30]])
     expect(l.made.map((r) => r.name)).toEqual(['besar', 'gabung', 'panjang'])
-    expect(l.written.map((r) => [r.name, r.operation, r.out, r.state])).toEqual([['semua', 'dari panjang', 200, 'ok'], ['besar_out', 'dari besar', null, 'blocked']])
+    expect(l.written.map((r) => [r.name, r.operation, r.out, r.state])).toEqual([['semua', 'Ditulis dari panjang', 200, 'ok'], ['besar_out', 'dari besar', null, 'blocked']])
     expect(l.written[1].why).toBe('dilewati: cukup gagal')
     expect(l.scale).toBe(200)
   })
 
   it('a step carries its rule and what it did to the row count', () => {
     const [besar, , panjang] = buildLedger(report(), SPEC).made
-    expect(besar).toMatchObject({ operation: 'Saring', rule: '"Qty" > 1', ins: [100], out: 40, change: -60 })
+    expect(besar).toMatchObject({ operation: 'Saring', rule: 'Qty > 1', ins: [100], out: 40, change: -60 })
     expect(panjang).toMatchObject({ change: 160, note: '7 sel kosong dibuang' })
   })
 
@@ -45,7 +45,7 @@ describe('buildLedger', () => {
 
   it('checks sit on their table with rule and value; without the spec they are listed apart', () => {
     const l = buildLedger(report(), SPEC)
-    expect(l.made[0].checks).toMatchObject([{ name: 'cukup', rule: 'row_count ≥ 100', actual: 40 }])
+    expect(l.made[0].checks).toMatchObject([{ name: 'cukup', rule: 'Memastikan tabel punya minimal 100 baris', actual: 40 }])
     expect(l.loose.map((c) => c.name)).toEqual(['lain'])
     const bare = buildLedger(report())
     expect(bare.made.every((r) => !r.checks.length)).toBe(true)

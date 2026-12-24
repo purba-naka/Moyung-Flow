@@ -52,7 +52,7 @@ export function MapView({ map }: { map: TableMap }) {
   return (
     <div className="flex max-w-5xl flex-col gap-7">
       <Block icon={TableProperties} title="Skema kolom" meta={`${map.schema.length} kolom`}>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] gap-2">
           {map.schema.map((c, i) => (
             <div key={c.name} className="flex items-center gap-2 rounded-md border bg-surface px-3 py-2">
               <span className="w-4  text-caption text-t3 tabular-nums">{i + 1}</span>
@@ -119,7 +119,7 @@ function PreviewRow({ n, row, numeric, total }: { n?: number; row: string[]; num
           {i === 0 && total ? (
             <span className="inline-flex items-center gap-2">
               {c || <span className="text-t3">∅</span>}
-              <Badge variant="warning" className="h-[18px] px-1.5 font-sans text-micro"><Sigma />Potensi baris total</Badge>
+              <Badge variant="warning" className="h-[1.125rem] px-1.5 font-sans text-micro"><Sigma />Potensi baris total</Badge>
             </span>
           ) : c || <span className="text-t3">∅</span>}
         </TableCell>

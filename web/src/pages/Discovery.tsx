@@ -100,7 +100,7 @@ function FileTable({ tableRef, picker, ...p }: FileProps & { tableRef: string; p
         <FileHeader {...p} picker={picker} facts={ex.facts} verdict={repair.loading ? null : <ExplorerVerdict ex={ex} />} />
         {found && <RepairNotice job={job.id} file={file} found={found} onDismiss={() => setDismissed(true)} onSaved={(v) => { setSaved(v); p.reload() }} />}
         {saved !== undefined && (
-          <p role="status" className="m-0 mx-4 mb-3 flex flex-wrap items-center gap-x-2 paper note-success px-4 py-2.5 text-body text-t1 sm:mx-6">
+          <p role="status" className="m-0 mx-4 mb-3 flex flex-wrap items-center gap-x-2 paper note-success px-4 py-2.5 text-body text-t1 sm:mx-8">
             <Check className="size-4 text-success" aria-hidden />Pipeline {saved ? `v${saved}` : 'baru'} membaca file ini dengan benar. Di bawah tetap isi asli file.
             <a className="tap inline-flex items-center font-medium" href={`#/${encodeURIComponent(job.id)}/approvals`}>Tinjau dan setujui</a>
           </p>
@@ -120,9 +120,9 @@ function FileHeader({ job, file, f, onPick, onUpload, picker, facts, verdict }: 
   const count = new Map<string, number>()
   for (const x of job.files) count.set(x.filename, (count.get(x.filename) ?? 0) + 1)
   return (
-    <header className="flex flex-none flex-wrap items-start gap-x-4 gap-y-2 px-4 pt-4 pb-3 sm:px-6">
+    <header className="flex flex-none flex-wrap items-start gap-x-4 gap-y-2 px-4 pt-5 pb-3 sm:px-8">
       <div className="min-w-0 flex-1 basis-72">
-        <h1 className="m-0 text-xl leading-tight font-bold tracking-tight wrap-anywhere text-t1">
+        <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight wrap-anywhere text-t1">
           {many ? (
             <Popover open={list} onOpenChange={setList}>
               <PopoverTrigger asChild>

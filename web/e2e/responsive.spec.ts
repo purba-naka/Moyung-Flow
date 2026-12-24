@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { approveBlocking, jobId, jobWithSpec, runAndWait } from './helpers'
+import { approveBlocking, dockTab, expectRun, jobId, jobWithSpec, runAndWait } from './helpers'
 
 // Journey 6: on a phone every page fits the viewport, the project pages are reachable, the
 // approval decision controls are reachable, and the side panel opens and closes as a drawer.
 test.use({ viewport: { width: 390, height: 844 } })
 
-const TABS = ['Alur', 'Eksplorasi', 'Eksekusi', 'Persetujuan', 'Pengetahuan', 'Otomasi', 'Hasil']
+const TABS = ['Alur', 'Eksplorasi', 'Pengetahuan', 'Otomasi', 'Hasil']
 
 async function fits(page: import('@playwright/test').Page) {
   // Polls: enter animations may overlap the edge for a few frames; a settled layout must fit.
@@ -19,20 +19,21 @@ test('mobile: every project page fits, is reachable from the nav, and decisions 
   const nav = page.getByRole('navigation', { name: 'Halaman proyek' })
   await expect(nav).toBeVisible()
   for (const label of TABS) {
-    const link = nav.getByRole('link', { name: label, exact: true })
+    const link = nav.getByRole('link', { name: new RegExp(`^${label}`) })
     await link.click()
     await expect(link).toHaveAttribute('aria-current', 'page')
     await expect(link).toBeInViewport()
     await fits(page)
   }
 
-  await nav.getByRole('link', { name: 'Persetujuan', exact: true }).click()
-  const approve = page.getByRole('button', { name: 'Setujui v1' })
+  await nav.getByRole('link', { name: /^Alur/ }).click()
+  await dockTab(page, 'Persetujuan')
+  const approve = page.getByRole('button', { name: 'Setujui dan jalankan v1' })
   await expect(approve).toBeInViewport()
   await approve.click()
-  await expect(page.getByRole('heading', { name: 'Tidak ada yang menunggu' })).toBeVisible()
+  await expectRun(page, 'v1', 'Berhasil')
+  await fits(page)
 
-  await nav.getByRole('link', { name: 'Alur', exact: true }).click()
   await expect(page.getByRole('list', { name: 'Daftar langkah pipeline' })).toBeVisible()
   await page.getByRole('button', { name: 'Co-pilot', exact: true }).click()
   const drawer = page.getByRole('complementary', { name: 'Panel samping', exact: true })
@@ -54,7 +55,7 @@ test('mobile: projects list and settings fit the viewport', async ({ page, reque
   await expect(page.getByRole('heading', { name: 'Pengaturan', level: 1 })).toBeVisible()
   await fits(page)
   await page.goto(`/#/${id}/runs`)
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
+  await expectRun(page, 'v1', 'Berhasil')
   await fits(page)
 })
 
@@ -99,9 +100,15 @@ for (const width of [360, 390]) {
     }
     expect(problems, problems.join('\n')).toEqual([])
     await page.goto(`/#/${id}/flow`)
-    await expect(nav).toHaveAttribute('data-more-right', '')
-    await nav.getByRole('link', { name: 'Hasil' }).click()
-    await expect(nav).toHaveAttribute('data-more-left', '')
-    await expect(nav).not.toHaveAttribute('data-more-right', '')
+    if (width === 360) {
+      await expect(nav).toHaveAttribute('data-more-right', '')
+      await nav.getByRole('link', { name: 'Hasil' }).click()
+      await expect(nav).toHaveAttribute('data-more-left', '')
+      await expect(nav).not.toHaveAttribute('data-more-right', '')
+    } else {
+      // All pages fit here, so there is nothing to hint at.
+      for (const link of await nav.getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 1 })
+      await expect(nav).not.toHaveAttribute('data-more-right', '')
+    }
   })
 }

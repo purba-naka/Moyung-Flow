@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { SALES_CSV, collectErrors, getJob, jobId, node, openHistory } from './helpers'
+import { SALES_CSV, collectErrors, expectRun, getJob, jobId, node, runHistory, runSummary } from './helpers'
 
 /** A first-time user explores the app end to end, touching only the UI (the API is read only
  * to confirm what the screen claims). Includes the wrong turns a real person takes: running
@@ -93,12 +93,12 @@ test('first-time user: create project, explore data, build a pipeline, get block
   await test.step('sees the pipeline on the canvas and inspects a step', async () => {
     for (const n of ['src:sales', 'step:besar', 'check:qty_ok', 'out:besar_out']) await expect(node(page, n)).toBeVisible()
     await node(page, 'step:besar').click()
-    await expect(side(page).getByLabel(/^where/)).toHaveValue('"Qty" > 1')
+    await expect(side(page).getByLabel('Nilai', { exact: true })).toHaveValue('1')
     await page.getByRole('button', { name: /Validasi/ }).click()
     await expect(page.getByText('Validasi lolos', { exact: true })).toBeVisible()
   })
 
-  await test.step('presses Run and is sent to Persetujuan because nothing is approved yet', async () => {
+  await test.step('presses Run and is shown the decision that comes first', async () => {
     await expect(page.getByText('Menunggu 1 persetujuan')).toBeVisible()
     await page.getByRole('button', { name: 'Jalankan v1' }).click()
     await expect(page).toHaveURL(new RegExp(`#/${id}/approvals$`))
@@ -106,40 +106,29 @@ test('first-time user: create project, explore data, build a pipeline, get block
   })
 
   await test.step('approves v1', async () => {
-    await page.getByRole('button', { name: 'Setujui v1' }).click()
-    await expect(page.getByRole('heading', { name: 'Tidak ada yang menunggu' })).toBeVisible()
+    await page.getByRole('button', { name: 'Setujui saja' }).click()
+    await expect(page.getByRole('article')).toHaveCount(0)
   })
 
   await test.step('changes the step after approving, so the approval no longer covers it', async () => {
-    await nav(page).getByRole('link', { name: /^Alur/ }).click()
     await node(page, 'step:besar').click()
-    await side(page).getByLabel(/^where/).fill('"Qty" > 2')
-    await side(page).getByLabel('Catatan versi').fill('ambang lebih tinggi')
-    await side(page).getByRole('button', { name: 'Simpan versi baru' }).click()
+    await side(page).getByLabel('Nilai', { exact: true }).fill('2')
+    await page.getByRole('region', { name: 'Draf' }).getByRole('button', { name: 'Simpan sebagai v2' }).click()
     await expect(page.getByText('spec v2')).toBeVisible()
     await expect(page.getByText('Menunggu 1 persetujuan')).toBeVisible()
   })
 
-  await test.step('approves v2 and runs it', async () => {
-    await nav(page).getByRole('link', { name: /^Persetujuan/ }).click()
-    await page.getByRole('button', { name: 'Setujui v2' }).click()
-    await expect(page.getByRole('heading', { name: 'Tidak ada yang menunggu' })).toBeVisible()
-    await nav(page).getByRole('link', { name: /^Alur/ }).click()
-    await expect(page.getByRole('button', { name: /Jalankan v2/ })).toBeEnabled()
-    await page.getByRole('button', { name: /Jalankan v2/ }).click()
-    await expect(page.getByText('Eksekusi terakhir v2: Berhasil')).toBeVisible({ timeout: 15_000 })
+  await test.step('is led to the decision, approves v2 and runs it in one go', async () => {
+    await page.getByRole('button', { name: 'Setujui dan jalankan v2' }).click()
+    await expectRun(page, 'v2', 'Berhasil')
   })
 
-  await test.step('reviews the result on Eksekusi', async () => {
-    await nav(page).getByRole('link', { name: 'Eksekusi', exact: true }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Eksekusi terakhir')
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Berhasil')
-    const kpi = (label: string) => page.getByText(label, { exact: true }).locator('..')
-    await expect(kpi('baris dibaca')).toContainText('3')
-    await expect(kpi('baris ditulis')).toContainText('1')
-    await expect(kpi('pemeriksaan lolos')).toContainText('1 / 1')
-    await openHistory(page)
-    await expect(page.getByRole('navigation', { name: 'Riwayat eksekusi' }).getByRole('button')).toHaveCount(1)
+  await test.step('reviews the result in the panel, without leaving the canvas', async () => {
+    await expect(runSummary(page)).toContainText(/3\s*baris dibaca/)
+    await expect(runSummary(page)).toContainText(/1\s*pemeriksaan lolos/)
+    // One run is nothing to choose from.
+    await expect(runHistory(page)).toHaveCount(0)
+    await expect(node(page, 'step:besar')).toBeVisible()
   })
 
   await test.step('browses the remaining tabs without hitting a dead end', async () => {

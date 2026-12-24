@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import io
 import json
 
+import openpyxl
 import pytest
 from fastapi.testclient import TestClient
 from test_api import CSV, wait_idle, xlsx
@@ -225,3 +227,67 @@ def test_workbook_tables_can_be_picked_and_read(client):
     assert rows["total"] == t["tables"][0]["rows"]
     assert client.get("/api/jobs/j1/files/F1/rows").status_code == 422
     assert client.get("/api/jobs/j1/files/F1/tables", params={"sheet": "F1.S99"}).status_code == 422
+    result = client.post("/api/jobs/j1/tools/source_for_region", json={"region_id": ref}).json()
+    assert json.loads(result["text"])["sheet"] == {"name": "Sales"}
+    assert "combined" not in result
+
+
+@pytest.fixture
+def repeated_book(client):
+    wb = openpyxl.Workbook()
+    wb.active.title = "Catatan"
+    wb.active.append(["Keterangan"])
+    for name, tons in [("Unit A", 40), ("Produksi", 100), ("Unit B", 60)]:
+        ws = wb.create_sheet(name)
+        ws.append(["Periode", "Indikator", "Ton"])
+        for month in ["Jan", "Feb"]:
+            ws.append([month, "Urea", tons])
+    buf = io.BytesIO()
+    wb.save(buf)
+    up(client, buf.getvalue(), role="rkap", name="produksi.xlsx")
+    return client
+
+
+def test_repeated_sheet_exploration_and_profile_stay_on_selected_sheet(repeated_book):
+    c = repeated_book
+    for sheet, tons in [(3, 100), (2, 40), (4, 60), (3, 100)]:
+        path = "/api/jobs/j1/files/F1"
+        tables = c.get(f"{path}/tables", params={"sheet": f"F1.S{sheet}"}).json()["tables"]
+        ref = tables[0]["ref"]
+        rows = c.get(f"{path}/rows", params={"ref": ref}).json()
+        assert rows["total"] == tables[0]["rows"] == 2
+        assert rows["rows"] == [["Jan", "Urea", tons], ["Feb", "Urea", tons]]
+        prof = c.get("/api/jobs/j1/profile", params={"file": "F1", "ref": ref}).json()
+        assert prof["rows"] == 2
+        assert [col["name"] for col in prof["columns"]] == ["Periode", "Indikator", "Ton"]
+        assert prof["columns"][2]["max"] == tons
+
+
+def test_repeated_sheet_source_is_single_unless_combined_explicitly(repeated_book):
+    c = repeated_book
+    result = c.post("/api/jobs/j1/tools/source_for_region", json={"region_id": "F1.S3.R1"}).json()
+    single = json.loads(result["text"])
+    assert single["sheet"] == {"name": "Produksi"}
+    assert result["combined"]["sheets"] == ["Unit A", "Produksi", "Unit B"]
+    combined = result["combined"]["source"]
+    assert combined["sheet"]["sheet_column"] == "source_sheet"
+    assert combined["region"] == single["region"]
+    assert combined["file_role"] == single["file_role"] == "rkap"
+    pipeline = {
+        "sources": {"produksi": single, "gabungan": combined},
+        "outputs": {"satu": {"input": "produksi"}, "semua": {"input": "gabungan"}},
+    }
+    r = c.put("/api/jobs/j1/spec", json={"spec_json": json.dumps(pipeline), "note": "uji"})
+    assert r.status_code == 200, r.text
+    for gate in c.get("/api/jobs/j1/gates").json()["gates"]:
+        if gate["blocking"]:
+            c.post(
+                "/api/jobs/j1/approve", json={"checkpoint": gate["checkpoint"], "ref": gate["ref"]}
+            )
+    assert c.post("/api/jobs/j1/runs").status_code == 202
+    wait_idle(c)
+    one = c.get("/api/jobs/j1/outputs/satu/sample").json()
+    both = c.get("/api/jobs/j1/outputs/semua/sample").json()
+    assert sum(row[-1] for row in one["rows"]) == 200
+    assert sum(row[-1] for row in both["rows"]) == 400
+    assert {row[0] for row in both["rows"]} == {"Unit A", "Produksi", "Unit B"}

@@ -15,6 +15,17 @@ export interface RunSummary {
   nodes?: { id: string; rows_in: number; rows_out: number }[]
   outputs?: { name: string; path: string; format: string; rows: number; columns: number }[]
 }
+export type SendAddress = { platform: string; database: string; schema: string; stage: string }
+/** A platform this server can send to by itself, and what it still needs. A secret is only set or not. */
+export interface Warehouse {
+  platform: string; name: string; ready: boolean
+  driver: boolean; install: string; missing: string[]
+  /** A send to a real account has been seen to work. */
+  proven: boolean
+  settings: { env: string; what: string; example: string; secret: boolean; optional: boolean; set: boolean }[]
+  address: { database: string; schema: string; stage: string }
+}
+export interface ConnectionTest { ok: boolean; checks: { what: string; ok: boolean; text: string; detail?: string }[] }
 export interface Job {
   id: string; title: string; files: FileRef[]; spec_version: number | null
   /** Which file stands for each source name right now (file id by role). */
@@ -25,6 +36,8 @@ export interface Job {
   watch: { folder: string; role: string; seen: string[]; extensions?: string[]; last_scan?: string | null } | null
   loads: { output: string; platform: string; table: string; status: 'ok' | 'failed'; rows: number; note: string; at?: string; ref?: string }[]
   planned: { output: string; platform: string; table: string; ref: string } | null
+  /** The send that is going on right now, with the step it is at. */
+  sending?: { output: string; platform: string; phase: string; at: string } | null
   has_ml: boolean
   editor_usage: { saves?: number; sections?: Record<string, number> }
   last_run_error: { at: string; text: string } | null
@@ -68,8 +81,12 @@ export interface OutputSample {
   positions: number[]; matched: number; total: number; basis: string
 }
 export interface TableSample {
-  table: string; ref: string; columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]; total: number
+  table: string; ref: string; profile?: ColumnProfile[]; columns: { name: string; type: string }[]; rows: (string | number | boolean | null)[][]; total: number
 }
+/** Columns of every table of an unsaved spec, and what still stops it from being saved. */
+export interface DraftCheck { ok: boolean; issues: { where: string; message: string }[]; columns: Record<string, { name: string; type: string }[]> }
+/** Rows of one table of an unsaved spec, with the row counts of the tables on the way to it. */
+export interface DraftTable extends Omit<TableSample, 'ref' | 'profile'> { profile: ColumnProfile[]; nodes: NodeStat[] }
 export interface OutputTotals {
   output: string; ref: string | null; rows: number; totals: Record<string, number>; steps: string[]
   sources: { source: string; file?: string; sha256?: string; totals?: Record<string, number>; skipped?: string }[]
@@ -80,12 +97,6 @@ export type DownloadFormat = 'original' | 'csv' | 'xlsx'
 export interface Profile {
   file: string; ref: string; label: string; sha256: string
   rows: number; duplicate_rows: number; key_candidates: string[][]; columns: ColumnProfile[]
-}
-export interface NodeInfo { name: string; doc: string; min_inputs: number; max_inputs: number | null; schema: JsonSchema }
-export interface JsonSchema {
-  type?: string; properties?: Record<string, JsonSchema>; required?: string[]; items?: JsonSchema
-  enum?: unknown[]; anyOf?: JsonSchema[]; $ref?: string; $defs?: Record<string, JsonSchema>
-  default?: unknown; description?: string; title?: string; additionalProperties?: JsonSchema | boolean
 }
 export interface Knowledge {
   brief: string; glossary: Record<string, string>; rules: string[]; target_schema: Record<string, string> | null
@@ -276,7 +287,10 @@ export const api = {
   },
   flow: (id: string) => call<FlowGraph>('GET', `${j(id)}/flow`),
   spec: (id: string, version = 0) => call<{ version: number; text: string }>('GET', `${j(id)}/spec${version ? `?version=${version}` : ''}`),
-  saveSpec: (id: string, spec_json: string, note = '') => call<ToolResult>('PUT', `${j(id)}/spec`, { spec_json, note }),
+  /** `base`: refused (409) when the saved version is not this one any more. */
+  saveSpec: (id: string, spec_json: string, note = '', base?: number) => call<ToolResult>('PUT', `${j(id)}/spec`, { spec_json, note, ...(base === undefined ? {} : { base }) }),
+  draftCheck: (id: string, spec_json: string) => call<DraftCheck>('POST', `${j(id)}/draft/check`, { spec_json }),
+  draftTable: (id: string, spec_json: string, name: string) => call<DraftTable>('POST', `${j(id)}/draft/tables/${encodeURIComponent(name)}`, { spec_json }),
   validate: (id: string, spec_json?: string) =>
     call<{ ok: boolean; text: string }>('POST', `${j(id)}/spec/validate`, spec_json ? { spec_json } : undefined),
   tool: (id: string, name: string, args: Record<string, unknown> = {}) => call<ToolResult>('POST', `${j(id)}/tools/${name}`, args),
@@ -303,6 +317,10 @@ export const api = {
   profile: (id: string, file: string, ref = '') =>
     call<Profile>('GET', `${j(id)}/profile?file=${encodeURIComponent(file)}&ref=${encodeURIComponent(ref)}`),
   fileTables: (id: string, file: string, sheet = '') => call<FileTables>('GET', `${j(id)}/files/${file}/tables${sheet ? `?sheet=${encodeURIComponent(sheet)}` : ''}`),
+  sourceForRegion: (id: string, ref: string, role: string) =>
+    call<ToolResult & { combined?: { sheets: string[]; source: Record<string, unknown> } }>(
+      'POST', `${j(id)}/tools/source_for_region`, { region_id: ref, file_role: role },
+    ),
   fileRows: (id: string, file: string, q: { ref: string; strategy: string; n: number; column?: string; where?: string }) => {
     const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
     return call<FileRows>('GET', `${j(id)}/files/${file}/rows?${p}`)
@@ -319,7 +337,6 @@ export const api = {
   outputTotals: (id: string, name: string) => call<OutputTotals>('GET', `${j(id)}/outputs/${encodeURIComponent(name)}/totals`),
   /** A plain link: the browser downloads it with its own progress and file name. */
   outputDownloadUrl: (id: string, name: string, format: DownloadFormat) => `/api${j(id)}/outputs/${encodeURIComponent(name)}/download?format=${format}`,
-  nodes: () => call<NodeInfo[]>('GET', '/nodes'),
   settings: () => call<Settings>('GET', '/settings'),
   patchSpec: (id: string, patch: Record<string, unknown>, note: string) => call<ToolResult>('PATCH', `${j(id)}/spec`, { patch, note }),
   knowledgeNotes: (id: string) => call<KnowledgeNotes>('GET', `${j(id)}/knowledge/notes`),
@@ -329,6 +346,10 @@ export const api = {
     call<Knowledge>('PATCH', `${j(id)}/knowledge`, patch),
   planLoad: (id: string, body: { platform: string; output: string; database: string; schema: string; stage: string; existing_columns: string[] }) =>
     call<ToolResult>('POST', `${j(id)}/load/plan`, body),
+  warehouses: () => call<Warehouse[]>('GET', '/warehouse'),
+  testWarehouse: (body: SendAddress) => call<ConnectionTest>('POST', '/warehouse/test', body),
+  /** Only says that it started; how it went is a new entry in `job.loads`. */
+  sendLoad: (id: string, body: SendAddress & { output: string }) => call('POST', `${j(id)}/load/send`, body),
   recordLoad: (id: string, body: { output: string; status: 'ok' | 'failed'; rows: number; note: string }) =>
     call<ToolResult>('POST', `${j(id)}/load/record`, body),
   scanLog: (id: string) => call<ScanEntry[]>('GET', `${j(id)}/scan-log`),

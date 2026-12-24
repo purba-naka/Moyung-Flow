@@ -14,7 +14,7 @@ export function Held({ jobId, name, held, report, version }: { jobId: string; na
   const now = (table: unknown) => report.nodes.find((n) => n.id === table)?.rows_out
   if (!held) {
     return (
-      <section className="page-in px-4 py-5 sm:px-6">
+      <section className="page-in px-4 py-5 sm:px-8">
         <h2 className="m-0 text-title font-bold text-t1">{name} belum dibuat</h2>
         <p className="m-0 mt-1 mb-3 text-body text-t2">Output ini ada di pipeline v{version}, tapi eksekusi terakhir masih {report.ref}. Jalankan ulang untuk membuatnya.</p>
         <Button size="md" onClick={() => go(jobId, 'flow')}>Buka Alur</Button>
@@ -22,7 +22,7 @@ export function Held({ jobId, name, held, report, version }: { jobId: string; na
     )
   }
   return (
-    <section className="page-in px-4 py-5 sm:px-6">
+    <section className="page-in px-4 py-5 sm:px-8">
       <h2 className="m-0 text-title font-bold text-t1">{name} tidak ditulis</h2>
       <p className="m-0 mt-1 text-body text-t2">{held.length > 1 ? `${held.length} pemeriksaan gagal` : 'Satu pemeriksaan gagal'}, jadi filenya ditahan supaya data yang salah tidak terpakai.</p>
       <ul aria-label="Pemeriksaan yang gagal" className="m-0 my-3 list-none paper p-0 text-body">

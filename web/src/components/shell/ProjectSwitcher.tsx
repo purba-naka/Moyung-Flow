@@ -25,7 +25,7 @@ export function ProjectSwitcher({ current }: { current: string }) {
   }, [show])
   const trigger = (
     <button type="button" onClick={armed ? undefined : () => show(true)} aria-label={`Proyek: ${current}. Ganti proyek`} aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
-      className="inline-flex h-8 max-w-[clamp(120px,26vw,300px)] min-w-0 flex-none cursor-pointer items-center gap-1.5 rounded-control border-0 bg-transparent px-2 text-sm font-bold text-t1 transition-colors hover:bg-accent data-[state=open]:bg-accent [&>svg]:size-3.5 [&>svg]:text-t3">
+      className="inline-flex h-8 max-w-[clamp(7.5rem,26vw,18.75rem)] min-w-0 flex-none cursor-pointer items-center gap-1.5 rounded-control border-0 bg-transparent px-2 text-sm font-bold text-t1 transition-colors hover:bg-accent data-[state=open]:bg-accent [&>svg]:size-3.5 [&>svg]:text-t3">
       <span className="min-w-0 truncate" title={current}>{current}</span>
       <ChevronsUpDown aria-hidden />
       <KbdGroup className="hidden xl:inline-flex">{IS_MAC ? <Kbd>⌘K</Kbd> : <><Kbd>Ctrl</Kbd><Kbd>K</Kbd></>}</KbdGroup>

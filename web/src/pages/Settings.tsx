@@ -8,13 +8,14 @@ import { setTheme, useDensity, useTheme, type Density, type Theme } from '../the
 import { ErrorBox, Loading } from '../ui'
 import { every } from '../watchModel'
 import { Button } from '@/components/ui/button'
+import { Connections } from '@/components/settings/Connections'
 
 const Diagnostics = lazy(() => import('../components/diagnostics/Diagnostics'))
 
 /** What only a person can do, in the words of the pages where it is done. */
 const PERSON: Record<string, string> = {
   run_pipeline: 'Menjalankan pipeline', approve: 'Memberi persetujuan', answer: 'Menjawab pertanyaan untuk Anda',
-  add_file: 'Menambah file', add_connection: 'Menambah koneksi database', record_load: 'Mencatat hasil pengiriman',
+  add_file: 'Menambah file', add_connection: 'Menambah koneksi database', record_load: 'Mencatat hasil pengiriman', send_load: 'Mengirim hasil ke database',
 }
 const HELPER: Record<string, string> = {
   explorer: 'Memahami isi file', builder: 'Menyusun pipeline', quality: 'Memeriksa mutu data', ml_prep: 'Menyiapkan data untuk ML', loader: 'Menyiapkan pengiriman ke database',
@@ -31,7 +32,7 @@ export function SettingsPage() {
     <div className="@container min-h-0 min-w-0 flex-1 overflow-auto">
       <div className="page-in px-4 pt-6 pb-10 sm:px-8">
         <h1 className="m-0 mb-4 text-2xl leading-tight font-bold tracking-tight text-t1">Pengaturan</h1>
-        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_340px] @min-[1200px]:items-start @min-[1200px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
+        <div className="@min-[1200px]:grid @min-[1200px]:grid-cols-[minmax(0,1fr)_21.25rem] @min-[1200px]:items-start @min-[1200px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_27.5rem]">
           <div className="flex min-w-0 flex-col gap-7">
             {(d.problems ?? []).length > 0 && <Problems d={d} />}
             <Group title="Tampilan" hint="Langsung berlaku, hanya di browser ini.">
@@ -42,6 +43,9 @@ export function SettingsPage() {
               <Row k="Kunci API" exact={d.model.api_key_set ? 'isinya tidak pernah ditampilkan' : undefined}>{d.model.api_key_set ? 'Terisi' : <span className="text-warning">Belum diisi, jadi Co-pilot tidak bisa menjawab</span>}</Row>
               {d.model.OPENAI_API_BASE && <Row k="Alamat layanan" exact="OPENAI_API_BASE">{d.model.OPENAI_API_BASE}</Row>}
               <Row k="Batas tiap pesan">{fmtNum(d.agent.max_steps)} langkah, {fmtNum(d.agent.max_parallel)} pembantu, {fmtNum(d.agent.token_budget)} token</Row>
+            </Group>
+            <Group title="Database tujuan" hint="Dibaca dari file .env saat aplikasi dinyalakan. Token dan password tidak pernah ditampilkan.">
+              <Connections />
             </Group>
             <Group title="Aplikasi">
               <Row k="Data disimpan di" exact="MOYUNG_FLOW_HOME">{d.workspace.MOYUNG_FLOW_HOME}</Row>

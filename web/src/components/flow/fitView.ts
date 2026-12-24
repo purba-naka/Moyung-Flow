@@ -1,8 +1,9 @@
 import type { FlowNodeType } from '../FlowNode'
 import { absolutePosition } from '../../flowLayout'
+import { uiScale } from '../../uiStyle'
 
 /** "Muat semua": the whole pipeline, however small it gets. */
-export const FIT_ALL = { padding: '6%', maxZoom: 1.1 } as const
+export const fitAll = () => ({ padding: '6%', maxZoom: MAX_ZOOM * uiScale() }) as const
 /** The page never opens smaller than this: below it the 12px text on a sheet stops being readable. */
 export const READABLE_ZOOM = 0.85
 const MAX_ZOOM = 1.1
@@ -35,7 +36,7 @@ export function openingView(nodes: FlowNodeType[], size: { w: number; h: number 
   const boxes = nodes.map((n) => boxOfNode(n, (id) => map.get(id)))
   const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y))
   const w = Math.max(...boxes.map((b) => b.x + b.w)) - x0, h = Math.max(...boxes.map((b) => b.y + b.h)) - y0
-  const zoom = Math.min(MAX_ZOOM, Math.max(READABLE_ZOOM, Math.min((size.w - 2 * PAD) / w, (size.h - 2 * PAD) / h)))
+  const zoom = Math.min(MAX_ZOOM * uiScale(), Math.max(READABLE_ZOOM * uiScale(), Math.min((size.w - 2 * PAD) / w, (size.h - 2 * PAD) / h)))
   const f = focusId ? boxes[nodes.findIndex((n) => n.id === focusId)] : undefined
   return { zoom, x: offset(size.w, x0, w, zoom, f && [f.x, f.w]), y: offset(size.h, y0, h, zoom, f && [f.y, f.h]) }
 }

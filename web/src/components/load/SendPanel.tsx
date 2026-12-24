@@ -1,13 +1,14 @@
-import { Check, CircleAlert, Copy, Pencil } from 'lucide-react'
+import { Check, CircleAlert, Copy, LoaderCircle, Pencil, Send as SendIcon } from 'lucide-react'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
-import { api, type RunReport } from '@/api'
+import { api, type RunReport, type Warehouse } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { fmtNum, fmtTime, toast, useAction } from '@/lib'
+import { confirm } from '@/confirm'
+import { fmtNum, fmtTime, toast, useAction, useAsync } from '@/lib'
 import { go, type JobCtx } from '@/route'
-import { PLATFORM, awaitsRecord, effect, hurdles, matches, parsePlan, planSql, refusal, sendState, type OutputSpec, type Platform, type SavedPlan, type Target } from '@/sendModel'
-import { Field, NativeSelect } from '@/ui'
+import { PLATFORM, awaitsRecord, effect, hurdles, matches, noteLines, parsePlan, phaseText, planSql, refusal, sendState, type OutputSpec, type Platform, type SavedPlan, type Target } from '@/sendModel'
+import { Field, Loading, NativeSelect } from '@/ui'
 import { cn } from '@/utils'
 import { TargetForm } from './TargetForm'
 import { keepAddress, lastAddress, type Address } from './savedPlan'
@@ -15,14 +16,14 @@ import { keepAddress, lastAddress, type Address } from './savedPlan'
 type Out = RunReport['outputs'][number]
 type Props = JobCtx & { out: Out; report: RunReport; outputs: Record<string, OutputSpec>; saved: SavedPlan | null; onSaved: (p: SavedPlan) => void }
 
-/** The app has no way into the database: it writes the SQL, the person runs it and says how it went. */
+/** An output on its way to a database: sent from here when the server has a login for it, or as SQL the person runs. */
 export function SendPanel(p: Props) {
   const { job, out, outputs } = p
   const target = outputs[out.name]?.load
   const [editing, setEditing] = useState(false)
   return (
     <div className="@container min-h-0 flex-1 overflow-auto">
-      <div className="page-in px-4 py-5 sm:px-6 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_340px] @min-[1000px]:items-start @min-[1000px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_440px]">
+      <div className="page-in px-4 py-5 sm:px-8 @min-[1000px]:grid @min-[1000px]:grid-cols-[minmax(0,1fr)_21.25rem] @min-[1000px]:items-start @min-[1000px]:gap-x-8 @min-[1700px]:grid-cols-[minmax(0,1fr)_27.5rem]">
         <section aria-label={`Kirim ${out.name} ke database`} className="min-w-0">
           {!outputs[out.name] ? <p className="m-0 text-body text-t2">{out.name} sudah tidak ada di pipeline v{job.spec_version}, jadi tidak bisa dikirim. Anda tetap bisa mengunduhnya.</p>
             : !target || editing ? <TargetForm job={job} out={out} current={outputs[out.name]} onCancel={target ? () => setEditing(false) : undefined} onDone={() => { setEditing(false); p.reload() }} />
@@ -36,11 +37,15 @@ export function SendPanel(p: Props) {
 
 function Send({ job, gates, reload, out, report, saved, onSaved, target, onEditTarget }: Props & { target: Target; onEditTarget: () => void }) {
   const left = hurdles(job, gates, report)
-  const waiting = awaitsRecord(job, out.name, saved)
+  const ways = useAsync(() => api.warehouses(), [])
   const mine = matches(job, out.name, saved) ? saved : null
+  // A plan without SQL in this browser is what a send that never finished leaves behind: nothing to record by hand.
+  const direct = !mine && !!ways.data?.some((w) => w.ready && w.platform === job.planned?.platform)
+  const waiting = awaitsRecord(job, out.name, saved) && !direct
   const state = sendState(job, out.name, target, saved)
   const [again, setAgain] = useState(false)
   const form = !waiting || again
+  const record = state.kind === 'done' || state.kind === 'failed' ? state.record : null
   const made = (a: Address, text: string) => {
     onSaved({
       output: out.name, ref: `v${job.spec_version}`, table: target.table, platform: a.platform, text, address: `${PLATFORM[a.platform].name}, ${a.database}.${a.schema} lewat ${a.stage}`,
@@ -53,7 +58,7 @@ function Send({ job, gates, reload, out, report, saved, onSaved, target, onEditT
     <>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-1">
         <h2 className="m-0 min-w-0 flex-1 basis-72 text-title font-bold break-words text-t1">{effect(target, fmtNum(out.rows))}</h2>
-        <Button variant="ghost" size="md" className="text-t2" onClick={onEditTarget}><Pencil />Ubah tujuan</Button>
+        {!job.sending && <Button variant="ghost" size="md" className="text-t2" onClick={onEditTarget}><Pencil />Ubah tujuan</Button>}
       </div>
       {left.length > 0 ? (
         <div className="mt-3 paper note-warning px-4 py-3">
@@ -66,19 +71,30 @@ function Send({ job, gates, reload, out, report, saved, onSaved, target, onEditT
             {left.some((h) => h.go === 'flow') && <Button size="md" variant={left.some((h) => h.go === 'approvals') ? 'outline' : 'default'} onClick={() => go(job.id, 'flow')}>Buka Alur</Button>}
           </div>
         </div>
-      ) : !waiting && !again && (state.kind === 'done' || state.kind === 'failed') ? (
+      ) : job.sending ? (
+        <p role="status" className="m-0 mt-2 flex items-center gap-1.5 text-body text-t1">
+          <LoaderCircle className="size-4 flex-none animate-spin" aria-hidden />
+          {job.sending.output === out.name ? `${phaseText(job.sending.phase)}. Anda boleh membuka halaman lain.` : `${job.sending.output} sedang dikirim. Hasil ini bisa dikirim setelahnya.`}
+        </p>
+      ) : !waiting && !again && record ? (
         <div className="mt-2">
-          <p role="status" className={cn('m-0 flex items-start gap-1.5 text-body', state.kind === 'done' ? 'text-success' : 'text-error')}>
+          <div role="status" className={cn('flex items-start gap-1.5 text-body', state.kind === 'done' ? 'text-success' : 'text-error')}>
             {state.kind === 'done' ? <Check className="mt-[3px] size-4 flex-none" aria-hidden /> : <CircleAlert className="mt-[3px] size-4 flex-none" aria-hidden />}
-            {state.kind === 'done' ? `Sudah masuk, ${fmtNum(state.record.rows)} baris tercatat.` : `Pengiriman terakhir gagal${state.record.note ? `: ${state.record.note}` : '.'}`}
-          </p>
+            <div className="min-w-0 wrap-anywhere">
+              {state.kind === 'done' ? `Sudah masuk, ${fmtNum(record.rows)} baris tercatat.` : 'Pengiriman terakhir gagal.'}
+              {record.note && <ul className="m-0 list-none p-0 text-t1">{noteLines(record.note).map((l) => <li key={l}>{l}</li>)}</ul>}
+            </div>
+          </div>
           <Button size="md" variant={state.kind === 'done' ? 'outline' : 'default'} className="mt-3" onClick={() => setAgain(true)}>{state.kind === 'done' ? 'Kirim sekali lagi' : 'Coba kirim lagi'}</Button>
         </div>
+      ) : !ways.data && !ways.error ? <Loading lines={2} />
+      : form && ways.data?.some((w) => w.ready) ? (
+        <div className="mt-3 paper px-4 py-3 sm:px-5"><AddressForm jobId={job.id} out={out} target={target} ways={ways.data} onMade={made} onSent={() => { setAgain(false); reload() }} /></div>
       ) : (
         <ol aria-label="Langkah pengiriman" className="m-0 mt-3 list-none paper p-0">
           <Stage n={1} title="Alamat tujuan" on={form} summary={form ? undefined : mine?.address ?? PLATFORM[job.planned!.platform as Platform]?.name ?? job.planned!.platform}
             action={!form && <Button variant="ghost" size="md" className="text-t2" onClick={() => setAgain(true)}>Ubah alamat</Button>}>
-            <AddressForm jobId={job.id} output={out.name} onMade={made} />
+            <AddressForm jobId={job.id} out={out} target={target} ways={ways.data ?? []} onMade={made} onSent={reload} />
           </Stage>
           <Stage n={2} title="Jalankan SQL ini di database Anda" on={!form}>
             {mine ? <Sql saved={mine} file={api.outputDownloadUrl(job.id, out.name, 'original')} />
@@ -106,21 +122,56 @@ function Stage({ n, title, on, summary, action, children }: { n: number; title: 
 
 const KEYS = ['database', 'schema', 'stage'] as const
 
-function AddressForm({ jobId, output, onMade }: { jobId: string; output: string; onMade: (a: Address, text: string) => void }) {
-  const [a, setA] = useState(() => lastAddress(jobId))
+const BLANK = { database: '', schema: '', stage: '' }
+/** Where to start: the last address of this project, else what the server's own settings name. */
+function firstAddress(jobId: string, ways: Warehouse[]): Address {
+  const last = lastAddress(jobId)
+  if (last) return last
+  const way = ways.find((w) => w.ready)
+  return { platform: (way?.platform ?? 'snowflake') as Platform, ...(way?.address ?? BLANK) }
+}
+
+function AddressForm({ jobId, out, target, ways, onMade, onSent }: { jobId: string; out: Out; target: Target; ways: Warehouse[]; onMade: (a: Address, text: string) => void; onSent: () => void }) {
+  const output = out.name
+  const [a, setA] = useState(() => firstAddress(jobId, ways))
+  const way = ways.find((w) => w.platform === a.platform)
+  const pick = (platform: Platform) => {
+    const from = way?.address, to = ways.find((w) => w.platform === platform)?.address
+    // What the person typed stays; what came from the settings of one platform gives way to the other's.
+    const keep = (k: (typeof KEYS)[number]) => (a[k].trim() && a[k] !== from?.[k] ? a[k] : to?.[k] ?? '')
+    setA({ platform, database: keep('database'), schema: keep('schema'), stage: keep('stage') })
+  }
   const [columns, setColumns] = useState('')
   const [tried, setTried] = useState(false)
   const [refused, setRefused] = useState<string[]>([])
   const [busy, act] = useAction()
   const id = useId()
   const p = PLATFORM[a.platform]
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const filled = (): Address | null => {
     setTried(true)
-    if (KEYS.some((k) => !a[k].trim())) return
-    const clean = { ...a, database: a.database.trim(), schema: a.schema.trim(), stage: a.stage.trim() }
+    setRefused([])
+    return KEYS.some((k) => !a[k].trim()) ? null : { ...a, database: a.database.trim(), schema: a.schema.trim(), stage: a.stage.trim() }
+  }
+  const send = async () => {
+    const clean = filled()
+    if (!clean) return
+    if (target.mode === 'replace' && !(await confirm({
+      title: `Ganti seluruh isi ${clean.database}.${clean.schema}.${target.table}?`,
+      description: `Isinya di ${p.name} diganti dengan ${fmtNum(out.rows)} baris dari ${output}. Kalau tabelnya belum ada, tabelnya dibuat.`,
+      confirmLabel: 'Ganti dan kirim', tone: 'warning',
+    }))) return
     void act(async () => {
-      setRefused([])
+      try {
+        await api.sendLoad(jobId, { ...clean, output })
+        keepAddress(jobId, clean)
+        onSent()
+      } catch (x) { setRefused(refusal((x as Error).message)) }
+    })
+  }
+  const write = () => {
+    const clean = filled()
+    if (!clean) return
+    void act(async () => {
       try {
         const r = await api.planLoad(jobId, { ...clean, output, existing_columns: columns.split('\n').map((x) => x.trim()).filter(Boolean) })
         keepAddress(jobId, clean)
@@ -128,11 +179,12 @@ function AddressForm({ jobId, output, onMade }: { jobId: string; output: string;
       } catch (x) { setRefused(refusal((x as Error).message)) }
     })
   }
+  const submit = (e: FormEvent) => { e.preventDefault(); if (way?.ready) void send(); else write() }
   return (
     <form noValidate onSubmit={submit}>
       <div className="grid gap-3 @min-[700px]:grid-cols-2 @min-[1500px]:grid-cols-4">
         <Field label="Jenis database" htmlFor={`${id}-p`}>
-          <NativeSelect id={`${id}-p`} className="h-[var(--control-h)] max-md:h-11" value={a.platform} onChange={(e) => setA({ ...a, platform: e.target.value as Platform })}>
+          <NativeSelect id={`${id}-p`} className="h-[var(--control-h)] max-md:h-11" value={a.platform} onChange={(e) => pick(e.target.value as Platform)}>
             {Object.entries(PLATFORM).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
           </NativeSelect>
         </Field>
@@ -145,19 +197,32 @@ function AddressForm({ jobId, output, onMade }: { jobId: string; output: string;
           )
         })}
       </div>
-      <details className="mt-3 text-body">
+      {!way?.ready && <details className="mt-3 text-body">
         <summary className="cursor-pointer text-t2 hover:text-t1">Tabelnya sudah ada? Cocokkan kolomnya dulu</summary>
         <Field className="mt-2 max-w-[60ch]" label="Kolom tabel tujuan" htmlFor={`${id}-c`} hint="Dari perintah DESCRIBE, satu kolom per baris: nama lalu tipe. SQL tidak dibuat kalau kolomnya tidak cocok.">
           <Textarea id={`${id}-c`} rows={3} className="bg-canvas font-mono text-body" value={columns} onChange={(e) => setColumns(e.target.value)} placeholder={'Unit VARCHAR\nQty NUMBER'} />
         </Field>
-      </details>
+      </details>}
       {refused.length > 0 && (
         <div role="alert" className="mt-3 rounded-control bg-error/10 px-3 py-2 text-body text-t1">
-          <p className="m-0 font-bold">SQL tidak dibuat. {refused[0]}</p>
+          <p className="m-0 font-bold">{way?.ready ? 'Tidak dikirim.' : 'SQL tidak dibuat.'} {refused[0]}</p>
           {refused.length > 1 && <ul className="m-0 mt-1 list-none p-0">{refused.slice(1).map((l) => <li key={l} className="break-words">{l}</li>)}</ul>}
         </div>
       )}
-      <Button type="submit" size="md" className="mt-3" disabled={busy}>{busy ? 'Menyusun…' : 'Buat SQL'}</Button>
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        {way?.ready ? (
+          <>
+            <Button type="submit" size="md" disabled={busy}><SendIcon />Kirim sekarang</Button>
+            <Button type="button" size="md" variant="ghost" className="text-t2" disabled={busy} onClick={write}>Buat SQL saja</Button>
+            {!way.proven && <span className="min-w-0 flex-1 basis-60 text-body text-t2">Belum pernah dicoba ke akun {p.name} sungguhan. Mulailah dengan tabel percobaan.</span>}
+          </>
+        ) : (
+          <>
+            <Button type="submit" size="md" disabled={busy}>{busy ? 'Menyusun…' : 'Buat SQL'}</Button>
+            {way && <span className="min-w-0 flex-1 basis-60 text-body text-t2">Mau dikirim langsung dari sini? <a className="tap inline-flex items-center font-medium" href="#/settings">Isi koneksi {p.name}</a></span>}
+          </>
+        )}
+      </div>
     </form>
   )
 }
@@ -259,7 +324,7 @@ function History({ job }: { job: JobCtx['job'] }) {
                 <span className={cn('flex-none', l.status === 'ok' ? 'text-success' : 'text-error')}>{l.status === 'ok' ? 'Berhasil' : 'Gagal'}</span>
               </span>
               <span className="block text-t2 tabular-nums">{[l.at && fmtTime(l.at), PLATFORM[l.platform as Platform]?.name ?? l.platform, l.status === 'ok' && `${fmtNum(l.rows)} baris`, l.ref].filter(Boolean).join(', ')}</span>
-              {l.note && <span className="block break-words text-t2">{l.note}</span>}
+              {l.note && <span className="block wrap-anywhere text-t2">{noteLines(l.note).join(' ')}</span>}
             </li>
           ))}
         </ul>

@@ -39,6 +39,12 @@ export type FlowNodeData = {
   density?: FlowNodeDensity
   /** First columns of the table as the last run produced it: [name, type]. */
   columns?: [string, string][]
+  /** Said instead of the state while the node is part of a draft. */
+  word?: string
+  /** The change itself is here, not only something before it. */
+  own?: boolean
+  /** Nothing continues from this table yet. */
+  loose?: boolean
   /** Drawn size; the layout and the CSS both take it from here. */
   size?: { w: number; h: number }
   /** For a check: the node of the table it is attached to. */

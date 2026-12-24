@@ -95,7 +95,7 @@ export function ExplorerTable({ ex, label }: { ex: Explorer; label: string }) {
   if (error && !res.data) return <ErrorBox error={error} onRetry={() => { res.reload(); profile.reload() }} />
   return (
     <>
-      <div role="group" aria-label="Baris yang ditampilkan" className="page-in flex flex-wrap items-center gap-2 px-4 pb-2.5 sm:px-6">
+      <div role="group" aria-label="Baris yang ditampilkan" className="page-in flex flex-wrap items-center gap-2 px-4 pb-2.5 sm:px-8">
         {query.label ? (
           <span className="inline-flex h-[var(--control-h)] min-w-0 items-center gap-1 rounded-control border border-t1 bg-surface pl-2.5 text-body text-t1 max-md:h-11">
             <span className="truncate">Hanya {query.label}</span>
@@ -132,7 +132,7 @@ export function ExplorerTable({ ex, label }: { ex: Explorer; label: string }) {
         </span>
       </div>
       {res.error ? <ErrorBox error={res.error} onRetry={res.reload} />
-        : waiting ? <p className="m-0 px-4 py-6 text-body text-t2 sm:px-6">Tulis syarat seperti <code className="font-mono">"Qty" &lt; 0</code>, lalu tekan Terapkan.</p>
+        : waiting ? <p className="m-0 px-4 py-6 text-body text-t2 sm:px-8">Tulis syarat seperti <code className="font-mono">"Qty" &lt; 0</code>, lalu tekan Terapkan.</p>
         : !res.data ? <Loading />
         : <SourceGrid columns={columns} rows={rows} selected={ex.selected} onSelect={(id) => ex.setSelected((s) => (s === id ? null : id))} view={view} onView={ex.setView} label={label} />}
     </>

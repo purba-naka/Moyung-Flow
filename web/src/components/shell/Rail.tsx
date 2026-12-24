@@ -1,5 +1,5 @@
 import {
-  BookOpen, FileOutput, FileSearch, FolderSync, History, Moon, PanelLeftClose, PanelLeftOpen, Settings, ShieldCheck, Sun, Table2, Workflow, type LucideIcon,
+  BookOpen, FileOutput, FileSearch, FolderSync, Moon, PanelLeftClose, PanelLeftOpen, Settings, Sun, Table2, Workflow, type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { Tip } from '@/components/tip'
@@ -8,16 +8,16 @@ import { useStoredFlag } from '../../lib'
 import { TABS, TAB_GROUPS, type Tab } from '../../route'
 import { useTheme } from '../../theme'
 
-const TAB_ICON: Record<Tab, LucideIcon> = {
-  flow: Workflow, discovery: FileSearch, runs: History, approvals: ShieldCheck,
+const TAB_ICON: Partial<Record<Tab, LucideIcon>> = {
+  flow: Workflow, discovery: FileSearch,
   knowledge: BookOpen, automation: FolderSync, load: FileOutput,
 }
 const LABEL = Object.fromEntries(TABS) as Record<Tab, string>
 /** Below this window width the rail starts collapsed, until the user chooses. */
 const ROOMY = 1100
 
-function PendingCount({ n, className }: { n: number; className?: string }) {
-  return <span className={cn('grid h-4 min-w-4 place-items-center rounded-full bg-warning px-1 text-caption leading-none font-semibold text-surface tabular-nums', className)} aria-hidden>{n}</span>
+export function PendingCount({ n, className }: { n: number; className?: string }) {
+  return <span className={cn('grid h-5 min-w-5 place-items-center rounded-full bg-warning px-1.5 text-caption leading-none font-semibold text-surface tabular-nums', className)} aria-hidden>{n}</span>
 }
 
 function PendingText({ n }: { n: number }) {
@@ -27,8 +27,8 @@ function PendingText({ n }: { n: number }) {
 /** Replaceable brand mark: the final logo is not approved yet, swap this component only. */
 function BrandMark({ open }: { open: boolean }) {
   return (
-    <a className={cn('tap flex h-11 flex-none items-center gap-2 text-t1 no-underline hover:no-underline', open ? 'px-4' : 'justify-center')} href="#" aria-label="Moyung Flow, ke daftar proyek">
-      {open ? <span className="text-body font-bold tracking-tight">Moyung Flow</span> : <Table2 className="size-5" aria-hidden />}
+    <a className={cn('tap flex h-12 flex-none items-center gap-2 text-t1 no-underline hover:no-underline', open ? 'px-5' : 'justify-center')} href="#" aria-label="Moyung Flow, ke daftar proyek">
+      {open ? <span className="text-title font-bold tracking-tight">Moyung Flow</span> : <Table2 className="size-6" aria-hidden />}
     </a>
   )
 }
@@ -37,11 +37,11 @@ type Target = { href: string; current?: boolean; describedBy?: string } | { onCl
 
 /** One rail line. Open: words only. Collapsed: an icon with the same words in a tooltip. */
 function RailItem({ open, label, icon: Icon, children, to }: { open: boolean; label: string; icon: LucideIcon; children?: ReactNode; to: Target }) {
-  const cls = cn('tap relative flex h-8 w-full flex-none cursor-pointer items-center rounded-control border-0 bg-transparent text-left text-body text-t2 no-underline transition-colors hover:bg-surface/60 hover:text-t1 hover:no-underline',
-    open ? 'px-2' : 'justify-center')
+  const cls = cn('tap relative flex h-9 w-full flex-none cursor-pointer items-center rounded-control border-0 bg-transparent text-left text-sm text-t2 no-underline transition-colors hover:bg-surface/60 hover:text-t1 hover:no-underline',
+    open ? 'px-3' : 'justify-center')
   const inner = open
     ? <><span className="flex-1 truncate">{label}</span>{children}</>
-    : <><Icon className="size-4" aria-hidden /><span className="sr-only">{label}</span>{children}</>
+    : <><Icon className="size-5" aria-hidden /><span className="sr-only">{label}</span>{children}</>
   const el = 'href' in to ? (
     <a href={to.href} aria-current={to.current ? 'page' : undefined} aria-describedby={to.describedBy}
       className={cn(cls, to.current && 'bg-surface font-bold text-t1 shadow-[var(--shadow-card)] hover:bg-surface')}>{inner}</a>
@@ -56,18 +56,18 @@ export function Rail({ job, tab, settings, pending = 0, user }: { job?: string; 
   const [theme, toggleTheme] = useTheme()
   const dark = theme === 'dark'
   return (
-    <div className={cn('flex flex-none flex-col bg-sidebar', open ? 'w-[144px]' : 'w-12')}>
+    <div className={cn('flex flex-none flex-col bg-sidebar', open ? 'w-[11.5rem]' : 'w-14')}>
       <BrandMark open={open} />
       <div className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2">
         {job ? (
           <nav aria-label="Halaman proyek" className="flex flex-col gap-3">
             {TAB_GROUPS.map(([group, tabs]) => (
               <div key={group} role="group" aria-label={group} className={cn('flex flex-col', !open && 'pt-1 first:pt-0')}>
-                {open && <span className="px-2 pb-1 text-caption text-t3" aria-hidden>{group}</span>}
+                {open && <span className="px-3 pb-1 text-caption text-t3" aria-hidden>{group}</span>}
                 {tabs.map((t) => {
-                  const waiting = t === 'approvals' && pending > 0
+                  const waiting = t === 'flow' && pending > 0
                   return (
-                    <RailItem key={t} open={open} label={LABEL[t]} icon={TAB_ICON[t]}
+                    <RailItem key={t} open={open} label={LABEL[t]} icon={TAB_ICON[t]!}
                       to={{ href: `#/${encodeURIComponent(job)}/${t}`, current: t === tab, describedBy: waiting ? 'nav-pending' : undefined }}>
                       {waiting && <PendingCount n={pending} className={open ? '' : 'absolute top-0 right-0'} />}
                     </RailItem>
@@ -85,7 +85,7 @@ export function Rail({ job, tab, settings, pending = 0, user }: { job?: string; 
         <RailItem open={open} label={open ? 'Ciutkan' : 'Lebarkan menu'} icon={open ? PanelLeftClose : PanelLeftOpen} to={{ onClick: () => setStored(!open), name: open ? 'Ciutkan menu' : 'Lebarkan menu' }} />
         {user && (
           <Tip content={`Masuk sebagai ${user}`} side="right">
-            <span tabIndex={0} role="img" aria-label={`Masuk sebagai ${user}`} className={cn('mt-1 flex h-7 items-center text-caption text-t3', open ? 'px-2' : 'justify-center font-semibold')}>
+            <span tabIndex={0} role="img" aria-label={`Masuk sebagai ${user}`} className={cn('mt-1 flex h-7 items-center text-caption text-t3', open ? 'px-3' : 'justify-center font-semibold')}>
               <span className="truncate">{open ? user : user.slice(0, 1).toUpperCase()}</span>
             </span>
           </Tip>
@@ -114,9 +114,9 @@ export function PageRow({ job, tab, pending }: { job: string; tab?: Tab; pending
     return () => window.removeEventListener('resize', mark)
   }, [mark])
   return (
-    <nav ref={ref} onScroll={mark} aria-label="Halaman proyek" className="nav-scroll scrollbar-none flex h-[45px] flex-none items-stretch overflow-x-auto bg-sidebar px-1">
+    <nav ref={ref} onScroll={mark} aria-label="Halaman proyek" className="nav-scroll scrollbar-none flex h-[2.8125rem] flex-none items-stretch overflow-x-auto bg-sidebar px-1">
       {TABS.map(([t, label]) => {
-        const waiting = t === 'approvals' && pending > 0
+        const waiting = t === 'flow' && pending > 0
         return (
           <a key={t} href={`#/${encodeURIComponent(job)}/${t}`} aria-current={t === tab ? 'page' : undefined} aria-describedby={waiting ? 'nav-pending' : undefined}
             className="relative isolate flex min-w-11 flex-none scroll-mx-8 items-center justify-center gap-1.5 px-2.5 text-body whitespace-nowrap text-t2 no-underline hover:no-underline aria-[current=page]:font-bold aria-[current=page]:text-t1 aria-[current=page]:before:absolute aria-[current=page]:before:inset-x-0.5 aria-[current=page]:before:inset-y-1 aria-[current=page]:before:-z-10 aria-[current=page]:before:rounded-control aria-[current=page]:before:bg-surface aria-[current=page]:before:shadow-[var(--shadow-card)]">

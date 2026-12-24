@@ -3,6 +3,8 @@ import type { Edge } from '@xyflow/react'
 import type { FlowGraph, FlowNode as ApiNode, Job, RunReport } from './api'
 import type { FlowNodeCategory, FlowNodeData, FlowNodeDensity, FlowNodeMetrics, FlowNodeStatus, FlowNodeType } from './components/FlowNode'
 
+import type { Columns, DraftMarks } from './draft'
+import { TXT } from './labels'
 import { splitColumn, summarize } from './nodeSummary'
 
 /**
@@ -54,7 +56,9 @@ function categoryOf(n: ApiNode): FlowNodeCategory {
 }
 
 /** What the page knows beyond the last report: recorded loads and whether an execution is in flight. */
-export type RunContext = { loads?: Job['loads']; running?: boolean }
+export type RunContext = { loads?: Job['loads']; running?: boolean; draft?: DraftLook }
+/** A draft on the canvas: what is new, what still has to be filled in, and the columns worked out for it. */
+export type DraftLook = { marks: DraftMarks; problems: Map<string, { text: string }>; columns: Columns; /** What to call a changed node, when it is a saved version being looked over. */ words?: Map<string, string> }
 
 type LoadRecord = Job['loads'][number]
 
@@ -119,7 +123,7 @@ function rowsOf(n: ApiNode, report: RunReport | null, rec?: LoadRecord): number 
   return report.nodes.find((x) => x.id === n.label)?.rows_out
 }
 
-const LAYOUT_MEMO = new WeakMap<FlowGraph, Map<string, { report: RunReport | null; loads?: Job['loads']; out: ReturnType<typeof computeLayout> }>>()
+const LAYOUT_MEMO = new WeakMap<FlowGraph, Map<string, { report: RunReport | null; loads?: Job['loads']; draft?: DraftLook; out: ReturnType<typeof computeLayout> }>>()
 
 /** Memoized per (graph, report, loads, loadWaiting, running, density) identity, so revisiting a tab skips dagre. */
 export function layout(graph: FlowGraph, report: RunReport | null, loadWaiting: boolean, density: FlowNodeDensity = 'detailed', ctx: RunContext = {}) {
@@ -127,9 +131,9 @@ export function layout(graph: FlowGraph, report: RunReport | null, loadWaiting: 
   if (!per) { per = new Map(); LAYOUT_MEMO.set(graph, per) }
   const k = `${+loadWaiting}|${+!!ctx.running}|${density}`
   const hit = per.get(k)
-  if (hit && hit.report === report && hit.loads === ctx.loads) return hit.out
+  if (hit && hit.report === report && hit.loads === ctx.loads && hit.draft === ctx.draft) return hit.out
   const out = computeLayout(graph, report, loadWaiting, density, ctx)
-  per.set(k, { report, loads: ctx.loads, out })
+  per.set(k, { report, loads: ctx.loads, draft: ctx.draft, out })
   return out
 }
 
@@ -160,6 +164,11 @@ function computeLayout(graph: FlowGraph, report: RunReport | null, loadWaiting: 
       inputs: n.zone === 'ingest' ? 0 : MULTI_INPUT.has(n.kind) || ins > 1 ? 2 : 1,
       outputs: n.zone === 'output' && !graph.edges.some((e) => e.source === n.id) ? 0 : n.zone === 'load' || n.kind === 'check' ? 0 : 1,
     }
+    data.loose = data.outputs === 1 && !graph.edges.some((e) => e.source === n.id && !e.target.startsWith('check:'))
+    const mark = ctx.draft?.marks.changed.get(n.id), problem = ctx.draft?.problems.get(n.id)
+    if (mark || problem) Object.assign(data, { status: problem ? 'waiting' : 'idle', own: mark === 'own' && !problem, word: problem ? TXT.draftTodo : mark === 'own' ? ctx.draft?.words?.get(n.id) ?? TXT.draftOwn : TXT.draftBelow })
+    if (problem) data.lines = [{ text: problem.text, tone: 'warn' }]
+    if (!stat && data.outputs === 1) data.columns = ctx.draft?.columns[n.label]?.slice(0, SHEET_COLUMNS).map((c) => [c.name, c.type])
     data.size = sizeOf(data)
     return { id: n.id, type: 'flow', position: { x: 0, y: 0 }, data }
   })
@@ -170,7 +179,7 @@ function computeLayout(graph: FlowGraph, report: RunReport | null, loadWaiting: 
     const slot = used.get(e.target) ?? 0
     used.set(e.target, slot + 1)
     const blocked = target?.data.status === 'blocked'
-    const waiting = target?.data.status === 'waiting'
+    const waiting = target?.data.status === 'waiting' && !target.data.word
     const attached = target?.data.category === 'check' && slot === 0
     if (attached) target!.data.attachedTo = e.source
     return {

@@ -22,6 +22,8 @@ const BASE: Route[] = [
   { path: '/api/jobs/lain/gates', body: { gates: [], errors: [] } },
   { path: '/api/jobs/rkap/knowledge', body: { brief: '', glossary: {}, rules: [], target_schema: null, examples: [], qa_log: [] } },
   { path: '/api/jobs/rkap/runs/last', body: { report: null, text: '' } },
+  { path: '/api/jobs/rkap/flow', body: { nodes: [], edges: [] } },
+  { path: '/api/jobs/rkap/spec', body: { version: null, text: '' } },
   { path: '/api/settings', body: { model: { MOYUNG_FLOW_MODEL: 'm', OPENAI_API_BASE: '', api_key_set: true }, agent: { max_steps: 1, max_parallel: 1, token_budget: 1 }, workspace: {}, never_for_models: [], subagents: {}, watch_extensions: [] } },
 ]
 
@@ -50,15 +52,15 @@ describe('App routing', () => {
   })
 
   it.each([
-    ['#/rkap/runs', 'Eksekusi'],
+    ['#/rkap/runs', 'Alur'],
+    ['#/rkap/approvals', 'Alur'],
     ['#/rkap/knowledge', 'Pengetahuan'],
     ['#/rkap/bogus', 'Alur'],
     ['#/rkap', 'Alur'],
   ])('%s opens the job with tab %s current', async (hash, tab) => {
     start(hash)
     await waitFor(() => expect(tabLink(tab)).toHaveAttribute('aria-current', 'page'))
-    expect(tabLink('Persetujuan')).toHaveAttribute('href', '#/rkap/approvals')
-    await waitFor(() => expect(tabLink('Persetujuan')).toHaveAccessibleDescription('Menunggu 2 persetujuan'))
+    await waitFor(() => expect(tabLink('Alur')).toHaveAccessibleDescription('Menunggu 2 persetujuan'))
     expect(screen.queryByRole('region', { name: 'Konteks workflow' })).toBeNull()
   })
 
@@ -66,7 +68,7 @@ describe('App routing', () => {
     start('#/rkap/runs')
     const nav = await screen.findByRole('navigation', { name: 'Halaman proyek' })
     const links = within(nav).getAllByRole('link')
-    expect(links).toHaveLength(7)
+    expect(links).toHaveLength(5)
     expect(links.filter((l) => l.getAttribute('aria-current') === 'page')).toHaveLength(1)
   })
 
@@ -134,7 +136,7 @@ describe('App routing', () => {
       close = close
     })
     const { calls } = start('#/rkap/runs')
-    await waitFor(() => expect(tabLink('Eksekusi')).toHaveAttribute('aria-current', 'page'))
+    await waitFor(() => expect(tabLink('Alur')).toHaveAttribute('aria-current', 'page'))
     await screen.findByText('Menunggu 2 persetujuan')
     const before = calls.filter((c) => c.url === '/api/jobs/rkap/view').length
     act(() => { listeners.run_finished(); listeners.approved() })
@@ -163,7 +165,7 @@ describe('project switcher', () => {
   it('Ctrl+K toggles it and "Semua proyek" goes home', async () => {
     const { user } = start('#/rkap/runs')
     await screen.findByRole('button', { name: 'Proyek: rkap. Ganti proyek' })
-    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
     await user.click(await screen.findByRole('option', { name: /Semua proyek/ }))
     await waitFor(() => expect(location.hash).toBe(''))
   })

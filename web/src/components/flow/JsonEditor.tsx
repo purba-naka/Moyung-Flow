@@ -10,14 +10,16 @@ import { api, type Job } from '../../api'
 import { toast, useAction, useAsync } from '../../lib'
 import { SideBar } from '../SideBar'
 
-export function JsonEditor({ job, onClose }: { job: Job; onClose: (saved: boolean) => void }) {
+/** `draft`: the unsaved pipeline as it is on the canvas; saving here saves that. */
+export function JsonEditor({ job, draft, onClose }: { job: Job; draft?: string; onClose: (saved: boolean) => void }) {
   const spec = useAsync(() => api.spec(job.id), [job.id])
   const [text, setText] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, act] = useAction()
-  const value = text ?? spec.data?.text ?? ''
-  const dirty = text !== null && text !== (spec.data?.text ?? '')
+  const start = draft ?? spec.data?.text ?? ''
+  const value = text ?? start
+  const dirty = text !== null && text !== start
   const body = value.trim() || '{"sources": {}, "steps": [], "outputs": {}}'
   const parseError = useMemo(() => {
     if (!value.trim()) return null
@@ -83,7 +85,7 @@ export function JsonEditor({ job, onClose }: { job: Job; onClose: (saved: boolea
             <Button variant="outline" size="md" onClick={check} disabled={busy}><CheckCircle2 />Validasi <Kbd>Ctrl ↵</Kbd></Button>
             <Button variant="ghost" size="md" className="text-t2" onClick={format} disabled={!!parseError}>Format <Kbd>Ctrl ⇧ F</Kbd></Button>
             <input
-              className="h-[30px] w-80 rounded-control border border-input bg-canvas px-2.5 text-xs text-t1 outline-none placeholder:text-t3 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
+              className="h-[1.875rem] w-80 rounded-control border border-input bg-canvas px-2.5 text-xs text-t1 outline-none placeholder:text-t3 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
               value={note} onChange={(e) => setNote(e.target.value)} placeholder="Catatan versi: apa yang diubah dan kenapa" aria-label="Catatan versi"
             />
             <span className="ml-auto tabular-nums text-caption whitespace-nowrap text-t3">{lines} baris</span>
