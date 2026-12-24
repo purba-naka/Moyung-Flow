@@ -69,6 +69,9 @@ export function normalizeNotices(r: RunReport): Notice[] {
 
 export function describeNotice(n: Notice): { title: string; impact?: string } {
   const t = NOTICE_TEXT[n.code as keyof typeof NOTICE_TEXT]
+  // A failed run says this without a code of its own (engine.py).
+  const old = /^nothing was written, so (.+) in the out_dir (?:is|are) from an earlier run/.exec(n.text)
+  if (old) return { title: `File ${old[1]} masih dari eksekusi sebelumnya, bukan yang ini` }
   if (!t) return { title: n.text }
   const p = n.params
   return { title: t.title(p as never, fmtNum), impact: (t.impact as (p: Record<string, string | number>, f: typeof fmtNum) => string)(p, fmtNum) }
@@ -175,4 +178,15 @@ export function compareRuns(a: RunSummary, b: RunSummary): RunDiff {
     blockedB: b.blocked,
     sameSpec: a.spec_sha256 && b.spec_sha256 ? a.spec_sha256 === b.spec_sha256 : null,
   }
+}
+
+/** What a failed check found (quality.py writes it in English). Anything unknown is shown as it came. */
+export function checkFinding(message: string): string {
+  let m: RegExpExecArray | null
+  if ((m = /^\d+ row\(s\) of '.+' outside .+; lowest (.+), highest (.+)$/.exec(message))) return m[1] === m[2] ? `Nilai di luar batas: ${m[1]}` : `Nilai di luar batas: ${m[1]} sampai ${m[2]}`
+  if ((m = /^\d+ row\(s\) with NULL \((.+)\)$/.exec(message))) return `Yang kosong: ${m[1]}`
+  if ((m = /^\d+ row\(s\) of '.+' not among the accepted values; seen: (.+)$/.exec(message))) return `Nilai lain yang ditemukan: ${m[1]}`
+  if ((m = /^table has (\d+) row\(s\), expected /.exec(message))) return `Tabelnya berisi ${fmtNum(Number(m[1]))} baris`
+  if ((m = /^(\d+) duplicate row\(s\) in '.+' \((\d+) group\(s\) of them\)$/.exec(message))) return `${fmtNum(Number(m[1]))} baris ganda dalam ${fmtNum(Number(m[2]))} kelompok`
+  return message
 }

@@ -106,24 +106,6 @@ export function compareSpecs(before: Obj | null, after: Obj): SpecItem[] {
   return items.sort((x, y) => order.indexOf(x.section) - order.indexOf(y.section))
 }
 
-export type ChangeGraph = { nodes: (SpecItem & { id: string })[]; edges: { source: string; target: string }[] }
-
-/** The changed parts and the parts right next to them, as a graph. Unchanged checks are left out. */
-export function changeGraph(items: SpecItem[]): ChangeGraph {
-  const parts = items.filter((i) => i.section !== 'other').map((i) => ({ ...i, id: `${i.section}:${i.name}` }))
-  const table = new Map(parts.filter((p) => p.section === 'sources' || p.section === 'steps').map((p) => [p.name, p.id]))
-  const edges = parts.flatMap((p) => p.inputs.flatMap((t) => (table.has(t) ? [{ source: table.get(t)!, target: p.id }] : [])))
-  const touched = new Set(parts.filter((p) => p.change !== 'same').map((p) => p.id))
-  const keep = new Set(touched)
-  for (const e of edges) {
-    if (touched.has(e.source)) keep.add(e.target)
-    if (touched.has(e.target)) keep.add(e.source)
-  }
-  const nodes = parts.filter((p) => keep.has(p.id) && (p.section !== 'checks' || p.change !== 'same'))
-  const shown = new Set(nodes.map((n) => n.id))
-  return { nodes, edges: edges.filter((e) => shown.has(e.source) && shown.has(e.target)) }
-}
-
 /** Every setting of a part, exactly as written in the spec, for whoever wants the rule itself. */
 export function exactRule(i: Pick<SpecItem, 'kind' | 'raw'>): ChangeField[] {
   return Object.entries(i.raw).map(([k, v]) => ({ key: k, label: label(k, i.kind), after: fmtValue(v) }))

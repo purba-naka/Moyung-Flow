@@ -25,6 +25,7 @@
 .fnode .s-failed { font-weight: 600; color: var(--state-failed); }
 .fnode .s-waiting { font-weight: 600; color: var(--state-waiting); }
 .fnode .s-running { font-weight: 600; color: var(--state-running); }
+.fnode .s-own { font-weight: 600; color: var(--link); }
 .fnode .rel { position: absolute; right: 0; bottom: 100%; font-size: var(--fs-meta); line-height: 18px; color: var(--link); }
 .fnode.k-tag .rel { right: auto; left: 0; }
 .fnode .st-running .nstatus, .fnode.st-running .nstatus { animation: spin 1s linear infinite; }
@@ -47,6 +48,8 @@
 .fnode.st-running .nstatus { color: var(--state-running); }
 .fnode.st-idle .sheet { border-style: dashed; }
 .fnode.st-idle .nname { color: var(--t2); }
+.fnode.own .sheet, .fnode.own .tag { border-color: var(--link); }
+.fnode.own .nname { color: var(--t1); }
 
 /* ---------- operation: a stamp on the line, before the sheet it makes ---------- */
 .fnode .op { position: relative; flex: none; width: 108px; }

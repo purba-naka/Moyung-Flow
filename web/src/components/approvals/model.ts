@@ -1,3 +1,9 @@
+import type { Gate } from '@/api'
+import { versionOf } from '@/specChanges'
+
+/** A gate that is answered by looking at what is in the spec version. */
+export const isAboutSpec = (g: Gate) => versionOf(g.ref) != null && !g.drift && !g.excluded && g.checkpoint !== 'before_load' && g.checkpoint !== 'after_run'
+
 export const TITLE: Record<string, string> = {
   after_propose_datasets: 'Persetujuan dataset',
   after_spec: 'Persetujuan spesifikasi pipeline',
@@ -13,6 +19,11 @@ export const SUBJECT: Record<string, string> = {
   after_run: 'Hasil eksekusi', before_load: 'Pemuatan data', accept_exclusions: 'Kolom yang dikecualikan',
 }
 
+/** Two approvals of one version need two names; a single one is about the pipeline. */
+export const isOnlySpecGate = (g: Gate, gates: Gate[]) => isAboutSpec(g) && gates.filter((x) => x.blocking && isAboutSpec(x)).length === 1
+/** What a decision is about, by the same name wherever it is mentioned. */
+export const subjectOf = (g: Gate, gates: Gate[]) => (isOnlySpecGate(g, gates) ? SUBJECT.after_spec : SUBJECT[g.checkpoint]) ?? g.checkpoint
+
 /** The same decision as a task, for the card that asks for it. */
 export const TASK: Record<string, (ref: string) => string> = {
   after_propose_datasets: (ref) => `Setujui dataset ${ref}?`,
@@ -22,9 +33,6 @@ export const TASK: Record<string, (ref: string) => string> = {
   before_load: (ref) => `Izinkan pemuatan data ${ref}?`,
   accept_exclusions: () => 'Setujui kolom yang tidak dipakai?',
 }
-
-/** What stands still until it is answered. */
-export const WAITS: Record<'run' | 'load', string> = { run: 'Eksekusi menunggu keputusan ini.', load: 'Pemuatan menunggu keputusan ini.' }
 
 export const RISK: Record<string, string> = {
   on_rebind_drift: 'Setelah eksekusi berikutnya berhasil, struktur ini menjadi acuan baru.',

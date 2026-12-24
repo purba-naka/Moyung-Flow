@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { ColumnProfile, TableSample } from '../../api'
+import { DockBar } from './DockBar'
 import { NEW_VIEW, SourceGrid, type GridColumn, type GridView } from '../explore/SourceGrid'
 
 export type DockTable = Pick<TableSample, 'columns' | 'rows' | 'total'> & { profile?: ColumnProfile[] }
@@ -15,7 +16,7 @@ export default function DockGrid({ table, label, children }: { table: DockTable;
   const rows = useMemo(() => table.rows.map((cells, i) => ({ n: i + 1, cells })), [table])
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <p className="m-0 flex-none truncate px-4 pb-1.5 text-caption text-t3" role="status">{children}</p>
+      <DockBar><p className="m-0 w-full truncate text-caption leading-7 text-t3" role="status">{children}</p></DockBar>
       <SourceGrid flush columns={columns} rows={rows} selected={selected} onSelect={setSelected} view={view} onView={setView} label={label} />
     </div>
   )

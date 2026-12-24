@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { PARTIAL_SPEC, SIMPLE_SPEC, approve, getJob, goJob, jobId, jobWithSpec, node, runAndWait } from './helpers'
+import { PARTIAL_SPEC, SIMPLE_SPEC, approve, expectRun, getJob, goJob, jobId, jobWithSpec, node, runAndWait } from './helpers'
 
 test('canvas renders one node per spec item with statuses after a partial run', async ({ page, request }, info) => {
   const id = jobId(info)
@@ -24,44 +24,73 @@ test('canvas renders one node per spec item with statuses after a partial run', 
   await expect(page.getByText('Eksekusi terakhir v1: 1 output dilewati')).toBeVisible()
 })
 
-test('clicking a step node shows its config form in the inspector', async ({ page, request }, info) => {
+test('a step opens as a form; the edit is a draft with real rows until it is saved as one version', async ({ page, request }, info) => {
   const id = jobId(info)
   await jobWithSpec(request, id)
   await goJob(page, id)
-  await expect(page.getByText('Pilih node')).toBeVisible()
   await node(page, 'step:big').click()
   const side = page.getByRole('complementary', { name: 'Panel samping' })
-  await expect(side.getByText('Transformasi · filter')).toBeVisible()
-  await expect(side.getByLabel(/^where/)).toHaveValue('"Qty" > 1')
-  await expect(side.getByRole('button', { name: 'Simpan versi baru' })).toBeDisabled()
-})
+  await expect(side.getByRole('textbox', { name: 'Nama tabel' })).toHaveValue('big')
+  await expect(side.getByLabel('Dari tabel')).toHaveValue('sales')
+  await expect(side.getByLabel('Kolom', { exact: true })).toHaveValue('Qty')
+  await expect(side.getByLabel('Perbandingan')).toHaveValue('>')
+  await side.getByLabel('Nilai', { exact: true }).fill('2')
+  const draft = page.getByRole('region', { name: 'Draf' })
+  await expect(draft).toContainText('1 langkah diubah')
+  const rows = page.getByRole('region', { name: 'Panel data' })
+  await expect(rows).toContainText('Pratinjau, belum dijalankan. 1 baris')
+  await expect(rows.getByRole('cell', { name: 'pad' })).toBeVisible()
+  expect((await getJob(request, id)).spec_version).toBe(1)
 
-test('editing a step via the form with a note creates a new spec version', async ({ page, request }, info) => {
-  const id = jobId(info)
-  await jobWithSpec(request, id)
-  await goJob(page, id)
-  await node(page, 'step:big').click()
-  const side = page.getByRole('complementary', { name: 'Panel samping' })
-  await side.getByLabel(/^where/).fill('"Qty" > 2')
-  await side.getByLabel('Catatan versi').fill('naikkan ambang')
-  await side.getByRole('button', { name: 'Simpan versi baru' }).click()
+  await draft.getByRole('button', { name: 'Simpan sebagai v2' }).click()
   await expect(page.getByText('spec v2')).toBeVisible()
-  expect((await getJob(request, id)).spec_version).toBe(2)
+  await expect(draft).toHaveCount(0)
   const spec = await (await request.get(`http://127.0.0.1:8765/api/jobs/${id}/spec`)).json()
   expect(JSON.parse(spec.text).steps[0].config.where).toBe('"Qty" > 2')
+  // Saving leads straight to the decision about it.
+  await expect(page.getByRole('article', { name: 'Setujui pipeline v2?' })).toBeVisible()
 })
 
-test('invalid config shows the moyung error and keeps the version', async ({ page, request }, info) => {
+test('a new step from the picker is connected, and renaming it keeps everything that reads it', async ({ page, request }, info) => {
   const id = jobId(info)
   await jobWithSpec(request, id)
   await goJob(page, id)
   await node(page, 'step:big').click()
   const side = page.getByRole('complementary', { name: 'Panel samping' })
-  await side.getByLabel(/^where/).fill('"Nope" > 1')
-  await side.getByRole('button', { name: 'Simpan versi baru' }).click()
-  await expect(side.getByRole('alert').filter({ hasText: 'Nope' })).toBeVisible()
-  await expect(side.getByRole('alert')).toContainText('not saved')
-  await expect(page.getByText('spec v1')).toBeVisible()
+  await side.getByRole('button', { name: 'Tambah langkah' }).click()
+  await page.getByRole('combobox', { name: 'Cari operasi' }).fill('urut')
+  await page.keyboard.press('Enter')
+  await expect(side.getByRole('status')).toContainText('Pilih kolom untuk mengurutkan')
+  const draft = page.getByRole('region', { name: 'Draf' })
+  await expect(draft.getByRole('button', { name: 'Simpan sebagai v2' })).toBeDisabled()
+  await side.getByRole('button', { name: 'Pilih kolom: Urutkan menurut' }).click()
+  await page.getByRole('checkbox', { name: /Qty/ }).check()
+  await page.keyboard.press('Escape')
+  const name = side.getByRole('textbox', { name: 'Nama tabel' })
+  await name.fill('terurut')
+  await name.press('Enter')
+  await expect(node(page, 'step:terurut')).toBeVisible()
+  await draft.getByRole('button', { name: 'Simpan sebagai v2' }).click()
+  await expect(page.getByText('spec v2')).toBeVisible()
+  const spec = JSON.parse((await (await request.get(`http://127.0.0.1:8765/api/jobs/${id}/spec`)).json()).text)
+  expect(spec.steps.map((x: { id: string; inputs: string[] }) => [x.id, x.inputs])).toEqual([['big', ['sales']], ['terurut', ['big']]])
+  expect(spec.outputs.big_out.input).toBe('terurut')
+})
+
+test('a column that does not exist is said in words, and nothing can be saved', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id)
+  await goJob(page, id)
+  await node(page, 'step:big').click()
+  const side = page.getByRole('complementary', { name: 'Panel samping' })
+  await side.getByRole('button', { name: 'Tulis rumus' }).click()
+  await side.getByLabel('Simpan baris kalau').fill('"Nope" > 1')
+  await expect(side.getByRole('status')).toContainText('Nope')
+  const draft = page.getByRole('region', { name: 'Draf' })
+  await expect(draft.getByRole('button', { name: 'Simpan sebagai v2' })).toBeDisabled()
+  await draft.getByRole('button', { name: 'Buang' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Buang draf' }).click()
+  await expect(draft).toHaveCount(0)
   expect((await getJob(request, id)).spec_version).toBe(1)
 })
 
@@ -96,7 +125,7 @@ test('Run is blocked while a gate blocks and runs with R after approval', async 
   await expect(page.getByRole('button', { name: /Jalankan v1/ })).toBeEnabled()
   await page.keyboard.press('r')
   await expect.poll(async () => (await getJob(request, id)).runs.length, { timeout: 15_000 }).toBe(1)
-  await expect(page.getByText('Eksekusi terakhir v1: Berhasil')).toBeVisible({ timeout: 10_000 })
+  await expectRun(page, 'v1', 'Berhasil')
 })
 
 test('JSON editor formats, reports validation errors and saves a new version', async ({ page, request }, info) => {

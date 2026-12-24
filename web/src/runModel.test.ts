@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NodeStat, Notice, RunReport, RunSummary } from './api'
 import { compareRuns, issueNodeId,
-  buildSuggestionPatch, describeNotice, lostByNode, noticeNodeId, normalizeNotices, readCoverage, reportLevel,
+  buildSuggestionPatch, checkFinding, describeNotice, lostByNode, noticeNodeId, normalizeNotices, readCoverage, reportLevel,
   runLevel, suggestionLabel, summaryLevel,
 } from './runModel'
 
@@ -149,4 +149,16 @@ describe('issueNodeId and compareRuns', () => {
     expect(d.resolved).toEqual(['x'])
     expect(d.sameSpec).toBeNull()
   })
+})
+
+describe('checkFinding', () => {
+  it.each([
+    ["35 row(s) of 'Qty' outside min 1, max 15; lowest 20, highest 20", 'Nilai di luar batas: 20'],
+    ["3 row(s) of 'Qty' outside min 1; lowest -5, highest 0", 'Nilai di luar batas: -5 sampai 0'],
+    ['2 row(s) with NULL (Unit, Item)', 'Yang kosong: Unit, Item'],
+    ["4 row(s) of 'Unit' not among the accepted values; seen: Bali, Papua", 'Nilai lain yang ditemukan: Bali, Papua'],
+    ['table has 1200 row(s), expected at least 5000: short by 3800', 'Tabelnya berisi 1.200 baris'],
+    ["6 duplicate row(s) in 'terjual' (3 group(s) of them)", '6 baris ganda dalam 3 kelompok'],
+    ['something new', 'something new'],
+  ])('%s', (message, words) => expect(checkFinding(message)).toBe(words))
 })

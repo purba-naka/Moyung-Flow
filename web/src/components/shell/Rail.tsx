@@ -1,5 +1,5 @@
 import {
-  BookOpen, FileOutput, FileSearch, FolderSync, History, Moon, PanelLeftClose, PanelLeftOpen, Settings, ShieldCheck, Sun, Table2, Workflow, type LucideIcon,
+  BookOpen, FileOutput, FileSearch, FolderSync, Moon, PanelLeftClose, PanelLeftOpen, Settings, Sun, Table2, Workflow, type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { Tip } from '@/components/tip'
@@ -8,15 +8,15 @@ import { useStoredFlag } from '../../lib'
 import { TABS, TAB_GROUPS, type Tab } from '../../route'
 import { useTheme } from '../../theme'
 
-const TAB_ICON: Record<Tab, LucideIcon> = {
-  flow: Workflow, discovery: FileSearch, runs: History, approvals: ShieldCheck,
+const TAB_ICON: Partial<Record<Tab, LucideIcon>> = {
+  flow: Workflow, discovery: FileSearch,
   knowledge: BookOpen, automation: FolderSync, load: FileOutput,
 }
 const LABEL = Object.fromEntries(TABS) as Record<Tab, string>
 /** Below this window width the rail starts collapsed, until the user chooses. */
 const ROOMY = 1100
 
-function PendingCount({ n, className }: { n: number; className?: string }) {
+export function PendingCount({ n, className }: { n: number; className?: string }) {
   return <span className={cn('grid h-5 min-w-5 place-items-center rounded-full bg-warning px-1.5 text-caption leading-none font-semibold text-surface tabular-nums', className)} aria-hidden>{n}</span>
 }
 
@@ -65,9 +65,9 @@ export function Rail({ job, tab, settings, pending = 0, user }: { job?: string; 
               <div key={group} role="group" aria-label={group} className={cn('flex flex-col', !open && 'pt-1 first:pt-0')}>
                 {open && <span className="px-3 pb-1 text-caption text-t3" aria-hidden>{group}</span>}
                 {tabs.map((t) => {
-                  const waiting = t === 'approvals' && pending > 0
+                  const waiting = t === 'flow' && pending > 0
                   return (
-                    <RailItem key={t} open={open} label={LABEL[t]} icon={TAB_ICON[t]}
+                    <RailItem key={t} open={open} label={LABEL[t]} icon={TAB_ICON[t]!}
                       to={{ href: `#/${encodeURIComponent(job)}/${t}`, current: t === tab, describedBy: waiting ? 'nav-pending' : undefined }}>
                       {waiting && <PendingCount n={pending} className={open ? '' : 'absolute top-0 right-0'} />}
                     </RailItem>
@@ -116,7 +116,7 @@ export function PageRow({ job, tab, pending }: { job: string; tab?: Tab; pending
   return (
     <nav ref={ref} onScroll={mark} aria-label="Halaman proyek" className="nav-scroll scrollbar-none flex h-[2.8125rem] flex-none items-stretch overflow-x-auto bg-sidebar px-1">
       {TABS.map(([t, label]) => {
-        const waiting = t === 'approvals' && pending > 0
+        const waiting = t === 'flow' && pending > 0
         return (
           <a key={t} href={`#/${encodeURIComponent(job)}/${t}`} aria-current={t === tab ? 'page' : undefined} aria-describedby={waiting ? 'nav-pending' : undefined}
             className="relative isolate flex min-w-11 flex-none scroll-mx-8 items-center justify-center gap-1.5 px-2.5 text-body whitespace-nowrap text-t2 no-underline hover:no-underline aria-[current=page]:font-bold aria-[current=page]:text-t1 aria-[current=page]:before:absolute aria-[current=page]:before:inset-x-0.5 aria-[current=page]:before:inset-y-1 aria-[current=page]:before:-z-10 aria-[current=page]:before:rounded-control aria-[current=page]:before:bg-surface aria-[current=page]:before:shadow-[var(--shadow-card)]">

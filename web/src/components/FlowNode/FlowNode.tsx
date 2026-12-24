@@ -66,7 +66,7 @@ function Sheet({ data, status, detailed }: PartProps) {
           ))}
           <div className="nfoot">
             {data.rows != null && <span className="nrows">{fmtNum(data.rows)} {TXT.rowsUnit}</span>}
-            {word ? <span className={`nstate s-${status}`}>{word}</span> : cols != null && <span>{cols} kolom</span>}
+            {word ? <span className={cn('nstate', data.own ? 's-own' : `s-${status}`)}>{word}</span> : cols != null && <span>{cols} kolom</span>}
           </div>
           {data.category === 'source' && <div className="ntab" title={whatOf(data)}><span>{whatOf(data) ?? data.subkind}</span></div>}
         </div>
@@ -98,7 +98,7 @@ function Tag({ data, status, detailed }: PartProps) {
           {what && <div className="tag-what" title={what}>{what}</div>}
           <div className="nfoot">
             {data.rows != null && <span className="nrows">{fmtNum(data.rows)} {TXT.rowsUnit}</span>}
-            {word && <span className={`nstate s-${status}`}>{word}</span>}
+            {word && <span className={cn('nstate', data.own ? 's-own' : `s-${status}`)}>{word}</span>}
           </div>
         </div>
       )}
@@ -127,7 +127,7 @@ function FlowNodeImpl({ id, data, selected }: FlowNodeProps) {
 
   return (
     <div
-      className={cn('fnode', shape, density, `st-${status}`, selected && 'sel', data.loose && 'loose', dim && !selected && 'st-dim', rel && `r-${rel}`)}
+      className={cn('fnode', shape, density, `st-${status}`, selected && 'sel', data.loose && 'loose', data.own && 'own', dim && !selected && 'st-dim', rel && `r-${rel}`)}
       style={size && { width: size.w, height: size.h }}
       data-category={category}
       role="group"

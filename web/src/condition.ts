@@ -12,8 +12,8 @@ const TEXT: Op[] = ['=', '<>', 'has', 'in', 'filled', 'empty']
 const AMOUNT: Op[] = ['=', '<>', '>', '>=', '<', '<=', 'in', 'filled', 'empty']
 export const opsFor = (type = ''): Op[] => (['123', 'tgl'].includes(typeMark(type)) ? AMOUNT : typeMark(type) === 'y/t' ? ['=', 'filled', 'empty'] : TEXT)
 export const OP_LABEL: Record<Op, string> = {
-  '=': 'sama dengan', '<>': 'bukan', '>': 'lebih dari', '>=': 'minimal', '<': 'kurang dari', '<=': 'maksimal',
-  has: 'memuat', in: 'salah satu dari', empty: 'kosong', filled: 'tidak kosong',
+  '=': 'adalah', '<>': 'bukan', '>': 'lebih dari', '>=': 'minimal', '<': 'kurang dari', '<=': 'maksimal',
+  has: 'memuat', in: 'salah satu', empty: 'kosong', filled: 'tidak kosong',
 }
 export const needsValue = (op: Op) => op !== 'empty' && op !== 'filled'
 

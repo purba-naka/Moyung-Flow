@@ -9,6 +9,8 @@ import type { Preview } from './DataDock'
 import { useDraft, useDraftCheck } from './useDraft'
 
 export type Loaded = { graph: FlowGraph; report: RunReport | null; version: number; spec: SpecShape }
+/** A saved version nobody approved yet, against the one that was. */
+export type Review = { marks: DraftMarks; words: Map<string, string> }
 export type NodeProblem = { text: string; detail?: string }
 
 const NO_MARKS: DraftMarks = { changed: new Map(), tables: new Set() }
@@ -17,15 +19,16 @@ const VERB = { added: 'Baru', changed: 'Diubah', removed: 'Dihapus', same: '' }
 const MAX_NOTE = 480
 
 /** Everything the canvas shows while there is a draft: its graph, what changed, what is missing, and rows to look at. */
-export function useDraftCanvas(jobId: string, loaded: Loaded | undefined, wantColumns: boolean) {
+export function useDraftCanvas(jobId: string, loaded: Loaded | undefined, wantColumns: boolean, waiting?: Review) {
   const draft = useDraft(jobId, loaded)
   const { spec } = draft
   const drafting = draft.active || draft.settling
-  const check = useDraftCheck(jobId, spec, drafting || wantColumns)
+  const review = drafting ? undefined : waiting
+  const check = useDraftCheck(jobId, spec, drafting || wantColumns || !!review)
   const columns = useMemo(() => check.data?.columns ?? {}, [check.data])
 
   const graph = useMemo(() => (drafting && spec ? specGraph(spec) : loaded?.graph), [drafting, spec, loaded?.graph])
-  const marks = useMemo(() => (drafting && spec && loaded ? compareDraft(loaded.spec, spec) : NO_MARKS), [drafting, spec, loaded])
+  const marks = useMemo(() => (drafting && spec && loaded ? compareDraft(loaded.spec, spec) : review?.marks ?? NO_MARKS), [drafting, spec, loaded, review])
   const recipe = useMemo(() => (spec ? recipes(spec) : new Map<string, string>()), [spec])
 
   const problems = useMemo(() => {
@@ -50,11 +53,11 @@ export function useDraftCanvas(jobId: string, loaded: Loaded | undefined, wantCo
   }, [])
   const lastRun = loaded?.report ?? null
   const report = useMemo(() => {
-    if (!drafting) return lastRun
+    if (!drafting && !review) return lastRun
     return draftReport(lastRun, marks, [...marks.tables].flatMap((t) => { const n = stats[recipe.get(t) ?? '']; return n ? [{ ...n, id: t }] : [] }))
-  }, [drafting, lastRun, marks, stats, recipe])
+  }, [drafting, review, lastRun, marks, stats, recipe])
 
-  const look = useMemo<DraftLook | undefined>(() => (drafting ? { marks, problems, columns } : undefined), [drafting, marks, problems, columns])
+  const look = useMemo<DraftLook | undefined>(() => (drafting || review ? { marks, problems, columns, words: review?.words } : undefined), [drafting, review, marks, problems, columns])
   const preview = useMemo<Preview>(() => {
     const ran = new Set(lastRun?.nodes.map((n) => n.id))
     return {

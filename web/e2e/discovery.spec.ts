@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { SALES_CSV, collectErrors, createJob, getJob, goJob, jobId, runAndWait, upload } from './helpers'
+import { SALES_CSV, collectErrors, createJob, dock, getJob, goJob, jobId, runAndWait, upload } from './helpers'
 
 async function uploadViaUi(page: Page, name: string, content: Buffer | string, role: string) {
   await page.getByRole('button', { name: 'Unggah' }).first().click()
@@ -88,8 +88,8 @@ test('a misread csv is pointed out, fixed as a new version, approved and run', a
   await page.getByRole('link', { name: 'Tinjau dan setujui' }).click()
   await expect(page.getByRole('list', { name: 'Perubahan' })).toContainText('Membuang baris judul, catatan, dan baris kosong')
   await expect(page.getByRole('list', { name: 'Perubahan' })).toContainText('Membaca angka dalam kurung di Jan sebagai minus')
-  await page.getByRole('button', { name: 'Setujui v1', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Tidak ada yang menunggu' })).toBeVisible()
+  await page.getByRole('button', { name: 'Setujui saja' }).click()
+  await expect(dock(page).getByRole('tab', { name: /^Persetujuan/ })).toHaveCount(0)
   const { job } = await runAndWait(request, id)
   expect(job.runs.at(-1).status).toBe('ok')
   expect(job.runs.at(-1).rows).toEqual({ rkap_rapi: 2 })

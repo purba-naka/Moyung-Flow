@@ -116,24 +116,28 @@ CSS only.
 ## 5. Layout
 
 ```
-Rail (144)   | Top line (44)  project · spec version · last run            page actions
+Rail         | Top line       project · spec version · last run            page actions
 Data         +--------------------------------------------------------------------------
-Susun        | [left panel]   workspace                                    [right panel]
-Jalankan     |                                                             Alur only
-Kirim        | Alur: data panel under the canvas
+Susun dan    | workspace                                                   [right panel]
+  jalankan   |
+Kirim        | Alur: the panel under the canvas (Data | Eksekusi | Persetujuan)
 ```
 
-* **Rail** (`components/shell/Rail.tsx`): the seven project pages as words, grouped by stage of work,
+* **Rail** (`components/shell/Rail.tsx`): the five project pages as words, grouped by stage of work,
   184px wide with 36px lines of 15px text (all scaled as in section 3).
   Collapses to icons, starts collapsed under 1100px, and remembers the choice.
 * **Top line** (`TopLine.tsx`): part of the layout, never floating. A page puts its actions there with
-  `<TopActions>` (`shell/slot.ts`). Eksekusi leaves the last-run text out, since the page opens with it.
-* **Two kinds of page.** A page to read or decide on (Proyek, Persetujuan, Pengetahuan, Otomasi, Pengaturan)
-  scrolls as a whole, with a second column on the right from 1200px of page width, so no monitor shows an empty
-  strip. A page to look through (Alur, Eksplorasi, Hasil) fills the window and its table or canvas scrolls.
-* **Side panels** (`SideBar`): Eksekusi has its history on the left, resizable (drag, arrow keys, double-click
-  resets) and collapsible; width and state are remembered. Alur, Eksplorasi and Hasil use a *controlled* panel
-  on the right that exists only while something is selected.
+  `<TopActions>` (`shell/slot.ts`).
+* **Two kinds of page.** A page to read (Proyek, Pengetahuan, Otomasi, Pengaturan) scrolls as a whole, with a
+  second column on the right from 1200px of page width, so no monitor shows an empty strip. A page to look
+  through (Alur, Eksplorasi, Hasil) fills the window and its table or canvas scrolls.
+* **Runs and decisions are not pages.** They are tabs of the panel under the canvas, next to the pipeline they
+  are about. The addresses `#/<job>/runs` and `/approvals` still work and open that tab (`DOCK_TABS`, `pageOf`
+  in `route.ts`).
+* **Side panels** (`SideBar`): on the right, only while something is selected. Resizable (drag, arrow keys,
+  double-click resets); the width is remembered.
+* **Low panels.** `.dock` (under the canvas) and `.side` (right) in `index.css` lower the controls and rows and
+  set 13px text from 48rem of window width. On phones both keep the normal sizes and 44px targets.
 * Below 768px the rail becomes a scrollable row of pages and panels become drawers.
 
 ## 6. Components (where they live)
@@ -141,12 +145,15 @@ Kirim        | Alur: data panel under the canvas
 | Area | Components |
 |---|---|
 | Primitives (`components/ui`) | Button (`default` ink, `outline`, `secondary`, `ghost`, `link`, `destructive`, `blocked`), Badge, Input, Textarea, Checkbox, Tabs, Dialog, AlertDialog, Popover, Tooltip, Command, Kbd, Table |
-| Shared blocks | `ui.tsx`: Field, NativeSelect, Callout, Empty, ErrorBox, Loading, Status, MetaLine, PanelHeader, Toaster. On their own, to stay out of the main bundle: `TabRow`, `PageHeader` |
+| Shared blocks | `ui.tsx`: Field, NativeSelect, Callout, Empty, ErrorBox, Loading, Status, MetaLine, PanelHeader, Toaster. On its own, to stay out of the main bundle: `TabRow` |
 | Shell (`components/shell`) | Rail, PageRow (phones), TopLine, ProjectSwitcher, TopActions |
-| Alur | `FlowNode/`, `FlowEdge`, `flow/DataDock`, `flow/CanvasBar`, `flow/NodeSearch`, `flow/StepList`, `flow/EmptyPipeline`, `flow/useCanvasGraph`, `flow/fitView`, `inspector/Inspector`, `flow/JsonEditor` |
-| Eksekusi | `runs/RunLedger` (model: `runLedger.ts`), `runs/NoticePanel`, `runs/RunLog`, comparison in `pages/Runs.tsx` |
+| Alur, canvas | `FlowNode/`, `FlowEdge`, `flow/CanvasBar`, `flow/NodeSearch`, `flow/StepList`, `flow/EmptyPipeline`, `flow/fitView`, `flow/JsonEditor` |
+| Alur, draft | `draft.ts` (pure edits of the spec), `flow/useDraft` (undo, redo, kept in the browser), `flow/useDraftCanvas`, `flow/DraftRows`, server: `drafts.py` |
+| Alur, right panel | `inspector/Inspector`, `flow/NameTitle`, `flow/StepEditor` (fields per operation: `stepFields.ts`, controls: `fields.tsx`), `flow/Prop`, `condition.ts` |
+| Alur, panel under the canvas | `flow/DataDock`, `flow/DockBar`, `flow/DockList`, `flow/DockGrid` |
+| Eksekusi (tab) | `flow/RunsTab`, `flow/RunLines` (model: `runLedger.ts`), `runs/runParts`, `runs/RunLog` |
 | Proyek | `pages/Projects.tsx` |
-| Persetujuan | `pages/Approvals.tsx`, `approvals/DecisionCard`, `approvals/reviews`, `approvals/SpecEvidence`, `approvals/ResultRows`, `approvals/ChangeFlow` (model: `specChanges.ts`, wording: `plainSpec.ts`) |
+| Persetujuan (tab) | `flow/ApprovalsTab`, `approvals/Decision`, `approvals/reviews`, `approvals/SpecEvidence`, `approvals/ResultRows` (model: `specChanges.ts`, wording: `plainSpec.ts`) |
 | Eksplorasi | `pages/Discovery.tsx`, `explore/TableExplorer` (shared with Hasil), `explore/SourceGrid`, `explore/ColumnShape`, `explore/ColumnPanel`, `explore/RepairNotice`, `explore/FileDetails` (model: `columnFacts.ts`) |
 | Pengetahuan | `pages/Knowledge.tsx`, `knowledge/Rows`, `knowledge/Questions` |
 | Hasil | `pages/Load.tsx`, `load/OutputCards`, `load/OutputRows`, `load/Held`, `load/Numbers`, `load/SendPanel`, `load/TargetForm`, `load/MlPanel` (models: `sendModel.ts`, `mlColumns.ts`) |
@@ -168,7 +175,7 @@ A sentence none of them knows is shown as it came, never hidden or guessed at.
 | Focus | 2px blue ring, never removed |
 | Current / selected | a sheet in the rail, a tinted rounded row in lists and tabs, blue outline on the canvas |
 | Disabled | 45% opacity, `cursor-not-allowed` |
-| Blocked | `variant="blocked"`: amber outline and lock; the click leads to Persetujuan |
+| Blocked | `variant="blocked"`: amber outline and lock; the click opens the Persetujuan tab |
 | Loading | `role=status`, stable dimensions; refreshes keep old content |
 | Empty | what the section is, why it is empty, one next action |
 | Error | `ErrorBox` with message and "Coba lagi" |
@@ -197,23 +204,41 @@ Status words: **Berhasil**, **Berhasil sebagian**, **Gagal**, **Dilewati**, **Me
   semua" shows everything. Zoomed out, a node is never an empty box: below 80% names grow and all else
   stays; below 45% (55% in light mode) the columns give way to a large name and row count.
 * The user's view is left alone, apart from the smallest pan that keeps the selected node visible.
+* A version that waits for approval is marked on the canvas itself: new and changed nodes say so, against the
+  version approved last. There is no second, smaller drawing of the same change.
 
-**Data panel.** Follows the selection: rows, columns, statistics. Rows of sources and steps are
-recomputed from the last run (`GET /api/jobs/{id}/tables/{name}/sample`) and labelled so; the server
-refuses when a source file changed or the row count does not match. With nothing selected it shows the
-last run, problems first.
+**Editing is a draft.** Every change on the canvas or in the right panel is local until it is saved as a new
+version. It can be undone, survives a reload, and shows rows computed for looking ("Pratinjau, belum
+dijalankan"). When someone else saved a version meanwhile, saving is refused, never overwritten.
+
+**The right panel** says what a node is and lets it be changed, in as few lines as that takes.
+
+* The name is the heading and is edited in place. Under it one line: the operation and its rows.
+* A label of one to three words stands beside its control (`flow/Prop`), above it when the control is made of
+  parts. The explanation waits behind an icon; on phones, which have no hover, it is plain text.
+* A node without a form (source, check, load) says what it does in a sentence, not in JSON.
+* An operation this app has no form for falls back to its raw settings.
+
+**The panel under the canvas** has up to three tabs on one line, and that line stays when it is closed.
+
+* **Data** follows the selection: rows, columns, statistics. Rows of sources and steps are recomputed from the
+  last run (`GET /api/jobs/{id}/tables/{name}/sample`) and labelled so; the server refuses when a source file
+  changed or the row count does not match.
+* **Eksekusi** and **Persetujuan** (sections 9 and 11). Persetujuan is there only while something waits.
+* A tab puts its summary on the tab line (`DockBar`), so the first row under it is already content.
+* A click on the canvas shows the data of that node; a click on a name in the panel points at the node and stays
+  on the tab.
 
 ## 9. The ledger (Eksekusi)
 
-A run is an account of rows: read, processed, written. Each line says what was done to a table, how many
-rows came out and what changed, with a bar on one shared scale: solid for kept, hatched for dropped,
-outlined for added. A failed run lists the step it stopped at and what never ran. Older runs use the same
-ledger from what the history kept. Columns drop by the width of the table's container, not the window.
+A run is an account of rows: read, processed, written. The list on the left picks the run. Each line says what
+was done to a table, how many rows came out and what changed, with a bar on one shared scale: solid for kept,
+hatched for dropped, outlined for added. A failed run lists the step it stopped at and what never ran. Older runs use the same ledger from what the history kept, and say what differs from the latest run.
 
-**Quiet by default.** The page opens on what someone needs to decide: the outcome, one line of facts, the
-ledger. What went wrong is always written out; what went right is a mark (a passed check, a good run in the
-history). **Rincian** adds the rest and is remembered: rows in, time, totals, passed checks with their
-rule, hashes, the raw log.
+**Quiet by default.** The tab opens on what someone needs to decide: the outcome and one line of facts on the tab
+line, then the ledger. What went wrong is always written out, with its fix when there is one; what went right is
+a mark. **Rincian** adds the rest and is remembered: rows in, time, passed checks with their rule, hashes, the
+raw log.
 
 * No fact is written twice. Rows in equal the line above, so they are a detail.
 * Number and word together ("2 output ditulis"), no label column; "1 dari 2" only when they differ.
@@ -233,34 +258,31 @@ project with a link to the page where it is dealt with. There are no metric tile
 
 ## 11. The decisions (Persetujuan)
 
-Nobody can approve what they cannot see, so evidence comes before the button. Decisions are listed in
-working order: what holds the run, questions, the run, the load. **One is open at a time** (`DecisionCard`),
-the first unless another is picked; the rest are a title and one line. Answering opens the next and moves the
-focus there, so there is one main button on the screen.
+Nobody can approve what they cannot see, so the evidence is on the screen with the button, and the canvas above
+marks what is new. Decisions are listed in working order: what holds the run, questions, the run, the load.
+**One is shown at a time**, the first unless another is picked. Answering brings up the next and moves the focus
+there, so there is one main button on the screen.
 
-* A title asks for something ("Setujui dataset v3?"). Folded, the line under it says what it is about ("2
-  langkah dan 1 output baru"); open, the evidence says that, and the line says what waits for the answer.
+* A title asks for something ("Setujui pipeline v3?"), one line beside it says what it is about, and the answers
+  stand on the same row. That row stays in place while the evidence scrolls.
+* **Setujui dan jalankan** is the main answer only when this decision is the last thing that holds the run;
+  **Setujui saja** stands beside it. Otherwise approving never starts anything.
 * Each change is a sentence anyone can read (`plainSpec.ts`). A changed setting also shows its old value.
   **Rincian** adds the name and the rule exactly as written in the spec, with every setting; no change may be
   hidden.
   A new step type needs a sentence there; until then it falls back to its technical name.
-* The small flow draws the changed parts and their direct neighbours. It has the names and the list has the
-  sentences, so neither repeats the other.
+* A changed part is a link to its node on the canvas.
 * **Lihat hasilnya** computes a few rows of what the waiting version makes (`drafts.py`, a temporary folder),
   only when asked. Seeing the result says more than any description of it.
-* One bar under the evidence: ways to look closer on the left, answers on the right.
+* Ways to look closer stand under the evidence, away from the answers.
 * What an approver needs in the first seconds: what is asked, what changed since the last yes, what waits for
   it, what happens after. Everything else is one click away (UX Signal Studio, "Design for the approver who has
   four seconds"; agentconsent.dev, "Action preview"; NN/g heuristic 8).
-* **Minta perbaikan** is the other answer: the note goes to the Co-pilot on Alur as a draft the person sends.
+* **Minta perbaikan** is the other answer: the note goes to the Co-pilot as a draft the person sends.
   It approves nothing and is not recorded, because the server can only record approvals.
 * Say a thing once. Risk is mentioned only when high; its effects are in the confirmation.
 * Two gates on the same version show the changes once; the second refers to the first.
-* From 1200px of page width (laptops too), past decisions move to a column on the right; when a decision
-  itself has 1400px for its evidence, the flow sits beside the changes. Text lines never stretch to fill a
-  wide monitor.
-* **Sudah disetujui** lists the latest approval of each kind, which is all the server keeps. Without any, it is
-  not there.
+* Who approved the version before is under **Rincian**; there is no list of past approvals.
 
 ## 12. The file (Eksplorasi)
 
@@ -343,6 +365,7 @@ First whether the folder is really being watched, then every file that was found
 | `V` | Validasi | Alur |
 | `R` | Jalankan (only without blockers) | Alur |
 | `F`, `+`, `-` | show everything, zoom in, zoom out | Alur |
+| Ctrl/Cmd+Z, Ctrl/Cmd+Y, Delete | undo and redo in the draft, remove the selected step | Alur |
 | Arrow keys, Enter, Esc | lists, search results, data grid cells | contextual |
 
 Single-key shortcuts never fire while typing, with modifiers, or inside dialogs (`useKey`). Dirty forms

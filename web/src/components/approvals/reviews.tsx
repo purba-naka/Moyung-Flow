@@ -2,7 +2,7 @@ import { ListPlus, Table2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { api, type Gate, type Pending } from '@/api'
 import { fmtNum, fmtTime, riskOf, toast, useAction, useAsync, useRun } from '@/lib'
-import { go, runBlockers, type JobCtx } from '@/route'
+import { runBlockers, type JobCtx } from '@/route'
 import { confirm } from '@/confirm'
 import { stageFixRequest } from '@/fixRequest'
 import { driftLines } from '@/drift'
@@ -14,30 +14,30 @@ import { versionOf } from '@/specChanges'
 import { ErrorBox } from '@/ui'
 import { RunStatusBadge } from '@/components/runs/RunStatus'
 import { Button } from '@/components/ui/button'
-import { DecisionCard } from './DecisionCard'
+import { Decision } from './Decision'
 import { Evidence } from './parts'
 import { resultTables } from './ResultRows'
 import { SpecEvidence, loadSpec, useSpecChanges } from './SpecEvidence'
-import { EFFECT, RISK, SUBJECT, TASK, TITLE, WAITS } from './model'
+import { EFFECT, isAboutSpec, isOnlySpecGate, RISK, subjectOf, TASK, TITLE } from './model'
 
 const link = (job: string, tab: string) => `#/${encodeURIComponent(job)}/${tab}`
 
-/** Which card is open, and how closely someone wants to look, is up to the page. */
-export type Fold = { open: boolean; onOpenChange: (open: boolean) => void; foldable: boolean }
+/** How closely someone wants to look is up to the panel, which remembers it. */
 export type Detail = { detail: boolean; onDetail: (on: boolean) => void }
 
 const Tool = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) =>
   <Button variant="ghost" size="md" className="text-t2 aria-pressed:bg-accent aria-pressed:text-t1" aria-pressed={on} onClick={onClick}>{children}</Button>
 
-/** A gate that is answered by looking at what is in the spec version. */
-export const isAboutSpec = (g: Gate) => versionOf(g.ref) != null && !g.drift && !g.excluded && g.checkpoint !== 'before_load' && g.checkpoint !== 'after_run'
-
+/** In the panel on Alur: a change shows its node on the canvas, and the co-pilot is right there. */
+export type Pane = { onOpen: (nodeId: string) => void; onFix: () => void }
 /** `sameAs` names an earlier decision on the page that already shows the same spec changes. */
-export function GateReview({ job, reload, gate, sameAs, detail, onDetail, ...fold }: JobCtx & Fold & Detail & { gate: Gate; sameAs?: string }) {
+export function GateReview({ job, gates, reload, gate, sameAs, detail, onDetail, onPane }: JobCtx & Detail & { gate: Gate; sameAs?: string; onPane: Pane }) {
   const cp = gate.checkpoint
   const ref = gate.ref ?? ''
+  const alone = isOnlySpecGate(gate, gates)
   const title = TITLE[cp] ?? cp
   const [busy, act] = useAction()
+  const [starting, run] = useRun(job, reload, '')
   const to = versionOf(gate.ref)
   const was = versionOf(gate.approval?.ref)
   const about = isAboutSpec(gate) && !sameAs
@@ -45,7 +45,9 @@ export function GateReview({ job, reload, gate, sameAs, detail, onDetail, ...fol
   const [rows, setRows] = useState(false)
   // A drift is approved by a hash of the difference; that is for the server, not for people.
   const yes = gate.drift ? 'Terima perubahan' : `Setujui ${ref}`.trim()
-  const approve = async () => {
+  /** Nothing else holds the run: approving and running are one answer. */
+  const last = isAboutSpec(gate) && gate.blocks === 'run' && runBlockers(gates).length === 1 && !job.pending.length && !job.running
+  const approve = async (thenRun = false) => {
     if (riskOf(cp) === 'tinggi' && !(await confirm({
       title: gate.drift ? 'Terima perubahan struktur sumber ini?' : `Setujui ${title.toLowerCase()} untuk ${gate.ref}?`,
       description: 'Risiko tinggi. Pastikan perubahan di halaman ini sudah Anda periksa.',
@@ -53,11 +55,12 @@ export function GateReview({ job, reload, gate, sameAs, detail, onDetail, ...fol
       confirmLabel: yes,
       tone: 'warning',
     }))) return
-    act(async () => {
+    const done = await act(async () => {
       await api.approve(job.id, cp, ref)
-      toast(gate.blocks === 'run' ? `${title} disetujui. Eksekusi dimulai dari Alur, tidak otomatis.` : `${title} disetujui. SQL-nya dibuat di Hasil.`)
+      if (!thenRun) toast(gate.blocks === 'run' ? `${title} disetujui. Eksekusi dimulai dari Alur, tidak otomatis.` : `${title} disetujui. SQL-nya dibuat di Hasil.`)
       reload()
     })
+    if (done && thenRun) await run()
   }
   const columns = gate.excluded ? Object.values(gate.excluded).reduce((n, c) => n + Object.keys(c).length, 0) : 0
   const summary = sameAs ? `Perubahannya sama dengan “${sameAs}”`
@@ -69,18 +72,17 @@ export function GateReview({ job, reload, gate, sameAs, detail, onDetail, ...fol
     : gateReason(gate.reason)
   // A reason this app has no words for is shown as it came.
   const odd = gateReason(gate.reason) === gate.reason && gate.reason !== summary ? gate.reason : ''
-  const what = about ? (was != null ? `Perubahan sejak v${was}` : `Isi v${to}`) : cp === 'before_load' ? '' : summary
+  const what = about ? (was != null ? `Perubahan sejak v${was}` : 'Versi pertama') : cp === 'before_load' ? '' : summary
   const sources = Object.entries(gate.drift ?? {})
   return (
-    <DecisionCard
-      {...fold}
-      title={TASK[cp]?.(ref).replace(' ?', '?') ?? cp}
-      summary={summary}
-      meta={[what, odd, WAITS[gate.blocks]].filter(Boolean).map((t) => String(t).replace(/\.$/, '')).join('. ') + '.'}
+    <Decision
+      title={(alone ? TASK.after_spec : TASK[cp])?.(ref).replace(' ?', '?') ?? cp}
+      about={[what || summary, odd].filter(Boolean).map((t) => String(t).replace(/\.$/, '')).join('. ') + '.'}
       risk={RISK[cp]}
-      busy={busy}
-      primary={{ label: yes, onClick: () => void approve() }}
-      onRequestFix={(note) => { stageFixRequest(job.id, gate.ref, note); go(job.id, 'flow') }}
+      busy={busy || starting}
+      primary={last ? { label: `Setujui dan jalankan ${ref}`, onClick: () => void approve(true) } : { label: yes, onClick: () => void approve() }}
+      secondary={last ? { label: 'Setujui saja', onClick: () => void approve() } : undefined}
+      onRequestFix={(note) => { stageFixRequest(job.id, gate.ref, note); onPane.onFix() }}
       tools={(about || gate.drift) && <>
         {about && resultTables(changes.data ?? []).length > 0 && <Tool on={rows} onClick={() => setRows(!rows)}><Table2 />Lihat hasilnya</Tool>}
         <Tool on={detail} onClick={() => onDetail(!detail)}><ListPlus />Rincian</Tool>
@@ -106,9 +108,9 @@ export function GateReview({ job, reload, gate, sameAs, detail, onDetail, ...fol
           </table>
         </Evidence>
       )}
-      {about && <SpecEvidence job={job.id} from={was} to={to!} changes={changes} detail={detail} rows={rows} />}
-      {about && detail && gate.approval && was != null && <p className="m-0 px-4 pb-4 text-caption text-t3 sm:px-5">v{was} disetujui {gate.approval.by}, {fmtTime(gate.approval.at)}</p>}
-    </DecisionCard>
+      {about && <SpecEvidence job={job.id} from={was} to={to!} changes={changes} detail={detail} rows={rows} onOpen={onPane.onOpen} />}
+      {about && detail && gate.approval && was != null && <p className="m-0 px-4 pb-4 text-caption text-t3">v{was} disetujui {gate.approval.by}, {fmtTime(gate.approval.at)}</p>}
+    </Decision>
   )
 }
 
@@ -149,7 +151,7 @@ function LastRun({ job }: { job: JobCtx['job'] }) {
   )
 }
 
-export function QuestionReview({ job, reload, q, ...fold }: JobCtx & Fold & { q: Pending }) {
+export function QuestionReview({ job, reload, q }: JobCtx & { q: Pending }) {
   const [reply, setReply] = useState('')
   const [busy, act] = useAction()
   const send = (value: string) => {
@@ -157,8 +159,8 @@ export function QuestionReview({ job, reload, q, ...fold }: JobCtx & Fold & { q:
     act(async () => { await api.answer(job.id, q.id, value); toast('jawaban terkirim'); setReply(''); reload() })
   }
   return (
-    <DecisionCard {...fold} title={q.question} summary={`Pertanyaan agent${q.ref ? ` tentang ${q.ref}` : ''}`} meta={`Pertanyaan agent${q.ref ? ` tentang ${q.ref}` : ''}. Jawabannya disimpan di Pengetahuan.`}>
-      <div className="px-4 pb-4 sm:px-5">
+    <Decision title={q.question} about={`Pertanyaan agent${q.ref ? ` tentang ${q.ref}` : ''}. Jawabannya disimpan di Pengetahuan.`}>
+      <div className="px-4 pb-4">
         {q.kind === 'confirm' ? (
           <div className="flex gap-2">
             <Button size="md" disabled={busy} onClick={() => send('yes')}>Ya</Button>
@@ -182,19 +184,19 @@ export function QuestionReview({ job, reload, q, ...fold }: JobCtx & Fold & { q:
           </form>
         )}
       </div>
-    </DecisionCard>
+    </Decision>
   )
 }
 
 const from = (by?: string) => (by === 'watch' ? 'folder pantauan' : 'agent')
 
 /** All waiting run requests are one decision: one run answers them, and declining drops them together. */
-export function RunReview({ job, gates, reload, ...fold }: JobCtx & Fold) {
+export function RunReview({ job, gates, reload }: JobCtx) {
   const blockers = runBlockers(gates)
   const requests = job.run_requests
   const n = requests.length
   const [busy, act] = useAction()
-  const [runBusy, run] = useRun(job, reload, 'eksekusi dimulai')
+  const [runBusy, run] = useRun(job, reload, '')
   const decline = async () => {
     if (!(await confirm({
       title: n > 1 ? `Tolak semua ${n} permintaan eksekusi?` : 'Tolak permintaan eksekusi ini?',
@@ -205,10 +207,9 @@ export function RunReview({ job, gates, reload, ...fold }: JobCtx & Fold) {
     act(async () => { await api.declineRuns(job.id); toast('permintaan eksekusi ditolak'); reload() })
   }
   return (
-    <DecisionCard
-      {...fold}
+    <Decision
       title={`Jalankan v${job.spec_version}?`}
-      summary={blockers.length ? `Setujui dulu: ${words(blockers.map((g) => (SUBJECT[g.checkpoint] ?? g.checkpoint).toLowerCase()))}` : n > 1 ? `${n} permintaan eksekusi` : `Diminta ${from(requests[0]?.by)}`}
+      about={blockers.length ? `Setujui dulu: ${words(blockers.map((g) => subjectOf(g, gates).toLowerCase()))}` : n > 1 ? `${n} permintaan eksekusi` : `Diminta ${from(requests[0]?.by)}`}
       busy={busy || runBusy}
       primary={{ label: `Jalankan v${job.spec_version}`, onClick: run, disabled: blockers.length > 0 || job.running }}
       secondary={{ label: n > 1 ? `Tolak semua (${n})` : 'Tolak', onClick: () => void decline() }}
@@ -218,6 +219,6 @@ export function RunReview({ job, gates, reload, ...fold }: JobCtx & Fold) {
           {requests.map((r, i) => <li key={i} className="py-0.5 break-words text-t1">{requestReason(r.reason)}{(n > 1 || blockers.length > 0) && <span className="text-t3"> dari {from(r.by)}</span>}</li>)}
         </ul>
       </Evidence>
-    </DecisionCard>
+    </Decision>
   )
 }

@@ -71,6 +71,8 @@ export const TXT = {
   rowsUnit: 'baris',
   draftOwn: 'draf',
   draftBelow: 'ikut berubah',
+  reviewNew: 'baru',
+  reviewEdited: 'diubah',
   draftTodo: 'belum lengkap',
   sheet: 'lembar',
 }

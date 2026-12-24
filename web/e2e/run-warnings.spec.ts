@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { SIMPLE_SPEC, approveBlocking, createJob, goJob, jobId, runAndWait, saveSpec, upload } from './helpers'
+import { SIMPLE_SPEC, approveBlocking, createJob, goJob, jobId, runAndWait, runSummary, saveSpec, upload } from './helpers'
 
 const WITH_TOTAL = 'Item,Qty\npen,2\nink,3\nTotal,5\n'
 
-test('a run that finished but warns is yellow, and its fix button opens the node in Alur with the change ready', async ({ page, request }, info) => {
+test('a run that finished but warns is yellow, and its fix button opens the node with the change ready', async ({ page, request }, info) => {
   const id = jobId(info)
   await createJob(request, id)
   await upload(request, id, 'sales.csv', WITH_TOTAL, 'sales')
@@ -12,17 +12,12 @@ test('a run that finished but warns is yellow, and its fix button opens the node
   await runAndWait(request, id)
 
   await goJob(page, id, 'runs')
-  const head = page.getByRole('heading', { level: 1 })
-  await expect(head).toContainText('Berhasil · 1 peringatan')
-  await expect(head.locator('[data-level]')).toHaveAttribute('data-level', 'warn')
+  await expect(runSummary(page)).toContainText('Berhasil · 1 peringatan')
+  await expect(runSummary(page).locator('[data-level]')).toHaveAttribute('data-level', 'warn')
 
-  const warnings = page.getByRole('region', { name: 'Peringatan' })
+  const warnings = page.getByRole('list', { name: 'Perlu diperhatikan' })
+  await expect(warnings).toContainText('big_out: ')
   await expect(warnings).toContainText('baris total ikut masuk output')
-  await expect(warnings.getByText('big_out')).toBeVisible()
-  const kpiBox = page.getByText('baris dibaca', { exact: true })
-  const [w, k] = [await warnings.boundingBox(), await kpiBox.boundingBox()]
-  expect(w!.y).toBeLessThan(k!.y)
-
   await warnings.getByRole('button', { name: 'Tambah langkah drop_rows (drop_regex)' }).click()
   await expect(page).toHaveURL(new RegExp(`#/${id}/flow$`))
   const card = page.getByRole('region', { name: 'Saran dari peringatan' })

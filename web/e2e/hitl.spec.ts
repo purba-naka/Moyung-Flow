@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
-  API, SALES_EXTRA_CSV, SIMPLE_SPEC, approve, approveBlocking, gates, getJob, goJob, jobId, jobWithSpec, runAndWait, openDecision, saveSpec, upload, CHECKPOINT_TASK } from './helpers'
+  API, SALES_EXTRA_CSV, SIMPLE_SPEC, approve, approveBlocking, gates, getJob, goJob, jobId, jobWithSpec, node, runAndWait, openDecision, saveSpec, upload, CHECKPOINT_TASK, dock, expectRun } from './helpers'
 
 async function sendChat(page: Page, text: string) {
   await page.getByRole('button', { name: 'Co-pilot', exact: true }).click()
@@ -24,84 +24,74 @@ test('run is refused before approvals and the reason is shown', async ({ page, r
   await expect(page).toHaveURL(new RegExp(`#/${id}/approvals$`))
 })
 
-test('approvals list shows each blocking gate with its ref and approving unblocks the run', async ({ page, request }, info) => {
+test('each blocking gate is a decision in the panel, and "Setujui saja" unblocks the run without starting it', async ({ page, request }, info) => {
   const id = jobId(info)
   await jobWithSpec(request, id)
   await goJob(page, id, 'approvals')
   const blocking = (await gates(request, id)).filter((g) => g.blocking)
   expect(blocking.length).toBeGreaterThan(0)
-  await expect(page.getByRole('article')).toHaveCount(blocking.length)
-  for (const g of blocking) {
-    await expect(await openDecision(page, CHECKPOINT_TASK[g.checkpoint])).toContainText('Eksekusi menunggu keputusan ini.')
-  }
+  for (const g of blocking) await openDecision(page, CHECKPOINT_TASK[g.checkpoint])
   await expect(page.getByRole('region', { name: 'Isi v1' }).getByRole('list', { name: 'Perubahan' })).toContainText('big')
-  await page.getByRole('button', { name: 'Setujui v1' }).click()
-  await expect(page.getByRole('heading', { name: 'Tidak ada yang menunggu' })).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Sudah disetujui' })).toContainText('Dataset v1')
+  await page.getByRole('button', { name: 'Setujui saja' }).click()
+  // Nothing waits any more: the tab is gone and the panel goes on to the runs.
+  await expect(dock(page).getByRole('tab', { name: /^Persetujuan/ })).toHaveCount(0)
+  await expect(dock(page).getByText(/^Belum ada eksekusi/)).toBeVisible()
   expect((await gates(request, id)).filter((g) => g.blocking)).toHaveLength(0)
-  const { ran, job } = await runAndWait(request, id)
-  expect(ran).toBe(true)
-  expect(job.runs.at(-1).status).toBe('ok')
+  expect((await getJob(request, id)).runs).toHaveLength(0)
 })
 
-test('a new version shows what changed since the approved one, also on a phone', async ({ page, request }, info) => {
+test('"Setujui dan jalankan" approves and runs in one go, and shows the result', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id)
+  await goJob(page, id)
+  await page.getByRole('button', { name: 'Setujui dan jalankan v1' }).click()
+  await expectRun(page, 'v1', 'Berhasil')
+  await expect(page).toHaveURL(new RegExp(`#/${id}/runs$`))
+  const job = await getJob(request, id)
+  expect(job.runs).toHaveLength(1)
+  expect(job.approvals.after_propose_datasets.ref).toBe('v1')
+})
+
+const V2 = {
+  ...SIMPLE_SPEC, checks: {},
+  steps: [{ id: 'big', node: 'filter', inputs: ['sales'], config: { where: '"Qty" > 2' } }, { id: 'urut', node: 'sort', inputs: ['big'], config: { by: ['Qty'] } }],
+}
+
+test('a new version is marked on the canvas, says what changed since the approved one, and shows its rows', async ({ page, request }, info) => {
   const id = jobId(info)
   await jobWithSpec(request, id)
   await approveBlocking(request, id)
-  await saveSpec(request, id, {
-    ...SIMPLE_SPEC, checks: {},
-    steps: [{ id: 'big', node: 'filter', inputs: ['sales'], config: { where: '"Qty" > 2' } }, { id: 'urut', node: 'sort', inputs: ['big'], config: { by: ['Qty'] } }],
-  })
+  await runAndWait(request, id)
+  await saveSpec(request, id, V2)
+  await goJob(page, id)
+  await expect(node(page, 'step:big').getByRole('group')).toHaveAttribute('aria-label', /big, diubah/)
+  await expect(node(page, 'step:urut').getByRole('group')).toHaveAttribute('aria-label', /urut, baru/)
+  const changes = page.getByRole('region', { name: 'Yang berubah sejak v1' }).getByRole('list', { name: 'Perubahan' })
+  await expect(changes).toContainText('Qty > 1')
+  await expect(changes).toContainText('Qty > 2')
+  await expect(changes).toContainText('dihapus')
+  await changes.getByRole('button', { name: 'Mengurutkan menurut Qty' }).click()
+  await expect(node(page, 'step:urut').locator('.fnode')).toHaveClass(/sel/)
+  await page.getByRole('button', { name: 'Lihat hasilnya' }).click()
+  await expect(page.getByRole('table', { name: 'Contoh hasil urut' })).toContainText('pad')
+  await expect(page.getByText('1 baris, pratinjau saja')).toBeVisible()
+  // Looking at it ran nothing.
+  expect((await getJob(request, id)).runs).toHaveLength(1)
+})
+
+test('on a phone the decision and its answer fit the panel', async ({ page, request }, info) => {
+  const id = jobId(info)
+  await jobWithSpec(request, id)
+  await approveBlocking(request, id)
+  await saveSpec(request, id, V2)
   await page.setViewportSize({ width: 360, height: 740 })
   await goJob(page, id, 'approvals')
-  const changes = page.getByRole('region', { name: 'Yang berubah sejak v1' })
-  await expect(changes.getByRole('list', { name: 'Perubahan' })).toContainText('Qty > 1')
-  await expect(changes.getByRole('list', { name: 'Perubahan' })).toContainText('Qty > 2')
-  await expect(changes.getByRole('list', { name: 'Perubahan' })).toContainText('urut')
-  await expect(changes.getByRole('list', { name: 'Perubahan' })).toContainText('dihapus')
-  await expect(changes.getByRole('group', { name: 'Letak perubahan di alur' }).getByTitle('qty_ok')).toBeAttached()
-  await expect(page.getByRole('button', { name: 'Setujui v2' })).toBeInViewport()
+  await expect(page.getByRole('region', { name: 'Yang berubah sejak v1' })).toContainText('Qty > 2')
+  await expect(page.getByRole('button', { name: 'Setujui dan jalankan v2' })).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 })
 
-test('a wide monitor puts the flow and past decisions beside the changes, and nothing is cut off', async ({ page, request }, info) => {
-  const id = jobId(info)
-  await jobWithSpec(request, id)
-  await approveBlocking(request, id)
-  await saveSpec(request, id, {
-    ...SIMPLE_SPEC,
-    steps: [...(SIMPLE_SPEC.steps as object[]), { id: 'urut_jumlah_terbesar', node: 'sort', inputs: ['big'], config: { by: ['Qty'] } }],
-    outputs: { big_out: { input: 'big' }, rekap_penjualan_unit_item: { input: 'urut_jumlah_terbesar' } },
-  })
-  await page.setViewportSize({ width: 2560, height: 1300 })
-  await goJob(page, id, 'approvals')
-  const steps = page.getByRole('list', { name: 'Perubahan' })
-  const flow = page.getByRole('group', { name: 'Letak perubahan di alur' })
-  await expect(flow).toBeVisible()
-  const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!
-  const beside = async () => (await box(flow)).x > (await box(steps)).x + (await box(steps)).width
-  expect(await beside()).toBe(true)
-  const past = await box(page.getByRole('list', { name: 'Sudah disetujui' }))
-  const decision = await box(page.getByRole('article'))
-  expect(past.x).toBeGreaterThan(decision.x + decision.width)
-  expect(2560 - (past.x + past.width)).toBeLessThan(260)
-  const cut = () => flow.evaluate((e) => e.scrollWidth > e.clientWidth || [...e.querySelectorAll('.truncate, .line-clamp-2')].some((t) => t.scrollWidth > t.clientWidth || t.scrollHeight > t.clientHeight + 1))
-  expect(await cut()).toBe(false)
-
-  // Smaller monitors and laptops: the flow goes below the changes, past decisions stay on the right down to 1366px.
-  for (const [width, height] of [[1920, 1000], [1536, 730], [1366, 768], [1280, 720]]) {
-    await page.setViewportSize({ width, height })
-    await expect.poll(beside, `${width}`).toBe(false)
-    await expect.poll(cut, `${width}`).toBe(false)
-    const right = await box(page.getByRole('list', { name: 'Sudah disetujui' }))
-    const left = await box(page.getByRole('article'))
-    if (width > 1280) expect(right.x, `${width}`).toBeGreaterThan(left.x + left.width)
-    else expect(right.y, `${width}`).toBeGreaterThan(left.y + left.height)
-    expect(width - (right.x + right.width), `${width}`).toBeLessThan(60)
-  }
-})
-
-test('one decision is open at a time, and a fix request reaches the co-pilot without approving', async ({ page, request }, info) => {
+test('one decision is shown at a time, and a fix request reaches the co-pilot without approving', async ({ page, request }, info) => {
   const id = jobId(info)
   await jobWithSpec(request, id)
   await goJob(page, id)
@@ -110,15 +100,14 @@ test('one decision is open at a time, and a fix request reaches the co-pilot wit
   await goJob(page, id, 'approvals')
   await expect(page.getByRole('button', { name: 'Setujui v1', exact: true })).toBeVisible()
   await openDecision(page, 'Satuan qty?')
-  await expect(page.getByRole('button', { name: 'Setujui v1', exact: true })).toBeHidden()
+  await expect(page.getByRole('article')).toHaveCount(1)
   await page.getByRole('button', { name: 'kg', exact: true }).click()
   await expect(page.getByRole('article')).toHaveCount(1)
-  await expect(page.getByRole('button', { name: /^Setujui dataset v1/ })).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'Setujui pipeline v1?' })).toBeFocused()
 
   await page.getByRole('button', { name: 'Minta perbaikan' }).click()
   await page.getByLabel('Apa yang perlu diperbaiki?').fill('ambangnya terlalu rendah')
   await page.getByRole('button', { name: 'Lanjut ke Co-pilot' }).click()
-  await expect(page).toHaveURL(new RegExp(`#/${id}/flow$`))
   await expect(page.getByLabel('Pesan untuk co-pilot')).toHaveValue(/Versi v1 belum saya setujui.*ambangnya terlalu rendah/s)
   expect((await gates(request, id)).filter((g) => g.blocking)).toHaveLength(1)
 })
@@ -139,7 +128,6 @@ test('drift on rebind is gated with column diff until approved', async ({ page, 
 
   await goJob(page, id, 'approvals')
   const item = await openDecision(page, 'Terima perubahan struktur sumber?')
-  await expect(item).toContainText('Eksekusi menunggu keputusan ini.')
   await expect(item.getByText('Kolom baru: Extra')).toBeVisible()
   await item.getByRole('button', { name: 'Terima perubahan', exact: true }).click()
   const confirmDlg = page.getByRole('alertdialog')
@@ -158,7 +146,7 @@ test('ask_human question is answered in Approvals and lands in qa_log', async ({
   await expect(page.getByRole('link', { name: 'Agent menunggu jawaban Anda · Buka Persetujuan' })).toBeVisible({ timeout: 15_000 })
   await page.getByRole('link', { name: 'Agent menunggu jawaban Anda · Buka Persetujuan' }).click()
   const item = await openDecision(page, 'Satuan qty?')
-  await expect(item).toContainText('Pertanyaan dari agent')
+  await expect(item).toContainText('Pertanyaan agent')
   await expect(page.getByRole('button', { name: 'ton', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'kg', exact: true }).click()
   await expect(item).toHaveCount(0)
@@ -169,20 +157,20 @@ test('ask_human question is answered in Approvals and lands in qa_log', async ({
   await expect(known.getByRole('textbox')).toHaveCount(0)
 })
 
-test('agent run request shows a banner and runs nothing until the user clicks Jalankan', async ({ page, request }, info) => {
+test('an agent run request opens the panel and runs nothing until the user clicks Jalankan', async ({ page, request }, info) => {
   const id = jobId(info)
   await jobWithSpec(request, id)
   await approve(request, id, 'after_propose_datasets')
   await goJob(page, id)
   await sendChat(page, 'minta run dong')
-  const banner = page.getByRole('region', { name: 'Permintaan eksekusi' })
-  await expect(banner).toBeVisible({ timeout: 15_000 })
-  await expect(banner).toContainText('Agent meminta eksekusi v1')
-  await expect(banner).toContainText('cek hasil filter')
+  const ask = page.getByRole('article', { name: 'Jalankan v1?' })
+  await expect(ask).toBeVisible({ timeout: 15_000 })
+  await expect(ask).toContainText('Diminta agent')
+  await expect(ask).toContainText('cek hasil filter')
   const before = await getJob(request, id)
   expect(before.runs).toHaveLength(0)
   expect(before.run_requests).toHaveLength(1)
-  await banner.getByRole('button', { name: 'Jalankan' }).click()
+  await ask.getByRole('button', { name: 'Jalankan v1' }).click()
   await expect.poll(async () => (await getJob(request, id)).runs.length, { timeout: 15_000 }).toBe(1)
 })
 
@@ -191,13 +179,13 @@ test('declining a run request removes it', async ({ page, request }, info) => {
   await jobWithSpec(request, id)
   await goJob(page, id)
   await sendChat(page, 'minta run')
-  const banner = page.getByRole('region', { name: 'Permintaan eksekusi' })
-  await expect(banner).toBeVisible({ timeout: 15_000 })
-  await expect(banner).toContainText('Setujui dulu: Persetujuan dataset')
-  await expect(banner.getByRole('button', { name: 'Jalankan' })).toHaveCount(0)
-  await banner.getByRole('button', { name: 'Tolak' }).click()
+  await expect(page.getByRole('navigation', { name: 'Menunggu keputusan' })).toContainText('Jalankan v1', { timeout: 15_000 })
+  const ask = await openDecision(page, 'Jalankan v1?')
+  await expect(ask).toContainText('Setujui dulu: pipeline')
+  await expect(ask.getByRole('button', { name: 'Jalankan v1' })).toBeDisabled()
+  await ask.getByRole('button', { name: 'Tolak' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Tolak' }).click()
-  await expect(banner).toHaveCount(0)
+  await expect(ask).toHaveCount(0)
   const job = await getJob(request, id)
   expect(job.run_requests).toHaveLength(0)
   expect(job.runs).toHaveLength(0)

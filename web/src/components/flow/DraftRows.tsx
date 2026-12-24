@@ -33,12 +33,12 @@ export default function DraftRows({ jobId, spec, table, recipe, problem, onStats
   const wrong = problem ?? (res.error ? (res.error as Error).message : undefined)
   if (wrong) {
     return (
-      <p className="m-0 flex items-start gap-2.5 px-4 py-3 text-body text-t2">
+      <p className="m-0 flex items-start gap-2.5 px-4 py-1.5 text-body text-t2">
         <CircleAlert className="mt-0.5 size-4 flex-none text-warning" aria-hidden /><span className="min-w-0 break-words">{wrong}</span>
       </p>
     )
   }
-  if (!got) return <p className="m-0 px-4 py-3 text-body text-t2" role="status">Menghitung pratinjau…</p>
+  if (!got) return <p className="m-0 px-4 py-1.5 text-body text-t2" role="status">Menghitung pratinjau…</p>
   const late = ask?.recipe !== recipe || res.loading
   const shown = got.rows.length
   return (

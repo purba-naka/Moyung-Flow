@@ -104,7 +104,7 @@ export function SourceGrid({ columns, rows, selected, onSelect, view, onView, la
         <table aria-label={label} className="table-fixed border-separate border-spacing-0 text-body" style={{ width: indexW + table.getTotalSize() }}>
           <thead className="sticky top-0 z-10 bg-surface">
             <tr>
-              <th scope="col" style={{ width: indexW }} className="sticky left-0 z-20 border-b bg-surface px-2 pb-2 text-right align-bottom text-caption font-normal text-t3">Baris</th>
+              <th scope="col" style={{ width: indexW }} className="sticky left-0 z-20 border-b bg-surface px-2 pb-1 text-right align-bottom text-caption font-normal text-t3">Baris</th>
               {order.map((col) => {
                 const c = byId.get(col.id)!, h = headers.get(col.id)
                 const sorted = col.getIsSorted()
@@ -114,16 +114,16 @@ export function SourceGrid({ columns, rows, selected, onSelect, view, onView, la
                   <th key={c.id} scope="col" style={{ width: col.getSize(), ...stick(col) }} aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}
                     className={cn('relative border-b bg-surface p-0 text-left align-top', col.getIsPinned() && 'border-r', on && 'bg-raised')}>
                     <button type="button" aria-pressed={on} onClick={() => onSelect(c.id)} aria-label={`Kolom ${c.name}${c.issues.length ? `, perlu dicek: ${c.issues.join(', ')}` : ''}`}
-                      className={cn('flex w-full cursor-pointer flex-col gap-1.5 border-0 bg-transparent px-2.5 pt-2 pb-2 text-left transition-colors hover:bg-raised')}>
+                      className={cn('flex w-full cursor-pointer flex-col border-0 bg-transparent px-2.5 text-left transition-colors hover:bg-raised', flush ? 'gap-0.5 pt-0.5 pb-1' : 'gap-1.5 pt-2 pb-2')}>
                       <span className="flex w-full items-center gap-1.5 pr-6">
                         <span className="flex-none text-caption font-normal text-t3" aria-hidden>{typeMark(c.type)}</span>
                         <span className="min-w-0 truncate font-bold text-t1" title={c.name}>{c.name}</span>
                         {c.issues.length > 0 && <TriangleAlert className="size-3.5 flex-none text-warning" aria-hidden />}
                       </span>
-                      <ColumnShape profile={c.profile} />
+                      <ColumnShape profile={c.profile} low={flush} />
                     </button>
                     <button type="button" onClick={col.getToggleSortingHandler()} aria-label={`Urutkan menurut ${c.name}`}
-                      className={cn('tap-inset absolute top-[0.5625rem] right-1.5 grid size-5 cursor-pointer place-items-center border-0 bg-transparent hover:text-t1', sorted ? 'text-t1' : 'text-t3')}><Sort className="size-3" aria-hidden /></button>
+                      className={cn('tap-inset absolute right-1.5 grid size-5 cursor-pointer place-items-center border-0 bg-transparent hover:text-t1', flush ? 'top-0.5' : 'top-[0.5625rem]', sorted ? 'text-t1' : 'text-t3')}><Sort className="size-3" aria-hidden /></button>
                     {h && <span aria-hidden onMouseDown={h.getResizeHandler()} onTouchStart={h.getResizeHandler()} onDoubleClick={() => col.resetSize()} data-resize={c.id}
                       className={cn('absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none hover:bg-link/40', col.getIsResizing() && 'bg-link/60')} />}
                   </th>

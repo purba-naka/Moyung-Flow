@@ -42,13 +42,13 @@ describe('TopLine', () => {
 describe('Rail', () => {
   const rail = () => render(<TooltipProvider><Rail job="rkap" tab="flow" pending={2} user="budi" /></TooltipProvider>)
 
-  it('groups the seven pages by stage and marks the current one', () => {
+  it('groups the five pages by stage and marks the current one', () => {
     rail()
     const nav = screen.getByRole('navigation', { name: 'Halaman proyek' })
-    expect(within(nav).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Data', 'Susun', 'Jalankan', 'Kirim'])
-    expect(within(nav).getAllByRole('link')).toHaveLength(7)
+    expect(within(nav).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Data', 'Susun dan jalankan', 'Kirim'])
+    expect(within(nav).getAllByRole('link')).toHaveLength(5)
     expect(within(nav).getByRole('link', { name: 'Alur' })).toHaveAttribute('aria-current', 'page')
-    expect(within(nav).getByRole('link', { name: 'Persetujuan' })).toHaveAccessibleDescription('Menunggu 2 persetujuan')
+    expect(within(nav).getByRole('link', { name: 'Alur' })).toHaveAccessibleDescription('Menunggu 2 persetujuan')
   })
 
   it('collapses, keeps every name, and remembers the choice', async () => {

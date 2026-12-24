@@ -173,5 +173,12 @@ details[open]::details-content { height: auto; opacity: 1; }
   [data-slot='tabs-list'] { height: 45px; }
 }
 
+/* The panels around the canvas are read at a glance, so they are denser than a page: 13px text, low controls and rows. */
+@media (width >= 48rem) {
+  .dock { --fs-body: 0.8125rem; --text-body: 0.8125rem; --control-h: 1.625rem; --row-h: 1.5rem; --s5: 20px; font-size: var(--fs-body); }
+  .side { --fs-body: 0.8125rem; --text-body: 0.8125rem; --control-h: 1.75rem; font-size: var(--fs-body); }
+  .side :is(select, input[data-slot='input']) { height: var(--control-h); }
+}
+
 .scrollbar-none { scrollbar-width: none; }
 .scrollbar-none::-webkit-scrollbar { display: none; }

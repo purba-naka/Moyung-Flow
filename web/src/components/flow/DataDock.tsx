@@ -1,26 +1,27 @@
-import { CheckCircle2, ChevronDown, ChevronUp, CircleAlert, RotateCw } from 'lucide-react'
+import { CheckCircle2, ChevronDown, ChevronUp, CircleAlert, LoaderCircle, Maximize2, Minimize2, RotateCw } from 'lucide-react'
 import { Suspense, lazy, useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils'
-import { api, type CheckResult, type FlowNode as ApiNode, type NodeStat, type RunReport, type RunSummary } from '../../api'
+import { api, type CheckResult, type FlowNode as ApiNode, type NodeStat, type RunReport } from '../../api'
 import type { Columns as TableColumns, SpecShape } from '../../draft'
-import { RUN_STATUS_LABEL } from '../../labels'
-import { fmtDur, fmtNum, fmtTime, useAsync, useNarrow, useStoredFlag, useStoredNumber } from '../../lib'
+import { fmtDur, fmtNum, useAsync, useNarrow, useStoredNumber } from '../../lib'
 import { splitColumn } from '../../nodeSummary'
-import { Callout, Status } from '../../ui'
+import { checkFinding } from '../../runModel'
+import { Loading } from '../../ui'
 import { Tabs } from '@/components/TabRow'
 import { useLeaving } from '@/components/useLeaving'
-import { OVERLINE, uiScale } from '../../uiStyle'
-import { CATEGORY_LABEL, type FlowNodeCategory, type FlowNodeType } from '../FlowNode'
+import { uiScale } from '../../uiStyle'
+import type { FlowNodeType } from '../FlowNode'
 import { typeMark } from '../FlowNode/typeMark'
-import { Fact, Facts } from '../inspector/Facts'
 import type { DockTable } from './DockGrid'
-import { RunPanel } from '../inspector/RunSummary'
+import { PendingCount } from '../shell/Rail'
+import { DockBarSlot } from './DockBar'
 
 const DraftRows = lazy(() => import('./DraftRows'))
 const DockGrid = lazy(() => import('./DockGrid'))
 
-export type FlowSummary = { nodes: FlowNodeType[]; waiting: number }
+/** What the panel shows: the rows of the selected node, runs, or what waits for a person. */
+export type DockTab = 'data' | 'runs' | 'approvals'
 export type Validation = { ok: boolean; text: string } | null
 type View = 'data' | 'columns' | 'stats'
 /** How to show a table the last run did not make, or made differently. */
@@ -43,36 +44,41 @@ type Props = {
   /** The same node as drawn: category, state and metrics already derived. */
   view?: FlowNodeType
   report: RunReport | null
-  /** The last run as it was, without the draft. */
-  lastRun: RunReport | null
   checksOn: CheckResult[]
-  validation: Validation
-  summary: FlowSummary
-  history: RunSummary[]
-  onPick: (nodeId: string) => void
   preview: Preview
+  tab: DockTab
+  onTab: (t: DockTab) => void
+  open: boolean
+  onOpen: (open: boolean) => void
+  /** Takes nearly all the room of the canvas. */
+  full: boolean
+  onFull: (full: boolean) => void
+  running: boolean
+  /** Decisions that wait; the tab for them is there only when there are any. */
+  waiting: number
+  runs: ReactNode
+  approvals: ReactNode
 }
 
 const MIN_H = 140
 const defaultH = () => Math.round(264 * uiScale())
 /** Its title row alone; a number, so the height can move between open and closed. */
-const headH = () => 40 * uiScale()
+const headH = () => 34 * uiScale()
 const maxH = () => Math.max(MIN_H, Math.round(window.innerHeight * 0.7))
 
 /**
- * The data under the canvas. It follows the selection: rows, columns and statistics of the selected
- * table, or the last run when nothing is selected. Everything shown was reported by a run.
+ * The panel under the canvas: the rows of what is selected, how the runs went, and what waits for a person.
+ * Closed, its line of tabs stays, so a waiting decision is still in sight.
  */
 export function DataDock(p: Props) {
-  const { node } = p
+  const { node, tab, open, onOpen, full, onFull } = p
   const narrow = useNarrow()
-  const [stored, setStored] = useStoredFlag(narrow ? 'flow-dock:m' : 'flow-dock')
-  const open = stored ?? !narrow
   const [height, setHeight] = useStoredNumber('flow-dock-h', defaultH())
   const [drag, setDrag] = useState<number | null>(null)
   const leaving = useLeaving(open)
   const [view, setView] = useState<View>('data')
-  const h = Math.min(drag ?? height, maxH())
+  const [bar, setBar] = useState<HTMLElement | null>(null)
+  const h = narrow ? Math.round(window.innerHeight * 0.6) : Math.min(drag ?? height, maxH())
   const clamp = (v: number) => Math.min(Math.max(MIN_H, Math.round(v)), maxH())
 
   const onPointerDown = (e: ReactPointerEvent) => {
@@ -93,33 +99,52 @@ export function DataDock(p: Props) {
     else if (e.key === 'ArrowDown') setHeight(clamp(h - 20))
     else if (e.key === 'Home') setHeight(defaultH())
   }
+  const low = '[&_[data-slot=tabs-list]]:px-0 md:[&_[data-slot=tabs-list]]:h-[2.125rem] md:[&_[role=tab]]:h-[1.625rem] md:[&_[role=tab]]:px-2.5'
+  const views = tab === 'data' && node && open && (
+    <Tabs value={view} onChange={setView} className={low} tabs={[['data', 'Baris'], ['columns', 'Kolom'], ['stats', 'Statistik']]} />
+  )
 
   return (
-    <section aria-label="Panel data" className={cn('paper relative mx-3 mb-3 flex flex-none flex-col', drag == null && 'transition-[height] duration-240 ease-[var(--curve)]')} style={{ height: open ? h : narrow ? 'auto' : headH() }}>
-      {open && !narrow && (
+    <section aria-label="Panel data" className={cn('dock paper relative mx-3 mb-3 flex flex-none flex-col', drag == null && 'transition-[height] duration-240 ease-[var(--curve)]')}
+      style={{ height: !open ? (narrow ? 'auto' : headH()) : full ? 'calc(100% - 0.75rem)' : h }}>
+      {open && !narrow && !full && (
         <div role="separator" aria-orientation="horizontal" aria-label="Ubah tinggi panel data" aria-valuenow={h} aria-valuemin={MIN_H} aria-valuemax={maxH()} tabIndex={0}
           onPointerDown={onPointerDown} onKeyDown={onKeyDown} onDoubleClick={() => setHeight(defaultH())} title="Seret untuk mengubah tinggi; klik dua kali untuk mengembalikan"
-          className="absolute inset-x-0 top-0 z-10 h-1.5 cursor-row-resize hover:bg-link/40 focus-visible:bg-link/60 focus-visible:outline-none" />
+          className="absolute inset-x-0 top-0 z-20 h-1.5 cursor-row-resize hover:bg-link/40 focus-visible:bg-link/60 focus-visible:outline-none" />
       )}
-      <div className="flex min-h-10 flex-none items-center gap-3 pr-1.5 pl-4">
-        <h2 className="m-0 max-w-[40%] truncate text-body font-bold text-t1">{node ? node.label : 'Eksekusi terakhir'}</h2>
-        {node && open && (
-          <Tabs value={view} onChange={setView} className="min-w-0 [&_[data-slot=tabs-list]]:h-10 [&_[data-slot=tabs-list]]:px-0"
-            tabs={[['data', 'Data'], ['columns', 'Kolom'], ['stats', 'Statistik']]} />
-        )}
-        {!node && <span className="truncate text-caption text-t3"><span className="font-medium text-t2">Pilih node</span> di kanvas untuk melihat datanya.</span>}
-        <Button variant="ghost" size="icon-md" className="ml-auto text-t2" aria-expanded={open} aria-label={open ? 'Tutup panel data' : 'Buka panel data'} onClick={() => setStored(!open)}>{open ? <ChevronDown /> : <ChevronUp />}</Button>
+      <div className="flex min-h-[2.125rem] flex-none items-center gap-3 pr-1.5 pl-1.5">
+        {/* A click on the tab that is already chosen opens a closed panel too. */}
+        <div className={cn('min-w-0', narrow ? 'flex-1' : 'flex-none')} onClick={() => { if (!open) onOpen(true) }}>
+          <Tabs value={tab} onChange={p.onTab} className={low} tabs={[
+            ['data', node ? <>Data <span className="max-w-48 truncate font-normal text-t2 max-md:sr-only">{node.label}</span></> : 'Data'],
+            ['runs', <>Eksekusi{p.running && <LoaderCircle className="size-3.5 animate-spin" aria-label="sedang berjalan" />}</>],
+            ...(p.waiting > 0 ? [['approvals', <>Persetujuan<PendingCount n={p.waiting} className="md:h-[1.125rem] md:min-w-[1.125rem] md:px-1" /><span className="sr-only">{p.waiting} menunggu</span></>] as [DockTab, ReactNode]] : []),
+          ]} />
+        </div>
+        {!narrow && <div ref={setBar} className="flex min-w-0 flex-1 items-center gap-2" />}
+        {!narrow && views}
+        <div className="flex flex-none items-center">
+          {open && !narrow && <Button variant="ghost" size="icon-md" className="text-t2" aria-label={full ? 'Kecilkan panel data' : 'Perbesar panel data'} aria-pressed={full} onClick={() => onFull(!full)}>{full ? <Minimize2 /> : <Maximize2 />}</Button>}
+          <Button variant="ghost" size="icon-md" className="text-t2" aria-expanded={open} aria-label={open ? 'Tutup panel data' : 'Buka panel data'} onClick={() => onOpen(!open)}>{open ? <ChevronDown /> : <ChevronUp />}</Button>
+        </div>
       </div>
       {(open || leaving) && (
         <div inert={leaving} className="flex min-h-0 flex-1 flex-col overflow-auto">
-          {!node ? <Overview {...p} report={p.lastRun} /> : view === 'data' ? <Rows key={node.id} {...p} node={node} /> : view === 'columns' ? <Columns key={node.id} {...p} node={node} /> : <Stats {...p} node={node} />}
+          {narrow && views && <div className="flex-none pl-1">{views}</div>}
+          <DockBarSlot.Provider value={narrow ? null : bar}>
+          <Suspense fallback={<Loading />}>
+            {tab === 'runs' ? p.runs : tab === 'approvals' ? p.approvals
+              : !node ? <Note><span className="font-medium text-t1">Pilih node</span> di kanvas untuk melihat datanya.</Note>
+              : view === 'data' ? <Rows key={node.id} {...p} node={node} /> : view === 'columns' ? <Columns key={node.id} {...p} node={node} /> : <Stats {...p} node={node} />}
+          </Suspense>
+          </DockBarSlot.Provider>
         </div>
       )}
     </section>
   )
 }
 
-const Note = ({ children }: { children: ReactNode }) => <p className="m-0 px-4 py-3 text-body text-t2">{children}</p>
+const Note = ({ children }: { children: ReactNode }) => <p className="m-0 px-4 py-1.5 text-body text-t2">{children}</p>
 
 /* ---------------- rows ---------------- */
 
@@ -170,7 +195,7 @@ function RowGrid({ jobId, src, report, specVersion, tested }: { jobId: string; s
   const table = useMemo(() => res.data && { ...res.data, profile: res.data.profile ?? shape.data?.columns }, [res.data, shape.data])
   if (res.error) {
     return (
-      <div className="flex items-center gap-3 px-4 py-3 text-body text-t2">
+      <div className="flex items-center gap-3 px-4 py-1.5 text-body text-t2">
         <CircleAlert className="size-4 flex-none text-warning" aria-hidden />
         <span className="min-w-0 flex-1">{String((res.error as Error)?.message ?? res.error)}</span>
         <Button variant="outline" size="md" onClick={res.reload}><RotateCw />Coba lagi</Button>
@@ -182,7 +207,7 @@ function RowGrid({ jobId, src, report, specVersion, tested }: { jobId: string; s
   const scope = [
     tested && `tabel ${src.name}`,
     rows.length < total ? `${fmtNum(rows.length)} dari ${fmtNum(total)} baris` : `${fmtNum(total)} baris`,
-    src.from === 'table' ? `dihitung ulang dari eksekusi ${report.ref ?? 'terakhir'}` : `dari file output eksekusi ${report.ref ?? 'terakhir'}`,
+    `dari eksekusi ${report.ref ?? 'terakhir'}`,
     specVersion && report.ref && report.ref !== `v${specVersion}` && `spec sekarang v${specVersion}, belum dijalankan`,
   ].filter(Boolean).join(' · ')
   return <Suspense fallback={<Note>Menyiapkan tabel…</Note>}><DockGrid table={table} label={`Baris ${src.name}`}>{scope}</DockGrid></Suspense>
@@ -203,12 +228,12 @@ function Columns({ node, report, preview }: Props & { node: ApiNode }) {
   if (!schema.length) return <Note>Eksekusi terakhir tidak melaporkan kolom untuk node ini.</Note>
   const shown = all ? schema : schema.slice(0, PREVIEW_COLS)
   return (
-    <div className="p-4">
-      <ul aria-label="Kolom tabel" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(13.75rem,1fr))] gap-x-6 p-0">
+    <div className="px-4 pt-0.5 pb-2">
+      <ul aria-label="Kolom tabel" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-x-8 p-0">
         {shown.map((s) => {
           const [n, t] = splitColumn(s)
           return (
-            <li key={s} className="flex h-7 items-center gap-2 border-b text-body">
+            <li key={s} className="flex h-6 items-center gap-2 border-b border-border/60 text-body">
               <span className="w-8 flex-none text-caption text-t3" aria-hidden>{typeMark(t)}</span>
               <span className="min-w-0 flex-1 truncate font-narrow font-medium text-t1" title={n}>{n}</span>
               <span className="flex-none text-caption text-t3">{t}</span>
@@ -243,82 +268,25 @@ function Stats({ node, view, report, checksOn }: Props & { node: ApiNode }) {
   ]
   if (!rows.length && !checksOn.length) return <Note>Eksekusi terakhir tidak melaporkan angka untuk node ini.</Note>
   return (
-    <div className="grid grid-cols-1 gap-x-10 gap-y-5 p-4 md:grid-cols-2 xl:grid-cols-3">
-      {rows.length > 0 && <Facts label="Hasil eksekusi node">{rows.map(([k, v]) => <Fact key={k} k={k}>{v}</Fact>)}</Facts>}
+    <div className="flex flex-col gap-2 px-4 pt-0.5 pb-3 text-body">
+      {rows.length > 0 && (
+        <dl aria-label="Hasil eksekusi node" className="m-0 flex flex-wrap gap-x-7 gap-y-1">
+          {rows.map(([k, v]) => <div key={k} className="flex items-baseline gap-1.5"><dt className="text-t2">{k}</dt><dd className="m-0 min-w-0 font-semibold break-words text-t1 tabular-nums">{v}</dd></div>)}
+        </dl>
+      )}
       {(checksOn.length > 0 || stat?.note) && (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1.5">
           {checksOn.length > 0 && (
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Pemeriksaan pada tabel ini">
               {checksOn.map((c) => (
                 <li key={c.name} className="flex items-start gap-2 text-body">
                   {c.passed ? <CheckCircle2 className="mt-0.5 size-3.5 flex-none text-success" aria-label="lolos" /> : <CircleAlert className="mt-0.5 size-3.5 flex-none text-error" aria-label="gagal" />}
-                  <span className="min-w-0"><span className="font-medium text-t1">{c.name}</span> <span className="text-t3">{c.kind}</span>{!c.passed && <span className="block text-error">{c.message || `${fmtNum(c.bad_rows)} baris bermasalah`}</span>}</span>
+                  <span className="min-w-0"><span className="font-medium text-t1">{c.name}</span> <span className="text-t3">{c.kind}</span>{!c.passed && <span className="block text-error">{c.message ? checkFinding(c.message) : `${fmtNum(c.bad_rows)} baris bermasalah`}</span>}</span>
                 </li>
               ))}
             </ul>
           )}
           {stat?.note && <p className="m-0 text-caption text-t3">Catatan mesin: {stat.note}</p>}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ---------------- nothing selected: the last run ---------------- */
-
-/** What went wrong and what it held back, before any other fact of the run. Each line opens its node. */
-function Problems({ nodes, onPick }: { nodes: FlowNodeType[]; onPick: (id: string) => void }) {
-  const failed = nodes.filter((n) => n.data.status === 'failed')
-  const skipped = nodes.filter((n) => n.data.status === 'blocked')
-  if (!failed.length && !skipped.length) return null
-  const line = (n: FlowNodeType) => {
-    const bad = n.data.status === 'failed'
-    const why = n.data.lines?.find((l) => l.tone === 'error')?.text
-    return (
-      <li key={n.id}>
-        <button type="button" onClick={() => onPick(n.id)} className={cn('flex w-full cursor-pointer items-baseline gap-2 rounded-control border-0 px-3 py-1 text-left text-body transition-colors', bad ? 'bg-error/10 hover:bg-error/15' : 'bg-raised hover:bg-raised/60')}>
-          <span className={cn('flex-none font-bold', bad ? 'text-error' : 'text-t1')}>{n.data.label}</span>
-          <span className="min-w-0 truncate text-t2" title={why}>{why ?? (bad ? 'gagal' : 'dilewati')}</span>
-        </button>
-      </li>
-    )
-  }
-  return <ul aria-label="Masalah pada eksekusi terakhir" className="m-0 flex list-none flex-col gap-1 p-0">{failed.map(line)}{skipped.map(line)}</ul>
-}
-
-function Overview({ summary, validation, history, jobId, report, onPick }: Props) {
-  const byCat = new Map<FlowNodeCategory, number>()
-  for (const n of summary.nodes) { const c = n.data.category ?? 'step'; byCat.set(c, (byCat.get(c) ?? 0) + 1) }
-  const recent = history.slice(-5).reverse()
-  return (
-    <div className="grid grid-cols-1 gap-x-10 gap-y-5 p-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="flex min-w-0 flex-col gap-3">
-        {validation && <Callout tone={validation.ok ? 'success' : 'error'} className="w-full"><pre className="m-0 font-mono text-xs whitespace-pre-wrap text-t1">{validation.text}</pre></Callout>}
-        <Problems nodes={summary.nodes} onPick={onPick} />
-        {report ? <RunPanel report={report} /> : <p className="m-0 text-body text-t2">Belum ada eksekusi.</p>}
-      </div>
-      {summary.nodes.length > 0 && (
-        <div>
-          <h3 className={cn(OVERLINE, 'mb-2')}>Isi pipeline</h3>
-          <Facts label="Ringkasan pipeline">
-            {[...byCat].map(([c, n]) => <Fact key={c} k={CATEGORY_LABEL[c]}>{n}</Fact>)}
-            {summary.waiting > 0 && <Fact k="Persetujuan tertunda" tone="warn">{summary.waiting}</Fact>}
-          </Facts>
-        </div>
-      )}
-      {recent.length > 0 && (
-        <div>
-          <div className="mb-2 flex items-center"><h3 className={OVERLINE}>Riwayat eksekusi</h3><a href={`#/${encodeURIComponent(jobId)}/runs`} className="tap ml-auto inline-flex items-center justify-end text-caption">Semua</a></div>
-          <ul className="m-0 flex list-none flex-col p-0" aria-label="Riwayat eksekusi terakhir">
-            {recent.map((r, k) => (
-              <li key={k} className="grid grid-cols-[auto_1fr_auto_auto] items-baseline gap-3 border-t border-border/60 py-1.5 text-body first:border-t-0 first:pt-0">
-                <span className="font-medium text-t1">{r.ref ?? '-'}</span>
-                <span className="min-w-0 truncate text-t3">{fmtTime(r.at)}</span>
-                <span className="text-t3 tabular-nums">{fmtDur(r.seconds)}</span>
-                <Status s={r.status === 'ok' ? 'ok' : r.status === 'failed' ? 'failed' : 'partial'}>{RUN_STATUS_LABEL[r.status] ?? r.status}</Status>
-              </li>
-            ))}
-          </ul>
         </div>
       )}
     </div>

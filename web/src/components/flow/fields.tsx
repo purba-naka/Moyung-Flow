@@ -21,14 +21,14 @@ export const strs = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) 
 /** Every row of a list setting: its controls and a way to take it out. */
 function Row({ onRemove, what, children }: { onRemove?: () => void; what: string; children: ReactNode }) {
   return (
-    <div className="flex items-start gap-1.5">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{children}</div>
-      <Button variant="ghost" size="icon-sm" className={cn('text-t3', !onRemove && 'invisible')} aria-label={`Hapus ${what}`} onClick={onRemove}><X /></Button>
+    <div className="flex items-start gap-1">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{children}</div>
+      {onRemove && <Button variant="ghost" size="icon-md" className="-mr-1.5 w-6 text-t3" aria-label={`Hapus ${what}`} onClick={onRemove}><X /></Button>}
     </div>
   )
 }
 const AddRow = ({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) =>
-  <Button variant="ghost" size="sm" className="-ml-2 self-start text-t2" onClick={onClick} disabled={disabled}><Plus />{children}</Button>
+  <Button variant="ghost" size="md" className="-ml-2.5 self-start text-t2" onClick={onClick} disabled={disabled}><Plus />{children}</Button>
 
 /** One column. A column the table no longer has stays visible, so it can be seen and replaced. */
 export function ColumnSelect({ id, value, columns, onChange, label, empty = 'Pilih kolom', only, className }: {
@@ -46,7 +46,7 @@ export function ColumnSelect({ id, value, columns, onChange, label, empty = 'Pil
 }
 
 /** Several columns, in the order they were picked. With `sort` each one also has a direction. */
-export function ColumnsField({ id, label, value, columns, onChange, sort }: { id: string; label: string; value: string[]; columns: Column[]; onChange: (v: string[]) => void; sort?: boolean }) {
+export function ColumnsField({ id, label, value, columns, onChange, sort, empty }: { id: string; label: string; value: string[]; columns: Column[]; onChange: (v: string[]) => void; sort?: boolean; empty?: string }) {
   const [q, setQ] = useState('')
   const nameOf = (v: string) => (sort ? v.replace(/^-/, '') : v)
   const picked = value.map(nameOf)
@@ -54,28 +54,28 @@ export function ColumnsField({ id, label, value, columns, onChange, sort }: { id
   const shown = columns.filter((c) => c.name.toLowerCase().includes(q.trim().toLowerCase()))
   const toggle = (name: string) => onChange(picked.includes(name) ? value.filter((v) => nameOf(v) !== name) : [...value, name])
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-h-[var(--control-h)] flex-wrap items-center gap-1">
       {value.length > 0 && (
-        <ul className="m-0 flex list-none flex-wrap gap-1 p-0" aria-label="Kolom terpilih">
+        <ul className="m-0 contents list-none p-0" aria-label="Kolom terpilih">
           {value.map((v) => {
             const name = nameOf(v), down = sort && v.startsWith('-')
             return (
               <li key={v} title={columns.length && !has.has(name) ? 'Kolom ini tidak ada lagi di tabel' : undefined}
-                className={cn('inline-flex max-w-full items-center gap-0.5 rounded-control bg-raised py-0.5 pr-0.5 pl-2 text-body text-t1', columns.length > 0 && !has.has(name) && 'bg-warning/15 text-warning')}>
+                className={cn('inline-flex max-w-full items-center gap-0.5 rounded-control bg-raised pl-2 text-body text-t1', columns.length > 0 && !has.has(name) && 'bg-warning/15 text-warning')}>
                 <span className="truncate">{name}</span>
                 {sort && (
-                  <button type="button" className="tap-inset relative grid size-6 cursor-pointer place-items-center rounded border-0 bg-transparent text-t2 hover:bg-surface"
+                  <button type="button" className="tap-inset relative grid h-6 w-5 cursor-pointer place-items-center rounded border-0 bg-transparent text-t2 hover:bg-surface"
                     aria-label={`${name}: ${down ? 'terbesar' : 'terkecil'} dulu, balik urutan`} title={down ? 'Terbesar dulu' : 'Terkecil dulu'}
                     onClick={() => onChange(value.map((x) => (x === v ? (down ? name : `-${name}`) : x)))}>{down ? <ArrowDown className="size-3.5" /> : <ArrowUp className="size-3.5" />}</button>
                 )}
-                <button type="button" className="tap-inset relative grid size-6 cursor-pointer place-items-center rounded border-0 bg-transparent text-t3 hover:bg-surface hover:text-t1" aria-label={`Hapus ${name}`} onClick={() => onChange(value.filter((x) => x !== v))}><X className="size-3" /></button>
+                <button type="button" className="tap-inset relative grid h-6 w-5 cursor-pointer place-items-center rounded border-0 bg-transparent text-t3 hover:text-t1" aria-label={`Hapus ${name}`} onClick={() => onChange(value.filter((x) => x !== v))}><X className="size-3" /></button>
               </li>
             )
           })}
         </ul>
       )}
       <Popover onOpenChange={() => setQ('')}>
-        <PopoverTrigger asChild><Button id={id} aria-label={`Pilih kolom: ${label}`} variant="outline" size="md" className="self-start" disabled={!columns.length}><Plus />Pilih kolom</Button></PopoverTrigger>
+        <PopoverTrigger asChild><Button id={id} aria-label={`Pilih kolom: ${label}`} variant={value.length ? 'ghost' : 'outline'} size="md" title={value.length ? 'Pilih kolom' : undefined} className={value.length ? 'h-6 w-6 px-0 text-t2 has-[>svg]:px-0' : 'font-normal'} disabled={!columns.length}>{value.length ? <Plus /> : <>{!empty && <Plus />}{empty ?? 'Pilih kolom'}</>}</Button></PopoverTrigger>
         <PopoverContent align="start" className="flex max-h-80 w-72 flex-col gap-1 p-2">
           {columns.length > 8 && (
             <div className="relative flex-none">
@@ -113,7 +113,7 @@ function MapRows({ value, columns, onChange, start, render, add }: {
   const put = (from: string, to: string, v: unknown) => onChange(Object.fromEntries(rows.map(([k, x]) => (k === from ? [to, v] : [k, x]))))
   const open = adding || !rows.length
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1">
       {rows.map(([k, v]) => (
         <Row key={k} what={k} onRemove={() => onChange(Object.fromEntries(rows.filter(([x]) => x !== k)))}>
           <ColumnSelect label="Kolom" className="min-w-24 flex-1" value={k} columns={columns.filter((c) => c.name === k || !(c.name in value))} onChange={(n) => n && put(k, n, v)} />
@@ -132,7 +132,7 @@ function MapRows({ value, columns, onChange, start, render, add }: {
 
 export const RenamesField = (p: { value: unknown; columns: Column[]; onChange: (v: Obj) => void }) => (
   <MapRows value={isObj(p.value) ? p.value : {}} columns={p.columns} onChange={p.onChange} start={(c) => c.name} add="Kolom lain"
-    render={(k, v, set) => <Input aria-label={`Nama baru untuk ${k}`} className="h-8 min-w-24 flex-1" value={String(v)} onChange={(e) => set(e.target.value)} />} />
+    render={(k, v, set) => <Input aria-label={`Nama baru untuk ${k}`} className="min-w-24 flex-1" value={String(v)} onChange={(e) => set(e.target.value)} />} />
 )
 
 export const TypesField = (p: { value: unknown; columns: Column[]; onChange: (v: Obj) => void }) => (
@@ -149,7 +149,7 @@ export const FillsField = (p: { value: unknown; columns: Column[]; onChange: (v:
   const number = (k: string) => typeMark(p.columns.find((c) => c.name === k)?.type ?? '') === '123'
   return (
     <MapRows value={isObj(p.value) ? p.value : {}} columns={p.columns} onChange={p.onChange} start={(c) => (typeMark(c.type) === '123' ? 0 : '-')} add="Kolom lain"
-      render={(k, v, set) => <Input aria-label={`Isi untuk ${k}`} className="h-8 min-w-24 flex-1" type={number(k) ? 'number' : 'text'} step="any" value={String(v)} onChange={(e) => set(number(k) && e.target.value !== '' ? Number(e.target.value) : e.target.value)} />} />
+      render={(k, v, set) => <Input aria-label={`Isi untuk ${k}`} className="min-w-24 flex-1" type={number(k) ? 'number' : 'text'} step="any" value={String(v)} onChange={(e) => set(number(k) && e.target.value !== '' ? Number(e.target.value) : e.target.value)} />} />
   )
 }
 
@@ -168,14 +168,14 @@ export function AggsField({ value, columns, onChange }: { value: unknown; column
   }
   const isNumber = (c: Column) => typeMark(c.type) === '123'
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       {rows.map((a, i) => {
         const numeric = a.fn === 'sum' || a.fn === 'avg'
         return (
           <Row key={i} what={a.name || 'hitungan'} onRemove={() => onChange(rows.filter((_, k) => k !== i))}>
-            <NativeSelect aria-label="Hitungan" className="min-w-28 flex-1" value={a.fn} onChange={(e) => change(i, { fn: e.target.value })}>{AGG_FN.map(([f, words]) => <option key={f} value={f}>{words}</option>)}</NativeSelect>
-            {a.fn !== 'count_rows' && <ColumnSelect label="Kolom" className="min-w-28 flex-1" value={a.column ?? ''} columns={columns} only={numeric ? isNumber : undefined} onChange={(c) => change(i, { column: c || null })} />}
-            <label className="flex w-full items-center gap-2 text-caption text-t3">Namanya<Input className="h-8 min-w-0 flex-1" value={a.name} onChange={(e) => put(i, { ...a, name: e.target.value })} /></label>
+            <NativeSelect aria-label="Hitungan" className="min-w-24 flex-1" value={a.fn} onChange={(e) => change(i, { fn: e.target.value })}>{AGG_FN.map(([f, words]) => <option key={f} value={f}>{words}</option>)}</NativeSelect>
+            {a.fn !== 'count_rows' && <ColumnSelect label="Kolom" className="min-w-24 flex-1" value={a.column ?? ''} columns={columns} only={numeric ? isNumber : undefined} onChange={(c) => change(i, { column: c || null })} />}
+            <label className="flex w-full items-center gap-2 pl-1 text-t3">sebagai<Input aria-label="Nama hasil hitungan" className="min-w-0 flex-1" value={a.name} onChange={(e) => put(i, { ...a, name: e.target.value })} /></label>
             {numeric && columns.length > 0 && !columns.some(isNumber) && <span className="text-caption text-warning">Tabel ini tidak punya kolom angka. Tambah langkah Ubah tipe kolom sebelum ini.</span>}
           </Row>
         )
@@ -192,7 +192,7 @@ export function OnField({ value, left, right, onChange }: { value: unknown; left
   const save = (next: typeof rows) => onChange(next.filter((r) => r.left || r.right).map((r) => (r.left === r.right ? r.left : r)))
   const both = left.filter((c) => right.some((r) => r.name === c.name))
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1">
       {rows.map((r, i) => (
         <Row key={i} what="pasangan kolom" onRemove={kept.length ? () => save(rows.filter((_, k) => k !== i)) : undefined}>
           <ColumnSelect label="Kolom tabel pertama" className="min-w-24 flex-1" value={r.left} columns={left} onChange={(v) => save(rows.map((x, k) => (k === i ? { left: v, right: x.right || (right.some((c) => c.name === v) ? v : '') } : x)))} />
@@ -201,7 +201,7 @@ export function OnField({ value, left, right, onChange }: { value: unknown; left
         </Row>
       ))}
       <div className="flex flex-wrap gap-x-2">
-        {!kept.length && both.slice(0, 3).map((c) => <Button key={c.name} variant="ghost" size="sm" className="-ml-2 text-link" onClick={() => save([{ left: c.name, right: c.name }])}>Pakai {c.name}</Button>)}
+        {!kept.length && both.slice(0, 3).map((c) => <Button key={c.name} variant="ghost" size="md" className="-ml-2.5 text-link" onClick={() => save([{ left: c.name, right: c.name }])}>Pakai {c.name}</Button>)}
         {kept.length > 0 && <AddRow onClick={() => onChange([...(value as unknown[]), { left: '', right: '' }])}>Kolom lain</AddRow>}
       </div>
     </div>
@@ -217,7 +217,7 @@ export function FormulaField({ id, value, columns, onChange, placeholder }: { id
     window.setTimeout(() => { el.focus(); el.setSelectionRange(from + text.length, from + text.length) }, 0)
   }
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1">
       <Textarea ref={box} id={id} rows={3} spellCheck={false} className="font-mono text-xs" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
       <NativeSelect aria-label="Sisipkan kolom ke rumus" value="" onChange={(e) => e.target.value && insert(e.target.value)} disabled={!columns.length}>
         <option value="">Sisipkan kolom…</option>
@@ -239,9 +239,9 @@ export function ConditionField({ id, value, columns, onChange }: { id: string; v
   const write = (sql: string) => { setTyped(sql); onChange(sql) }
   if (asFormula || !rule) {
     return (
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1">
         <FormulaField id={id} value={value} columns={columns} placeholder={'"Qty" > 0'} onChange={(v) => { write(v); setRule(fromSql(v)) }} />
-        {rule && <Button variant="ghost" size="sm" className="-ml-2 self-start text-t2" onClick={() => setAsFormula(false)}>Kembali ke pilihan</Button>}
+        {rule && <Button variant="ghost" size="md" className="-ml-2.5 self-start text-t2" onClick={() => setAsFormula(false)}>Kembali ke pilihan</Button>}
       </div>
     )
   }
@@ -249,22 +249,22 @@ export function ConditionField({ id, value, columns, onChange }: { id: string; v
   const save = (next: Rule) => { setRule(next); write(toSql(next, columns)) }
   const put = (i: number, p: Partial<Part>) => save({ ...rule, parts: parts.map((x, k) => (k === i ? { ...x, ...p } : x)) })
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-1">
       {parts.map((p, i) => {
         const type = columns.find((c) => c.name === p.column)?.type ?? ''
         const ops = [...new Set([...opsFor(type), p.op])]
         return (
-          <div key={i} className="flex flex-col gap-1.5">
+          <div key={i} className="flex flex-col gap-1">
             {i > 0 && (
-              <NativeSelect aria-label="Hubungan antar syarat" className="h-7 w-auto self-start text-caption" value={rule.join} onChange={(e) => save({ ...rule, parts, join: e.target.value as Rule['join'] })}>
+              <NativeSelect aria-label="Hubungan antar syarat" className="h-5! w-auto self-start border-transparent bg-transparent px-0.5 text-t2 hover:text-t1 max-md:h-11!" value={rule.join} onChange={(e) => save({ ...rule, parts, join: e.target.value as Rule['join'] })}>
                 <option value="AND">dan</option><option value="OR">atau</option>
               </NativeSelect>
             )}
             <Row what="syarat" onRemove={rule.parts.length ? () => save({ ...rule, parts: parts.filter((_, k) => k !== i) }) : undefined}>
-              <ColumnSelect id={i ? undefined : id} label="Kolom" className="min-w-28 flex-1" value={p.column} columns={columns} onChange={(column) => put(i, { column, ...(opsFor(columns.find((c) => c.name === column)?.type).includes(p.op) ? {} : { op: '=' as Op }) })} />
-              <NativeSelect aria-label="Perbandingan" className="min-w-28 flex-1" value={p.op} onChange={(e) => put(i, { op: e.target.value as Op })}>{ops.map((o) => <option key={o} value={o}>{OP_LABEL[o]}</option>)}</NativeSelect>
+              <ColumnSelect id={i ? undefined : id} label="Kolom" className="min-w-20 flex-[1.1] px-1.5" value={p.column} columns={columns} onChange={(column) => put(i, { column, ...(opsFor(columns.find((c) => c.name === column)?.type).includes(p.op) ? {} : { op: '=' as Op }) })} />
+              <NativeSelect aria-label="Perbandingan" className="min-w-24 flex-[1.2] px-1.5" value={p.op} onChange={(e) => put(i, { op: e.target.value as Op })}>{ops.map((o) => <option key={o} value={o}>{OP_LABEL[o]}</option>)}</NativeSelect>
               {needsValue(p.op) && (
-                <Input aria-label="Nilai" className="h-8 w-full" value={p.value} onChange={(e) => put(i, { value: e.target.value })}
+                <Input aria-label="Nilai" className={cn('flex-1 px-2', p.op === 'in' || type.toUpperCase() === 'DATE' ? 'min-w-full' : typeMark(type) === '123' ? 'min-w-14' : 'min-w-20')} value={p.value} onChange={(e) => put(i, { value: e.target.value })}
                   type={p.op !== 'in' && type.toUpperCase() === 'DATE' ? 'date' : 'text'} inputMode={typeMark(type) === '123' && p.op !== 'in' ? 'decimal' : undefined}
                   placeholder={p.op === 'in' ? 'Medan, Pusat' : typeMark(type) === '123' ? '0' : 'Nilai'} />
               )}
@@ -274,7 +274,7 @@ export function ConditionField({ id, value, columns, onChange }: { id: string; v
       })}
       <div className="flex flex-wrap items-center gap-x-3">
         <AddRow onClick={() => setRule({ ...rule, parts: [...parts, BLANK] })}>Syarat lain</AddRow>
-        <Button variant="ghost" size="sm" className="ml-auto text-t3" onClick={() => setAsFormula(true)}>Tulis rumus</Button>
+        <Button variant="ghost" size="md" className="-mr-2.5 ml-auto text-t3" onClick={() => setAsFormula(true)}>Tulis rumus</Button>
       </div>
     </div>
   )
@@ -289,14 +289,15 @@ export function WordsField({ id, value, onChange, placeholder = 'ketik lalu Ente
     if (e.key === 'Backspace' && !draft && value.length) onChange(value.slice(0, -1))
   }
   return (
-    <div className="flex min-h-8 flex-wrap items-center gap-1 rounded-control border border-input bg-canvas px-1.5 py-1 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/40">
+    <div className="flex min-h-[var(--control-h)] flex-wrap items-center gap-1 rounded-control border border-input bg-canvas px-1 py-0.5 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/40">
       {value.map((x) => (
-        <span key={x} className="inline-flex items-center gap-1 rounded bg-raised py-0.5 pr-0.5 pl-1.5 text-body text-t1">
+        <span key={x} className="inline-flex items-center rounded bg-raised pl-1.5 text-body text-t1">
           {x}
-          <button type="button" className="tap-inset relative grid size-5 cursor-pointer place-items-center rounded-sm border-0 bg-transparent text-t3 hover:text-t1" aria-label={`Hapus ${x}`} onClick={() => onChange(value.filter((y) => y !== x))}><X className="size-3" /></button>
+          <button type="button" className="tap-inset relative grid h-5 w-4.5 cursor-pointer place-items-center rounded-sm border-0 bg-transparent p-0 text-t3 hover:text-t1" aria-label={`Hapus ${x}`} onClick={() => onChange(value.filter((y) => y !== x))}><X className="size-3" /></button>
         </span>
       ))}
-      <input id={id} className="min-w-20 flex-1 border-0 bg-transparent px-1 text-body text-t1 outline-none placeholder:text-t3" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={key} onBlur={add} placeholder={value.length ? '' : placeholder} />
+      <input id={id} className={cn('flex-1 border-0', value.length ? 'w-3 min-w-3' : 'min-w-20',
+        ' bg-transparent px-0.5 text-body text-t1 outline-none placeholder:text-t3')} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={key} onBlur={add} placeholder={value.length ? '' : placeholder} />
     </div>
   )
 }

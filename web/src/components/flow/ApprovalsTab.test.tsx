@@ -1,11 +1,12 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Gate, Job } from '../api'
-import { ConfirmHost } from '../components/confirm'
-import { takeFixRequest } from '../fixRequest'
-import { mockFetch } from '../test/fetchMock'
-import { ApprovalsPage } from './Approvals'
+import type { Gate, Job } from '@/api'
+import { ConfirmHost } from '@/components/confirm'
+import { takeFixRequest } from '@/fixRequest'
+import { mockFetch } from '@/test/fetchMock'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import ApprovalsTab from './ApprovalsTab'
 
 const job = (over: Partial<Job> = {}): Job => ({
   id: 'rkap', title: 'RKAP', files: [], spec_version: 3, pending: [], approvals: {}, policy: { checkpoints: {} }, runs: [], run_requests: [],
@@ -22,74 +23,67 @@ const gate = (over: Partial<Gate> = {}): Gate => ({
 })
 
 function setup(j: Job, gates: Gate[] = []) {
-  const reload = vi.fn()
+  const reload = vi.fn(), onPane = { onOpen: vi.fn(), onFix: vi.fn() }
   const user = userEvent.setup()
-  render(<><ApprovalsPage job={j} gates={gates} reload={reload} /><ConfirmHost /></>)
-  return { user, reload }
+  render(<TooltipProvider><ApprovalsTab job={j} gates={gates} reload={reload} onPane={onPane} /><ConfirmHost /></TooltipProvider>)
+  return { user, reload, ...onPane }
 }
 
 afterEach(() => localStorage.removeItem('mf-flag:approval-detail'))
 
-describe('ApprovalsPage', () => {
-  it('empty: nothing waiting and no history', () => {
+describe('ApprovalsTab', () => {
+  it('nothing waiting: nothing to show', () => {
     setup(job(), [gate({ blocking: false })])
-    expect(screen.getByRole('heading', { name: 'Tidak ada yang menunggu' })).toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.queryByRole('article')).toBeNull()
-    expect(screen.queryByText('Sudah disetujui')).toBeNull()
   })
 
-  it('one decision is open, the others are folded, in working order', async () => {
+  it('one decision at a time, the rest in a list, in working order', async () => {
     mockFetch([SPEC(3)])
     const { user } = setup(
       job({ pending: [{ id: 'q1', kind: 'clarify', question: 'Apa arti kolom X?', options: [], ref: null }], run_requests: [{ reason: 'spec baru', by: 'agent' }] }),
       [gate({ checkpoint: 'before_load', blocks: 'load' }), gate()],
     )
-    const titles = ['Setujui pipeline v3?', 'Apa arti kolom X?', 'Jalankan v3?', 'Izinkan pemuatan data v3?']
-    expect(screen.getAllByRole('article').map((a) => within(a).getByRole('heading', { level: 2 }).querySelector('[id$="-title"]')?.textContent)).toEqual(titles)
-    expect(screen.getByText('4 keputusan menunggu Anda')).toBeInTheDocument()
-    const openOnes = () => titles.filter((t) => screen.getByRole('button', { name: t }).getAttribute('aria-expanded') === 'true')
-    expect(openOnes()).toEqual([titles[0]])
-    expect(screen.getAllByRole('button', { name: /^(Setujui|Jalankan) v3$/ })).toHaveLength(1)
-    await user.click(screen.getByRole('button', { name: titles[3] }))
-    expect(openOnes()).toEqual([titles[3]])
-    expect(screen.getByRole('article', { name: titles[3] })).toHaveTextContent('Risiko tinggi.')
-    await user.click(screen.getByRole('button', { name: titles[3] }))
-    expect(openOnes()).toEqual([])
+    const list = within(screen.getByRole('navigation', { name: 'Menunggu keputusan' })).getAllByRole('button')
+    expect(list.map((b) => b.textContent)).toEqual(['Pipeline v3', 'Apa arti kolom X?', 'Jalankan v3', 'Pemuatan data v3'])
+    const open = () => screen.getAllByRole('article').map((a) => within(a).getByRole('heading', { level: 3 }).textContent)
+    expect(open()).toEqual(['Setujui pipeline v3?'])
+    await user.click(list[3])
+    expect(open()).toEqual(['Izinkan pemuatan data v3?'])
+    expect(screen.getByRole('article')).toHaveTextContent('Risiko tinggi.')
+    expect(list[3]).toHaveAttribute('aria-current', 'true')
   })
 
-  it('answering opens the next decision and moves the focus there', async () => {
-    const ctx = { reload: vi.fn(), gates: [] as Gate[] }
+  it('answering brings up the next decision and moves the focus there', async () => {
+    const ctx = { reload: vi.fn(), gates: [] as Gate[], onPane: { onOpen: vi.fn(), onFix: vi.fn() } }
     const q = (id: string) => ({ id, kind: 'confirm' as const, question: `Tanya ${id}`, options: [], ref: null })
     mockFetch([{ method: 'POST', path: '/api/jobs/rkap/answer', body: {} }])
-    const { rerender } = render(<ApprovalsPage {...ctx} job={job({ pending: [q('a'), q('b')] })} />)
+    const { rerender } = render(<ApprovalsTab {...ctx} job={job({ pending: [q('a'), q('b')] })} />)
     await userEvent.click(screen.getByRole('button', { name: 'Ya' }))
     await waitFor(() => expect(ctx.reload).toHaveBeenCalled())
-    rerender(<ApprovalsPage {...ctx} job={job({ pending: [q('b')] })} />)
-    const next = screen.getByRole('button', { name: 'Tanya b' })
-    expect(next).toHaveAttribute('aria-expanded', 'true')
-    expect(next).toHaveFocus()
+    rerender(<ApprovalsTab {...ctx} job={job({ pending: [q('b')] })} />)
+    expect(screen.getByRole('heading', { name: 'Tanya b' })).toHaveFocus()
+    // The only one left: nothing to choose from.
+    expect(screen.queryByRole('navigation')).toBeNull()
   })
 
   it('says in plain words what changed, with the exact rule one click away', async () => {
     mockFetch([SPEC(2), SPEC(3, { steps: [{ ...STEP, config: { where: '"Qty" > 2' } }, { id: 'urut', node: 'sort', inputs: ['besar'], config: { by: ['Qty'] } }] })])
-    const { user } = setup(job(), [gate({ approval: { by: 'budi', at: '2026-11-01T10:00:00Z', ref: 'v2' }, reason: "after_spec was approved for 'v2', but this is 'v3'; ask again" })])
+    const { user, onOpen } = setup(job(), [gate({ approval: { by: 'budi', at: '2026-11-01T10:00:00Z', ref: 'v2' }, reason: "after_spec was approved for 'v2', but this is 'v3'; ask again" })])
     const ev = await screen.findByRole('region', { name: 'Yang berubah sejak v2' })
     const list = await within(ev).findByRole('list', { name: 'Perubahan' })
     const [changed, added] = within(list).getAllByRole('listitem')
     expect(changed).toHaveTextContent('diubah: Hanya menyimpan baris dengan Qty > 2sebelumnya: Qty > 1')
     expect(added).toHaveTextContent('baru: Mengurutkan menurut Qty')
     expect(changed).not.toHaveTextContent('"Qty" > 2')
-    expect(screen.getByRole('button', { name: 'Setujui pipeline v3?' })).toHaveAccessibleDescription('Perubahan sejak v2. Eksekusi menunggu keputusan ini.')
+    expect(screen.getByRole('article', { name: 'Setujui pipeline v3?' })).toHaveAccessibleDescription('Perubahan sejak v2.')
     expect(screen.getByRole('article')).not.toHaveTextContent('v2 disetujui budi')
     await user.click(screen.getByRole('button', { name: 'Rincian' }))
     expect(changed).toHaveTextContent('"Qty" > 2')
     expect(changed).toHaveTextContent('langkahbesar')
-    const flow = await within(ev).findByRole('group', { name: 'Letak perubahan di alur' })
-    expect(within(flow).getByTitle('urut')).toHaveTextContent('baru')
     expect(screen.getByRole('article')).toHaveTextContent('v2 disetujui budi')
-    await user.click(screen.getByRole('button', { name: 'Setujui pipeline v3?' }))
-    expect(screen.getByRole('button', { name: 'Setujui pipeline v3?' })).toHaveAccessibleDescription('1 langkah baru; 1 langkah diubah')
+    // A line shows its node on the canvas above.
+    await user.click(within(added).getByRole('button', { name: 'Mengurutkan menurut Qty' }))
+    expect(onOpen).toHaveBeenCalledWith('step:urut')
   })
 
   it('shows a few rows of what the version would make, only when asked, without any run', async () => {
@@ -101,18 +95,18 @@ describe('ApprovalsPage', () => {
     await user.click(more)
     const table = await screen.findByRole('table', { name: 'Contoh hasil urut' })
     expect(within(table).getAllByRole('row').map((r) => r.textContent)).toEqual(['ItemQty', 'pen2', 'kosong5'])
-    expect(screen.getByText(/2 dari 342 baris\. Dihitung untuk dilihat saja/)).toBeInTheDocument()
+    expect(screen.getByText('2 dari 342 baris, pratinjau saja')).toBeInTheDocument()
     // The very version that waits is computed, not the last run.
     expect(JSON.parse((calls.find((c) => c.url.includes('/draft/'))!.body as { spec_json: string }).spec_json).steps).toHaveLength(2)
   })
 
   it('asking for a fix approves nothing and carries the note to the co-pilot', async () => {
     const { calls } = mockFetch([SPEC(3)])
-    const { user } = setup(job(), [gate()])
+    const { user, onFix } = setup(job(), [gate()])
     await user.click(screen.getByRole('button', { name: 'Minta perbaikan' }))
     await user.keyboard('kurangi diskon')
     await user.click(screen.getByRole('button', { name: 'Lanjut ke Co-pilot' }))
-    expect(location.hash).toBe('#/rkap/flow')
+    expect(onFix).toHaveBeenCalledOnce()
     expect(takeFixRequest('lain')).toBeNull()
     expect(takeFixRequest('rkap')).toContain('Versi v3 belum saya setujui. Yang perlu diperbaiki: kurangi diskon')
     expect(takeFixRequest('rkap')).toBeNull()
@@ -130,8 +124,9 @@ describe('ApprovalsPage', () => {
   it('two gates on the same version show the changes once', async () => {
     const { calls } = mockFetch([SPEC(3)])
     setup(job(), [gate({ checkpoint: 'after_propose_datasets' }), gate()])
-    expect(screen.getByRole('article', { name: 'Setujui pipeline v3?' })).toHaveTextContent('Perubahannya sama dengan “Setujui dataset v3”')
     await screen.findByRole('list', { name: 'Perubahan' })
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Pipeline v3' }))
+    expect(screen.getByRole('article', { name: 'Setujui pipeline v3?' })).toHaveTextContent('Perubahannya sama dengan “Setujui dataset v3”')
     expect(calls).toHaveLength(1)
   })
 
@@ -139,7 +134,7 @@ describe('ApprovalsPage', () => {
     mockFetch([{ path: '/api/jobs/rkap/spec', status: 404, body: { detail: 'no version 3' } }])
     setup(job(), [gate()])
     expect(await screen.findByText(/no version 3/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Setujui v3' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Setujui dan jalankan v3' })).toBeEnabled()
   })
 
   it('a load shows its target from the spec and the rows this version wrote', async () => {
@@ -149,12 +144,32 @@ describe('ApprovalsPage', () => {
     expect(await screen.findByText('Seluruh isi tabel T_HASIL diganti dengan 1.200 baris ini.')).toBeInTheDocument()
   })
 
-  it('approving a medium-risk gate sends checkpoint and ref without confirmation', async () => {
+  it('"Setujui saja" sends checkpoint and ref without confirmation, and runs nothing', async () => {
     const { calls } = mockFetch([{ method: 'POST', path: '/api/jobs/rkap/approve', body: { text: 'approved' } }, SPEC(3)])
     const { user, reload } = setup(job(), [gate()])
-    await user.click(screen.getByRole('button', { name: 'Setujui v3' }))
+    await user.click(screen.getByRole('button', { name: 'Setujui saja' }))
     await waitFor(() => expect(reload).toHaveBeenCalled())
     expect(calls.filter((c) => c.method === 'POST')).toEqual([{ method: 'POST', url: '/api/jobs/rkap/approve', body: { checkpoint: 'after_spec', ref: 'v3' } }])
+  })
+
+  it.each([
+    ['a second gate', job(), [gate(), gate({ checkpoint: 'on_rebind_drift', ref: 'd1', drift: {} })]],
+    ['an open question', job({ pending: [{ id: 'q', kind: 'confirm', question: 'Lanjut?', options: [], ref: null }] }), [gate()]],
+    ['a run in progress', job({ running: true }), [gate()]],
+  ])('with %s, approving does not offer to run', (_, j, gates) => {
+    mockFetch([SPEC(3)])
+    setup(j as Job, gates as Gate[])
+    expect(screen.queryByRole('button', { name: /dan jalankan/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Setujui v3' })).toBeInTheDocument()
+  })
+
+  it('a refused approval starts no run', async () => {
+    const { calls } = mockFetch([{ method: 'POST', path: '/api/jobs/rkap/approve', status: 409, body: { detail: 'versi lain' } }, SPEC(3)])
+    const { user } = setup(job(), [gate()])
+    await user.click(screen.getByRole('button', { name: 'Setujui dan jalankan v3' }))
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/approve'))).toBe(true))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Setujui dan jalankan v3' })).toBeEnabled())
+    expect(calls.some((c) => c.url.endsWith('/runs'))).toBe(false)
   })
 
   it.each([
@@ -171,7 +186,7 @@ describe('ApprovalsPage', () => {
     expect(within(screen.getByRole('list', { name: 'Perubahan rkap' })).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Kolom baru: Cabang', '+ lain', 'kolom berubah'])
     expect(screen.getByText('rkap.catatan')).toBeInTheDocument()
     expect(screen.getByRole('article')).toHaveTextContent('custom reason')
-    expect(screen.getByRole('heading', { level: 2, name: 'Terima perubahan struktur sumber?' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'Terima perubahan struktur sumber?' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Terima perubahan' }))
     const dlg = await screen.findByRole('alertdialog', { name: 'Terima perubahan struktur sumber ini?' })
     expect(within(dlg).getAllByRole('listitem')).toHaveLength(3)
@@ -183,7 +198,7 @@ describe('ApprovalsPage', () => {
 
   it('an unknown checkpoint falls back to its name and still shows the reason', async () => {
     setup(job(), [gate({ checkpoint: 'custom_cp', ref: null })])
-    expect(screen.getAllByText('custom_cp').length).toBeGreaterThan(0)
+    expect(screen.getByRole('article', { name: 'custom_cp' })).toBeInTheDocument()
     expect(screen.getByRole('article')).toHaveTextContent('Belum disetujui.')
     expect(screen.getByRole('button', { name: 'Setujui' })).toBeEnabled()
   })
@@ -218,11 +233,29 @@ describe('ApprovalsPage', () => {
   it('run request: run stays disabled and says what is missing while a run gate blocks', async () => {
     mockFetch([SPEC(3)])
     const { user } = setup(job({ run_requests: [{ reason: 'file baru', by: 'watch' }] }), [gate({ blocking: true })])
-    await user.click(screen.getByRole('button', { name: 'Jalankan v3?' }))
+    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Jalankan v3' }))
     const run = screen.getByRole('article', { name: 'Jalankan v3?' })
     expect(run).toHaveTextContent('file baru dari folder pantauan')
     expect(run).toHaveTextContent('Setujui dulu: pipeline')
-    expect(screen.getByRole('button', { name: 'Jalankan v3' })).toBeDisabled()
+    expect(within(run).getByRole('button', { name: 'Jalankan v3' })).toBeDisabled()
+  })
+
+  it('names a decision the same in its title, in the list and in the run that waits for it', async () => {
+    mockFetch([SPEC(3)])
+    const waiting = job({ run_requests: [{ reason: 'file baru', by: 'agent' }] })
+    const { user } = setup(waiting, [gate({ checkpoint: 'after_propose_datasets' })])
+    const list = within(screen.getByRole('navigation', { name: 'Menunggu keputusan' }))
+    expect(list.getByRole('button', { name: 'Pipeline v3' })).toBeInTheDocument()
+    expect(screen.getByRole('article', { name: 'Setujui pipeline v3?' })).toBeInTheDocument()
+    await user.click(list.getByRole('button', { name: 'Jalankan v3' }))
+    expect(screen.getByRole('article')).toHaveTextContent('Setujui dulu: pipeline')
+  })
+
+  it('two approvals of one version keep their own names', () => {
+    mockFetch([SPEC(3)])
+    setup(job(), [gate({ checkpoint: 'after_propose_datasets' }), gate()])
+    const list = within(screen.getByRole('navigation', { name: 'Menunggu keputusan' })).getAllByRole('button')
+    expect(list.map((b) => b.textContent)).toEqual(['Dataset v3', 'Pipeline v3'])
   })
 
   it('run request without blockers starts a run', async () => {
@@ -261,12 +294,4 @@ describe('ApprovalsPage', () => {
     expect(calls).toHaveLength(0)
   })
 
-  it('history lists approvals newest first', () => {
-    setup(job({ approvals: {
-      after_spec: { by: 'budi', at: '2026-11-01T10:00:00Z', ref: 'v2' },
-      before_load: { by: 'sari', at: '2026-11-20T10:00:00Z', ref: null },
-    } }))
-    const rows = within(screen.getByRole('list', { name: 'Sudah disetujui' })).getAllByRole('listitem')
-    expect(rows.map((r) => r.textContent!.replace(/, .*/, ''))).toEqual(['Pemuatan datasari', 'Pipeline v2budi'])
-  })
 })

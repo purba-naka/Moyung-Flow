@@ -58,7 +58,7 @@ function categoryOf(n: ApiNode): FlowNodeCategory {
 /** What the page knows beyond the last report: recorded loads and whether an execution is in flight. */
 export type RunContext = { loads?: Job['loads']; running?: boolean; draft?: DraftLook }
 /** A draft on the canvas: what is new, what still has to be filled in, and the columns worked out for it. */
-export type DraftLook = { marks: DraftMarks; problems: Map<string, { text: string }>; columns: Columns }
+export type DraftLook = { marks: DraftMarks; problems: Map<string, { text: string }>; columns: Columns; /** What to call a changed node, when it is a saved version being looked over. */ words?: Map<string, string> }
 
 type LoadRecord = Job['loads'][number]
 
@@ -166,7 +166,7 @@ function computeLayout(graph: FlowGraph, report: RunReport | null, loadWaiting: 
     }
     data.loose = data.outputs === 1 && !graph.edges.some((e) => e.source === n.id && !e.target.startsWith('check:'))
     const mark = ctx.draft?.marks.changed.get(n.id), problem = ctx.draft?.problems.get(n.id)
-    if (mark || problem) Object.assign(data, { status: problem ? 'waiting' : 'idle', word: problem ? TXT.draftTodo : mark === 'own' ? TXT.draftOwn : TXT.draftBelow })
+    if (mark || problem) Object.assign(data, { status: problem ? 'waiting' : 'idle', own: mark === 'own' && !problem, word: problem ? TXT.draftTodo : mark === 'own' ? ctx.draft?.words?.get(n.id) ?? TXT.draftOwn : TXT.draftBelow })
     if (problem) data.lines = [{ text: problem.text, tone: 'warn' }]
     if (!stat && data.outputs === 1) data.columns = ctx.draft?.columns[n.label]?.slice(0, SHEET_COLUMNS).map((c) => [c.name, c.type])
     data.size = sizeOf(data)

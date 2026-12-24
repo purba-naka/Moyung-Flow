@@ -149,34 +149,45 @@ for r in [['PKG', 'Urea', 100, 120], ['PKG', 'NPK', 80, 90], ['PIM', 'Urea', 70,
 ws.append(['Total', None, 250, 270])
 `
 
-/** The run history starts closed when a project has fewer than 3 runs. */
-export async function openHistory(page: Page) {
-  const open = page.getByRole('button', { name: 'Buka riwayat eksekusi' })
-  const list = page.getByRole('navigation', { name: 'Riwayat eksekusi' })
-  await expect(open.or(list)).toBeVisible()
-  if (await open.isVisible()) await open.click()
-  await expect(list).toBeVisible()
+/** The panel under the canvas on Alur: rows, runs and what waits for a person. */
+export const dock = (page: Page) => page.getByRole('region', { name: 'Panel data' })
+export const runSummary = (page: Page) => dock(page).getByRole('group', { name: 'Ringkasan eksekusi' })
+export const runTable = (page: Page) => dock(page).getByRole('table', { name: 'Hasil per tabel' })
+/** The line of one table in it. */
+export const runLine = (page: Page, name: string) => runTable(page).locator('[data-state]').filter({ has: page.locator('[role=cell]:first-child').getByText(name, { exact: true }) })
+export const runHistory = (page: Page) => dock(page).getByRole('navigation', { name: 'Riwayat eksekusi' })
+
+/** Goes to a tab of that panel, from whatever project page is open. */
+export async function dockTab(page: Page, name: 'Data' | 'Eksekusi' | 'Persetujuan') {
+  const alur = page.getByRole('navigation', { name: 'Halaman proyek' }).getByRole('link', { name: /^Alur/ })
+  if (await alur.getAttribute('aria-current') !== 'page') await alur.click()
+  await dock(page).getByRole('tab', { name: new RegExp(`^${name}`) }).click()
 }
 
-/** Primary labels of checkpoints in the Persetujuan list (ids live in Detail teknis). */
-/** The card of a waiting decision, opened when it was folded. */
+/** A run of `ref` has ended and the panel shows how it went. */
+export async function expectRun(page: Page, ref: string, outcome: string) {
+  await expect(dock(page)).toContainText(ref, { timeout: 20_000 })
+  await expect(runSummary(page)).toContainText(outcome, { timeout: 20_000 })
+}
+
+/** A waiting decision, picked from the list when another one is shown. */
 export async function openDecision(page: Page, name: string | RegExp) {
   const card = page.getByRole('article', { name })
-  const toggle = card.getByRole('heading', { level: 2 }).getByRole('button')
-  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('article').first()).toBeVisible()
+  if (!(await card.isVisible())) {
+    for (const b of await page.getByRole('navigation', { name: 'Menunggu keputusan' }).getByRole('button').all()) {
+      await b.click()
+      if (await card.isVisible()) break
+    }
+  }
+  await expect(card).toBeVisible()
   return card
 }
 
-/** The same decisions as the cards on Persetujuan ask for them. */
-export const CHECKPOINT_TASK: Record<string, string> = {
-  after_propose_datasets: 'Setujui dataset', after_spec: 'Setujui pipeline', on_rebind_drift: 'Terima perubahan struktur sumber?',
+/** Decisions the way the panel asks for them. A version with one approval waiting is called the pipeline. */
+export const CHECKPOINT_TASK: Record<string, string | RegExp> = {
+  after_propose_datasets: /^Setujui (dataset|pipeline)/, after_spec: 'Setujui pipeline', on_rebind_drift: 'Terima perubahan struktur sumber?',
   after_run: 'Pakai hasil eksekusi terakhir?', before_load: 'Izinkan pemuatan data', accept_exclusions: 'Setujui kolom yang tidak dipakai?',
-}
-
-export const CHECKPOINT_TITLE: Record<string, string> = {
-  after_propose_datasets: 'Persetujuan dataset', after_spec: 'Persetujuan spesifikasi pipeline', on_rebind_drift: 'Perubahan struktur sumber',
-  after_run: 'Pemeriksaan hasil eksekusi', before_load: 'Persetujuan pemuatan data', accept_exclusions: 'Persetujuan pengecualian kolom',
 }
 
 /** Something that slides in has to stand still before it is measured or grabbed. */
